@@ -12,7 +12,22 @@ function openDb(url: string): DatabaseSync {
   if (path !== ':memory:') mkdirSync(dirname(path), { recursive: true });
   const db = new DatabaseSync(path);
   db.exec(readFileSync(new URL('./schema.sql', import.meta.url), 'utf8'));
+  migrate(db);
   return db;
+}
+
+/**
+ * Small in-place migrations for databases created by an older schema.sql.
+ * SQLite can't change a CHECK constraint, so the table is rebuilt with its rows (the standard 12-step recipe).
+ */
+function migrate(db: DatabaseSync) {
+  const tasksSql = (db.prepare("SELECT sql FROM sqlite_master WHERE type = 'table' AND name = 'tasks'").get() as { sql: string } | undefined)?.sql ?? '';
+  if (tasksSql && !tasksSql.includes("'goal'")) {
+    const fresh = readFileSync(new URL('./schema.sql', import.meta.url), 'utf8').match(/CREATE TABLE IF NOT EXISTS tasks \(([\s\S]*?)\n\);/)![1];
+    db.exec('PRAGMA foreign_keys = OFF');
+    db.exec(`BEGIN; CREATE TABLE tasks_new (${fresh}\n); INSERT INTO tasks_new SELECT * FROM tasks; DROP TABLE tasks; ALTER TABLE tasks_new RENAME TO tasks; COMMIT;`);
+    db.exec('PRAGMA foreign_keys = ON');
+  }
 }
 
 export const db = openDb(process.env.NODE_ENV === 'test' ? ':memory:' : config.DATABASE_URL);

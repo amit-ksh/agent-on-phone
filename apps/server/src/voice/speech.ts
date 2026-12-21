@@ -98,6 +98,7 @@ export const greeting = {
   approval: (name: string, topic: string) => `Hi ${name}, this is your AI assistant from kerr, calling about ${topic}. Is now okay for thirty seconds?`,
   test: (name: string) => `Hi ${name}, this is your AI assistant from kerr. This is a test call. Say approve, or press 1.`,
   report: (name: string, topic: string) => `Hi ${name}, this is your AI assistant from kerr with an update on ${topic}. Is now a good time?`,
+  review: (name: string, n: number) => `Hi ${name}, it's kerr. I have ${n} ${n === 1 ? 'item' : 'items'} from your goals ready for your yes. Is now a good time?`,
   stranger: 'Hi, this is an AI assistant from kerr. This line only takes tasks from verified numbers. Please sign up on the website to get started. Goodbye.',
   voicemail: 'Hi, this is an AI assistant from kerr with an update for you. Please check your messages. Goodbye.',
 };

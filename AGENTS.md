@@ -3,6 +3,7 @@
 ## Product truths (never violate)
 - Approvals happen only on outbound calls to the user's verified number. Inbound calls, WhatsApp/SMS and email create tasks, never approvals.
 - Messages to the user go through `notify/` (`messageUser`: WhatsApp or SMS, falling back to email; `emailUser`: AgentMail to the user's own inbox). Emails to anyone else are sent from the user's own Gmail/Outlook via Composio, exactly as approved; kerr's AgentMail inbox never emails third parties.
+- Long-running goals (`goals/`): the agent plans them; each run is an ordinary task, so every risky action still needs a yes on a call. A goal's approvals are created with `deferCall` and read out together on one review call. Message commands (STOP, PAUSE, RESUME, STATUS, LATER, CALL ME) control goals and calls but never approve anything.
 - If an action needs an app that isn't connected, it's refused before any call and the user gets a one-use sign-in link (`integrations/connect.ts`); the waiting task resumes when the app connects.
 - Only `approvals/engine.ts → decide()` can approve, and only the voice relay calls it. The LLM never decides consent.
 - High-risk actions need voice approval plus the SMS code.

@@ -12,6 +12,7 @@ import { APP_CATALOGUE, apps } from '../integrations/apps.ts';
 import { activeConnections, forgetConnections } from '../integrations/tools.ts';
 import { connectInBrowser, offerConnect } from '../integrations/connect.ts';
 import { enqueue } from '../jobs/queue.ts';
+import { answersOf, createGoal, memoryOf, planGoal, planOf, runGoalNow, setGoalStatus, type GoalRow } from '../goals/index.ts';
 
 /**
  * Dashboard API (single-user owner mode). Protected by DASHBOARD_TOKEN when set; required in production.
@@ -163,6 +164,35 @@ export async function dashboardRoutes(app: FastifyInstance) {
       // Next page starts after the last item shown, or after the last row scanned if a filter thinned the page.
       const next = items.length === 40 ? items[39]!.id : rows.length === 200 ? String(rows[199]!.id) : undefined;
       return { items, next };
+    });
+
+    /** Long-running goals: what kerr is working on until told to stop. */
+    api.get('/goals', async () => all<GoalRow>('SELECT * FROM goals WHERE user_id = ? ORDER BY created_at DESC', OWNER_ID).map((g) => {
+      const plan = planOf(g);
+      const answers = answersOf(g);
+      const waiting = one<{ n: number }>(`SELECT COUNT(*) n FROM approvals a JOIN goal_links l ON l.kind = 'approval' AND l.ref_id = a.id WHERE l.goal_id = ? AND a.status IN ('pending','calling')`, g.id)!.n;
+      return {
+        id: g.id, title: g.title, request: g.request, status: g.status, cadence: plan.cadence, runs: g.runs,
+        next_run_at: g.next_run_at, last_run_at: g.last_run_at, created_at: g.created_at, apps: plan.apps, each_run: plan.each_run,
+        needs: plan.needs.map((n) => ({ question: n.question, answered: !!answers[n.key] })), notes: memoryOf(g).slice(-12).reverse(), waiting,
+      };
+    }));
+    api.post<{ Body: { request: string } }>('/goals', async (req, reply) => {
+      const request = String(req.body?.request ?? '').trim().slice(0, 4000);
+      if (request.length < 8) return reply.code(400).send({ error: 'Describe the goal in a sentence or two' });
+      const plan = await planGoal(request, true);
+      if (!plan) return reply.code(422).send({ error: "I couldn't turn that into an ongoing goal. Try describing what should keep happening." });
+      const g = await createGoal(OWNER_ID, request, plan);
+      return { id: g.id, status: g.status };
+    });
+    api.post<{ Params: { id: string; action: string } }>('/goals/:id/:action', async (req, reply) => {
+      const g = one<GoalRow>('SELECT * FROM goals WHERE id = ? AND user_id = ?', req.params.id, OWNER_ID);
+      if (!g) return reply.code(404).send({ error: 'not found' });
+      const a = req.params.action;
+      if (a === 'run') { if (g.status !== 'running') return reply.code(409).send({ error: 'Only a running goal can run now' }); runGoalNow(g.id); }
+      else if (a === 'pause' || a === 'resume' || a === 'stop') setGoalStatus(g.id, a === 'pause' ? 'paused' : a === 'stop' ? 'stopped' : 'running');
+      else return reply.code(400).send({ error: 'unknown action' });
+      return { ok: true };
     });
 
     api.get('/audit', async () => all('SELECT * FROM audit_log WHERE user_id = ? ORDER BY id DESC LIMIT 100', OWNER_ID));

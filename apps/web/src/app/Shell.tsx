@@ -3,7 +3,7 @@ import {
   AnimatePresence, Avatar, Button, CommandPalette, Composer, Dialog, Kbd, Logo, Menu, Meter, Sheet, Skeleton, Status, Tooltip, motion, type CommandEntry,
 } from '@pah/ui';
 import {
-  Activity, Bot, CreditCard, Home as HomeIcon, Inbox, LayoutGrid, LogOut, Palette, Pause, Phone, Plus, Search, Settings as SettingsIcon, User,
+  Activity, Bot, CreditCard, Target, Home as HomeIcon, Inbox, LayoutGrid, LogOut, Palette, Pause, Phone, Plus, Search, Settings as SettingsIcon, User,
 } from 'lucide-react';
 import { Link, useRouter } from './router.tsx';
 import { firstName } from './util.ts';
@@ -12,6 +12,7 @@ import { data, useAction, useApprovals, useBilling, useLive, useMe, keys } from 
 const Home = lazy(() => import('./pages/Home.tsx'));
 const Approvals = lazy(() => import('./pages/Approvals.tsx'));
 const ActivityPage = lazy(() => import('./pages/Activity.tsx'));
+const Goals = lazy(() => import('./pages/Goals.tsx'));
 const Apps = lazy(() => import('./pages/Apps.tsx'));
 const Agents = lazy(() => import('./pages/Agents.tsx'));
 const Account = lazy(() => import('./pages/Account.tsx'));
@@ -20,6 +21,7 @@ const Settings = lazy(() => import('./pages/Settings.tsx'));
 const ROUTES: Array<{ path: string; label: string; icon: ReactNode; el: ReactNode; key: string; group: 'main' | 'setup' | 'you' }> = [
   { path: '/app', label: 'Home', icon: <HomeIcon />, el: <Home />, key: 'h', group: 'main' },
   { path: '/app/approvals', label: 'Approvals', icon: <Inbox />, el: <Approvals />, key: 'a', group: 'main' },
+  { path: '/app/goals', label: 'Goals', icon: <Target />, el: <Goals />, key: 'o', group: 'main' },
   { path: '/app/activity', label: 'Activity', icon: <Activity />, el: <ActivityPage />, key: 'v', group: 'main' },
   { path: '/app/apps', label: 'Apps', icon: <LayoutGrid />, el: <Apps />, key: 'p', group: 'setup' },
   { path: '/app/agents', label: 'Agents & keys', icon: <Bot />, el: <Agents />, key: 'k', group: 'setup' },

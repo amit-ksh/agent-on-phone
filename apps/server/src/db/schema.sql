@@ -44,7 +44,7 @@ CREATE TABLE IF NOT EXISTS tasks (
   id TEXT PRIMARY KEY,
   user_id TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
   agent_id TEXT REFERENCES agents(id),
-  source TEXT NOT NULL CHECK (source IN ('voice','sms','email','api','mcp','dashboard')),
+  source TEXT NOT NULL CHECK (source IN ('voice','sms','whatsapp','email','api','mcp','dashboard','goal')),
   prompt TEXT NOT NULL,
   deliver TEXT NOT NULL DEFAULT 'call' CHECK (deliver IN ('call','sms','email')),
   status TEXT NOT NULL DEFAULT 'queued',
@@ -166,3 +166,28 @@ CREATE TABLE IF NOT EXISTS connect_links (   -- one-use sign-in links sent to th
   created_at TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ','now'))
 );
 CREATE INDEX IF NOT EXISTS connect_links_user ON connect_links(user_id, toolkit, status);
+
+CREATE TABLE IF NOT EXISTS goals (       -- long-running goals: kerr keeps working on these until told to stop
+  id TEXT PRIMARY KEY,
+  user_id TEXT NOT NULL REFERENCES users(id),
+  title TEXT NOT NULL,
+  request TEXT NOT NULL,                 -- the user's own words
+  plan_json TEXT NOT NULL,               -- the agent's plan: cadence, what it needs, apps, what each run does, limits
+  answers_json TEXT NOT NULL DEFAULT '{}',
+  memory_json TEXT NOT NULL DEFAULT '[]', -- short notes of what was already done, so runs don't repeat
+  status TEXT NOT NULL DEFAULT 'setting_up' CHECK (status IN ('setting_up','running','paused','stopped')),
+  last_asked TEXT,                       -- what setup last asked for, so the user isn't asked twice
+  next_run_at TEXT,
+  last_run_at TEXT,
+  runs INTEGER NOT NULL DEFAULT 0,
+  created_at TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ','now')),
+  updated_at TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ','now'))
+);
+CREATE TABLE IF NOT EXISTS goal_links (  -- tasks (runs) and approvals made for a goal
+  goal_id TEXT NOT NULL REFERENCES goals(id),
+  kind TEXT NOT NULL CHECK (kind IN ('run','approval')),
+  ref_id TEXT NOT NULL,
+  created_at TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ','now')),
+  PRIMARY KEY (kind, ref_id)
+);
+CREATE INDEX IF NOT EXISTS goal_links_goal ON goal_links(goal_id, kind);

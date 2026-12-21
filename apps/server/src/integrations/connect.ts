@@ -7,6 +7,7 @@ import { enqueue, registerJob } from '../jobs/queue.ts';
 import { messageUser } from '../notify/index.ts';
 import { appName, apps } from './apps.ts';
 import { activeConnections, forgetConnections } from './tools.ts';
+import { advanceSetupForUser } from '../goals/index.ts';
 
 /**
  * Connect an app from anywhere: a call, a task, or the dashboard. kerr sends a one-use link to the user's
@@ -72,6 +73,7 @@ export function registerConnectJobs() {
       run("UPDATE connect_links SET status = 'connected', connected_at = ? WHERE token = ?", now(), token);
       await messageUser(link.user_id, `kerr: ${appName(link.toolkit)} is connected.`, { subject: `${appName(link.toolkit)} connected` }).catch(() => {});
       resumeWaitingTasks(link.user_id, link.toolkit);
+      await advanceSetupForUser(link.user_id).catch(() => {});
       return;
     }
     if (link.expires_at < now()) { run("UPDATE connect_links SET status = 'expired' WHERE token = ?", token); return; }

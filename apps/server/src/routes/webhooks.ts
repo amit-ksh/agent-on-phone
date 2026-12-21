@@ -2,7 +2,9 @@ import type { FastifyInstance } from 'fastify';
 import { Webhook } from 'svix';
 import { config } from '../config.ts';
 import { newId, one, run } from '../db/index.ts';
-import { createTask, taskEvent } from '../agent/tasks.ts';
+import { taskEvent } from '../agent/tasks.ts';
+import { handleUserMessage } from '../goals/inbound.ts';
+import { messageUser } from '../notify/index.ts';
 import { OWNER_ID } from '../core/users.ts';
 
 /**
@@ -30,7 +32,8 @@ export async function webhookRoutes(app: FastifyInstance) {
       if (thread?.task_id) taskEvent(thread.task_id, 'note', `Reply received from ${m.from}`, { subject: m.subject });
       else if (config.OWNER_EMAIL && String(m.from ?? '').toLowerCase().includes(config.OWNER_EMAIL.toLowerCase())) {
         // TODO(week 4): require passing SPF/DKIM before accepting (docs/09).
-        createTask({ userId: OWNER_ID, prompt: `${m.subject ?? ''}\n\n${m.extracted_text ?? m.text ?? ''}`.slice(0, 4000), source: 'email' });
+        const answer = await handleUserMessage(OWNER_ID, `${m.subject ?? ''}\n\n${m.extracted_text ?? m.text ?? ''}`.slice(0, 4000), [], 'email');
+        if (answer) await messageUser(OWNER_ID, answer).catch(() => {});
       }
       return reply.code(204).send();
     });

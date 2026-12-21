@@ -100,3 +100,17 @@
   .ap-meta { grid-column: 1 / -1; grid-row: 2; padding: 0 0 var(--s-2) 56px; }
 }
 .steps-list { display: grid; gap: var(--s-2); padding-left: var(--s-5); list-style: decimal; font-size: 14px; color: var(--ink); }
+
+/* Goals */
+.goal-list { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 420px), 1fr)); gap: var(--s-4); align-items: start; }
+.goal { display: grid; gap: var(--s-4); }
+.goal-request { font-style: italic; }
+.goal-meta { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: var(--s-4); }
+.goal-needs, .goal-notes { display: grid; gap: 6px; }
+.goal-needs li { display: flex; gap: var(--s-2); align-items: flex-start; font-size: 14px; color: var(--ink); }
+.goal-needs svg { width: 16px; height: 16px; flex: none; margin-top: 2px; color: var(--warn); }
+.goal-needs li.done { color: var(--ink-3); }
+.goal-needs li.done svg { color: var(--ok); }
+.goal-notes li { font-size: 13px; color: var(--ink-2); padding-left: var(--s-3); border-left: 2px solid var(--line); overflow-wrap: anywhere; }
+.goal-waiting { padding: var(--s-3) var(--s-4); border-radius: var(--r-sm); background: var(--grad-warm); }
+@media (max-width: 560px) { .goal-meta { grid-template-columns: 1fr; } }

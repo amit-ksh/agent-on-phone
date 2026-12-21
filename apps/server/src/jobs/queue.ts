@@ -51,3 +51,16 @@ export function startQueue(intervalMs = 1000) {
 }
 export const stopQueue = () => timer && clearInterval(timer);
 export const pendingJobs = () => all('SELECT kind, run_at, attempts, last_error FROM jobs WHERE done_at IS NULL ORDER BY run_at');
+
+/** Runs due jobs of the given kinds one by one, in this process (tests and scripts). Returns how many ran. */
+export async function drainJobs(kinds: string[]) {
+  let ran = 0;
+  for (;;) {
+    const job = one<{ id: number; kind: string; payload_json: string }>(
+      `SELECT id, kind, payload_json FROM jobs WHERE done_at IS NULL AND run_at <= ? AND kind IN (${kinds.map(() => '?').join(',')}) ORDER BY id LIMIT 1`, now(), ...kinds);
+    if (!job) return ran;
+    run('UPDATE jobs SET done_at = ? WHERE id = ?', now(), job.id);
+    await handlers.get(job.kind)?.(JSON.parse(job.payload_json));
+    ran++;
+  }
+}

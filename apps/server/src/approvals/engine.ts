@@ -65,7 +65,7 @@ async function requireConnectedApp(userId: string, action: Action, taskId?: stri
  * Creates an approval. Low-tier actions are approved by policy (no call) and get a receipt straight away;
  * pass `inline` when the caller will execute it itself and wants the result in the same request.
  */
-export async function createApproval(input: CreateApprovalRequest & { userId: string; agentId?: string; taskId?: string; policy?: AgentPolicy; inline?: boolean }) {
+export async function createApproval(input: CreateApprovalRequest & { userId: string; agentId?: string; taskId?: string; policy?: AgentPolicy; inline?: boolean; deferCall?: boolean }) {
   if (input.idempotency_key && input.agentId) {
     const dup = one<ApprovalRow>('SELECT * FROM approvals WHERE agent_id = ? AND idempotency_key = ?', input.agentId, input.idempotency_key);
     if (dup) {
@@ -92,7 +92,8 @@ export async function createApproval(input: CreateApprovalRequest & { userId: st
   );
   audit({ userId: user.id, approvalId: id, actionHash: hash, event: 'approval.created', actor: input.agentId ? `agent:${input.agentId}` : 'system', detail: { tier: risk.tier, reasons: risk.reasons } });
   if (input.agentId) run('UPDATE agents SET first_request_at = COALESCE(first_request_at, ?) WHERE id = ?', now(), input.agentId);
-  if (!lowTier) enqueue('approval.call', { approvalId: id, attempt: 1 });
+  // Deferred approvals wait for a batched review call (goals); everything else rings the user now.
+  if (!lowTier && !input.deferCall) enqueue('approval.call', { approvalId: id, attempt: 1 });
   else if (!input.inline) enqueue('approval.execute', { approvalId: id, actionHash: hash });
   enqueue('approval.expire', { approvalId: id }, { delaySeconds: input.expires_in + 1 });
   bus.emit({ type: 'approval.updated', approvalId: id, status: lowTier ? 'approved' : 'pending' });

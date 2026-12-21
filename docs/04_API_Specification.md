@@ -124,6 +124,7 @@ Owner-only (protected by `DASHBOARD_TOKEN` when set). The web app reads it throu
 - **Calls:** `POST /call-me` (intake call), `POST /test-call`, `GET /calls/:id`.
 - **Agents:** `GET|POST /agents`, `POST /agents/:id/revoke`.
 - **Apps:** `GET /apps?fresh=1` (catalogue + connections); `POST /apps/connect` `{toolkit, via: 'browser' | 'message'}` returns the sign-in URL, or sends a one-use link to the user's phone; `POST /apps/:id/disconnect`.
+- **Goals:** `GET /goals` (status, schedule, what's still needed, recent progress, items waiting for review), `POST /goals` `{request}` (kerr plans it), `POST /goals/:id/pause|resume|stop|run`.
 - **Live updates:** `GET /events` (SSE: `task.updated`, `task.event`, `approval.updated`, `call.updated`, `call.transcript`).
 
 ## Connect links (public)

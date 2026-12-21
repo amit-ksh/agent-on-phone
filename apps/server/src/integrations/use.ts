@@ -8,6 +8,8 @@ import { apps } from './apps.ts';
 export interface UseAppInput {
   userId: string; agentId?: string; taskId?: string; policy?: AgentPolicy;
   tool: string; toolkit?: string; arguments: Record<string, unknown>; summary: string; expires_in?: number;
+  /** Hold the call: a goal's daily review call goes through everything at once. */
+  deferCall?: boolean;
 }
 
 /**
@@ -22,7 +24,7 @@ export async function useApp(i: UseAppInput) {
     action: { type: 'tool_call', payload: { toolkit, tool: i.tool, arguments: i.arguments } },
     expires_in: i.expires_in ?? 6 * 3600,
   });
-  const a = await createApproval({ ...req, userId: i.userId, agentId: i.agentId, taskId: i.taskId, policy: i.policy, inline: true });
+  const a = await createApproval({ ...req, userId: i.userId, agentId: i.agentId, taskId: i.taskId, policy: i.policy, inline: true, deferCall: i.deferCall });
   if (a.tier === 'low') {
     const execution = await executeApproval(a.id, a.action_hash);
     return { status: 'done' as const, approval_id: a.id, tier: a.tier, result: execution };

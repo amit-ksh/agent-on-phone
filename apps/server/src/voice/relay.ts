@@ -11,6 +11,7 @@ import { actionDetails, spokenSummary } from './speech.ts';
 import { channelName } from '../notify/index.ts';
 import { offerConnect } from '../integrations/connect.ts';
 import { APP_CATALOGUE, appName } from '../integrations/apps.ts';
+import { pendingReviews } from '../goals/index.ts';
 
 /**
  * One ConversationRelay WebSocket = one live call. Twilio sends text (STT) and DTMF; we reply with text (TTS).
@@ -25,7 +26,7 @@ type Intent = { intent: 'yes' | 'no' | 'not_now' | 'approve' | 'edit' | 'cancel'
 
 const quick: [RegExp, Intent['intent']][] = [
   [/^\s*(approve|approved|i approve|yes,? approve|go ahead and approve)\b/i, 'approve'],
-  [/^\s*(cancel|don'?t|do not|stop|no,? cancel)\b/i, 'cancel'],
+  [/^\s*(cancel|don'?t|do not|stop|no,? cancel|skip|skip it)\b/i, 'cancel'],
   [/^\s*(not now|later|call me later|busy)\b/i, 'not_now'],
   [/^\s*(details|more details|tell me more|read it)\b/i, 'details'],
   [/^\s*(yes|yeah|yep|sure|okay|ok|go ahead)\W*$/i, 'yes'],
@@ -52,7 +53,33 @@ export function handleRelaySocket(ws: WebSocket) {
     setTimeout(() => ws.readyState === ws.OPEN && ws.send(JSON.stringify({ type: 'end', handoffData: JSON.stringify({ outcome }) })), after ? 4500 : 200);
   };
 
-  const approval = () => (call?.approval_id ? getApproval(call.approval_id) : undefined);
+  // Review calls (goals) go through several approvals in one call; `current` is the one being discussed.
+  let review: string[] | undefined;
+  let current: string | undefined;
+  let reviewed = { approved: 0, skipped: 0 };
+  const approval = () => (current ? getApproval(current) : call?.approval_id ? getApproval(call.approval_id) : undefined);
+
+  /** Reads the next item of a review call, or wraps up when there are none left. */
+  function presentNext(): void {
+    current = review?.shift();
+    const a = current ? getApproval(current) : undefined;
+    if (!a || !['pending', 'calling'].includes(a.status)) {
+      if (current) return presentNext();
+      return end('review_done', `That's everything: ${reviewed.approved} approved, ${reviewed.skipped} skipped. I'll send you a recap. Goodbye!`);
+    }
+    setStatus(a.id, 'calling');
+    state = 'decision';
+    unclear = 0;
+    say(spokenSummary(a, effectiveAction(a), agentName(a.agent_id)));
+  }
+
+  /** After one decision: a review call moves on to the next item; a single approval call ends. */
+  function finishItem(outcome: 'approved' | 'cancelled', closing: string) {
+    if (!review) return end(outcome, closing);
+    reviewed[outcome === 'approved' ? 'approved' : 'skipped']++;
+    say(outcome === 'approved' ? 'Approved.' : 'Skipped.', false);
+    return presentNext();
+  }
 
   async function classify(text: string): Promise<Intent> {
     for (const [re, intent] of quick) if (re.test(text)) return { intent };
@@ -88,6 +115,11 @@ Return JSON {"intent": one of yes|no|not_now|approve|edit|cancel|details|questio
         return end('rescheduled', `No problem, I'll send the update to your ${channelName()} instead. Goodbye!`);
       }
       case 'confirm_time':
+        if (review && (i.intent === 'not_now' || i.intent === 'no' || i.intent === 'cancel')) {
+          enqueue('goal.review', { userId: user!.id }, { delaySeconds: 3 * 3600 });
+          return end('not_now', "No problem, I'll call again in a few hours. Nothing is sent until you say yes. Goodbye!");
+        }
+        if (review) return presentNext();
         if (i.intent === 'not_now' || i.intent === 'no' || i.intent === 'cancel') {
           if (a) { setStatus(a.id, 'pending'); enqueue('approval.call', { approvalId: a.id, attempt: (call?.attempt ?? 1) + 1 }, { delaySeconds: 15 * 60 }); }
           return end('not_now', "No problem, I'll call back in about fifteen minutes. Nothing will happen until you approve. Goodbye!");
@@ -96,7 +128,7 @@ Return JSON {"intent": one of yes|no|not_now|approve|edit|cancel|details|questio
         return say(spokenSummary(a!, effectiveAction(a!), agentName(a?.agent_id)));
       case 'decision':
         if (i.intent === 'approve') return approve();
-        if (i.intent === 'cancel') { await decide(a!.id, 'cancel', ['voice']); return end('cancelled', "Okay, I've cancelled it. Nothing was sent. Goodbye!"); }
+        if (i.intent === 'cancel') { await decide(a!.id, 'cancel', ['voice']); return finishItem('cancelled', "Okay, I've cancelled it. Nothing was sent. Goodbye!"); }
         if (i.intent === 'details') return say(`${actionDetails(effectiveAction(a!))} Say approve, edit or cancel.`);
         if (i.intent === 'question' && i.answer) return say(`${i.answer} Say approve, edit or cancel.`);
         if (i.intent === 'edit') {
@@ -110,7 +142,7 @@ Return JSON {"intent": one of yes|no|not_now|approve|edit|cancel|details|questio
         return applyVoiceEdit(i.edit_instruction ?? lastUserText());
       case 'sms_code':
         if (i.intent === 'code' && i.code) return verifyCode(i.code);
-        if (i.intent === 'cancel') { await decide(a!.id, 'cancel', ['voice']); return end('cancelled', "Okay, cancelled. Nothing was done. Goodbye!"); }
+        if (i.intent === 'cancel') { await decide(a!.id, 'cancel', ['voice']); return finishItem('cancelled', "Okay, cancelled. Nothing was done. Goodbye!"); }
         return say('Please read me the six-digit code from the text message, or type it on the keypad.');
       default:
         return;
@@ -128,6 +160,7 @@ Return JSON {"intent": one of yes|no|not_now|approve|edit|cancel|details|questio
 
   async function onUnclear() {
     unclear++;
+    if (unclear >= 3 && review) return end('unclear', "Sorry, I'm having trouble hearing you. You can review these in the dashboard. Nothing is sent until you approve. Goodbye!");
     if (unclear >= 3) {
       enqueue('approval.sms_fallback', { approvalId: call!.approval_id });
       return end('unclear', "Sorry, I'm having trouble hearing you. I'll message you instead. Nothing will happen until you approve. Goodbye!");
@@ -144,13 +177,13 @@ Return JSON {"intent": one of yes|no|not_now|approve|edit|cancel|details|questio
       return say(`Thanks. I've sent a six-digit code to your ${channelName()}. Please read it to me.`);
     }
     await decide(a.id, 'approve', ['voice']);
-    return end('approved', `Approved. I'll take care of it now and send a recap to your ${channelName()}. Goodbye!`);
+    return finishItem('approved', `Approved. I'll take care of it now and send a recap to your ${channelName()}. Goodbye!`);
   }
 
   async function verifyCode(code: string) {
     const a = approval()!;
     const r = checkSmsCode(a.id, code);
-    if (r === 'ok') { await decide(a.id, 'approve', ['voice', 'sms']); return end('approved', "Code confirmed. It's approved, and I'll text you a recap. Goodbye!"); }
+    if (r === 'ok') { await decide(a.id, 'approve', ['voice', 'sms']); return finishItem('approved', "Code confirmed. It's approved, and I'll send you a recap. Goodbye!"); }
     if (r === 'wrong') { digits = ''; return say("That code doesn't match. Please try again."); }
     if (r === 'expired') { await sendApprovalCode(a.id); digits = ''; return say("That code expired, so I've sent a new one. Please read it to me."); }
     return end('code_locked', "That's too many wrong codes, so I haven't approved anything. You can try again from the dashboard. Goodbye!");
@@ -210,6 +243,7 @@ When you set task, "say" must confirm it and tell them you'll call back so they 
         user = call.user_id ? getUser(call.user_id) : undefined;
         updateCall(call.id, { status: 'in-progress' });
         state = call.purpose === 'intake' ? 'intake' : call.purpose === 'test' ? 'test' : call.purpose === 'report' ? 'report' : 'confirm_time';
+        if (call.purpose === 'review' && user) review = pendingReviews(user.id);
         if (call.purpose === 'approval' && call.approval_id) setStatus(call.approval_id, 'calling');
       } else if (m.type === 'prompt' && m.last !== false) {
         await onPrompt(String(m.voicePrompt ?? ''));

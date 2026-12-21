@@ -1,5 +1,4 @@
 import type { FastifyInstance, FastifyRequest } from 'fastify';
-import { createTask } from '../agent/tasks.ts';
 import { getApproval } from '../approvals/engine.ts';
 import { userByPhone, getUser } from '../core/users.ts';
 import { enqueue } from '../jobs/queue.ts';
@@ -7,6 +6,8 @@ import { getCall, getCallBySid, recordCall, updateCall } from './calls.ts';
 import { greeting } from './speech.ts';
 import { conversationRelayTwiml, sayTwiml, validTwilioSignature } from './twilio.ts';
 import { messageUser } from '../notify/index.ts';
+import { handleUserMessage, readTwilioMedia } from '../goals/inbound.ts';
+import { pendingReviews, type InboundFile } from '../goals/index.ts';
 
 type TwilioReq = FastifyRequest<{ Body: Record<string, string>; Querystring: Record<string, string> }>;
 
@@ -44,7 +45,8 @@ export async function voiceRoutes(app: FastifyInstance) {
       return xml(reply, sayTwiml(greeting.voicemail));
     }
     const name = getUser(call.user_id!)?.name ?? 'there';
-    const g = call.purpose === 'test' ? greeting.test(name)
+    const g = call.purpose === 'review' ? greeting.review(name, pendingReviews(call.user_id ?? '').length)
+      : call.purpose === 'test' ? greeting.test(name)
       : call.purpose === 'intake' ? greeting.intake(name)
       : call.purpose === 'report' ? greeting.report(name, 'your task')
       : greeting.approval(name, topicOf(call.approval_id));
@@ -67,14 +69,19 @@ export async function voiceRoutes(app: FastifyInstance) {
     return xml(reply, '<?xml version="1.0" encoding="UTF-8"?><Response><Hangup/></Response>');
   });
 
-  /** Inbound WhatsApp or SMS: tasks only, never approvals (sender can be spoofed). */
+  /** Inbound WhatsApp or SMS: commands, setup answers and tasks, never approvals (the sender can be spoofed). */
   app.post('/sms/inbound', async (req: TwilioReq, reply) => {
     if (!verified(req)) return reply.code(403).send('bad signature');
-    const user = userByPhone((req.body.From ?? '').replace(/^whatsapp:/, ''));
-    const body = (req.body.Body ?? '').trim();
-    if (user && body) {
-      createTask({ userId: user.id, prompt: body, source: 'sms', deliver: 'call' });
-      await messageUser(user.id, "Got it, I'm on it. I'll call you when it's ready or if I need a decision.").catch(() => {});
+    const from = req.body.From ?? '';
+    const user = userByPhone(from.replace(/^whatsapp:/, ''));
+    if (user) {
+      const files: InboundFile[] = [];
+      for (let i = 0; i < Math.min(Number(req.body.NumMedia ?? 0), 3); i++) {
+        const f = await readTwilioMedia(req.body[`MediaUrl${i}`] ?? '', req.body[`MediaContentType${i}`] ?? '', `attachment ${i + 1}`).catch(() => null);
+        if (f?.text) files.push(f);
+      }
+      const answer = await handleUserMessage(user.id, (req.body.Body ?? '').trim(), files, from.startsWith('whatsapp:') ? 'whatsapp' : 'sms');
+      if (answer) await messageUser(user.id, answer).catch(() => {});
     }
     return xml(reply, '<?xml version="1.0" encoding="UTF-8"?><Response/>');
   });
