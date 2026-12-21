@@ -1,6 +1,6 @@
 import { useDeferredValue, useMemo, useState } from 'react';
 import { AppLogo, AppTile, Button, Card, Dialog, DialogClose, Empty, IconDot, Input, Menu, Skeleton, Stagger, StaggerItem, Typing, toast } from '@pah/ui';
-import { Globe, MessageCircle, MessageSquare, MoreHorizontal, Phone, Search, Trash2 } from 'lucide-react';
+import { Globe, MessageCircle, MoreHorizontal, Phone, Search, Trash2 } from 'lucide-react';
 import { PageHeader } from '../Shell.tsx';
 import { data, keys, useAction, useApps, useMe, type AppInfo } from '../data/index.ts';
 
@@ -26,7 +26,7 @@ export default function Apps() {
     setConnecting(null);
     const r = await connect.mutateAsync([app.slug, via]);
     if (via === 'browser') toast(`Opening ${app.name} sign-in…`, { description: r.url ? 'Finish in the new tab, then come back.' : undefined });
-    else toast.success(`Link sent by ${via === 'sms' ? 'SMS' : 'WhatsApp'}`, { description: `Tap it on your phone to sign in to ${app.name}. One use, expires in 15 minutes.` });
+    else toast.success('Link sent to your phone', { description: `Tap it to sign in to ${app.name}. One use, expires in 15 minutes.` });
   };
 
   const sub = (a: AppInfo) => a.pendingLink
@@ -81,8 +81,7 @@ export default function Apps() {
           <div className="stack" style={{ ['--gap' as string]: '10px' }}>
             <div className="row" style={{ ['--gap' as string]: '12px', marginBottom: 6 }}><AppLogo slug={connecting.slug} name={connecting.name} size={44} /><span className="caption">Sign-in is handled by Composio. We never see your password.</span></div>
             <button className="choice" onClick={() => void start('browser')}><Globe aria-hidden="true" /><span><b>Sign in here</b><span className="caption">Opens the sign-in page in a new tab</span></span></button>
-            <button className="choice" onClick={() => void start('sms')}><MessageSquare aria-hidden="true" /><span><b>Text me a link</b><span className="caption">To {me?.phone ?? 'your phone'} · one use · expires in 15 min</span></span></button>
-            <button className="choice" onClick={() => void start('whatsapp')}><MessageCircle aria-hidden="true" /><span><b>WhatsApp me a link</b><span className="caption">Same link, on WhatsApp</span></span></button>
+            <button className="choice" onClick={() => void start('whatsapp')} disabled={!me?.phone}><MessageCircle aria-hidden="true" /><span><b>Send me a link on {me?.reachVia === 'sms' ? 'SMS' : 'WhatsApp'}</b><span className="caption">{me?.phone ? `To ${me.phone} · one use · expires in 15 min` : 'Add your phone number in Account first'}</span></span></button>
           </div>
         )}
       </Dialog>

@@ -4,7 +4,7 @@ import { runTask } from '../agent/worker.ts';
 import { getUser } from '../core/users.ts';
 import { executeApproval } from '../executors/index.ts';
 import { placeCall } from '../voice/calls.ts';
-import { sendSms } from '../voice/twilio.ts';
+import { emailUser, messageUser } from '../notify/index.ts';
 import { config } from '../config.ts';
 import { enqueue, registerJob } from './queue.ts';
 
@@ -12,9 +12,16 @@ const RETRY_DELAYS = [120, 600]; // seconds between call attempts; then SMS fall
 
 async function deliverResult(userId: string, taskId: string, deliver: string, spoken: string, details: string) {
   const user = getUser(userId)!;
-  if (deliver === 'call' && !user.sms_only) await placeCall({ userId, purpose: 'report', taskId });
-  if (user.phone) await sendSms(user.phone, `kerr: ${spoken}`.slice(0, 600)).catch(() => {});
-  taskEvent(taskId, 'note', `Result delivered by ${deliver}`, { details_len: details.length });
+  const used: string[] = [];
+  // Delivery problems never undo finished work: no phone or a failed call falls back to messages and email.
+  if (deliver === 'call' && !user.sms_only && user.phone_verified_at) {
+    await placeCall({ userId, purpose: 'report', taskId }).then(() => used.push('call'), (e) => taskEvent(taskId, 'note', `Couldn't call you: ${(e as Error).message}`));
+  }
+  const message = await messageUser(userId, `kerr: ${spoken}`.slice(0, 600), { subject: 'Your task is done' }).catch(() => 'none' as const);
+  if (message !== 'none') used.push(message);
+  // The full report goes to the user's own inbox.
+  if (details.trim() && await emailUser(userId, `kerr report: ${spoken.slice(0, 80)}`, `${spoken}\n\n${details}`).catch(() => false)) used.push('email');
+  taskEvent(taskId, 'note', used.length ? `Result sent by ${[...new Set(used)].join(' and ')}` : 'Result saved here. Add your phone or email in Account to get results sent to you.', { details_len: details.length });
 }
 
 export function registerJobHandlers() {
@@ -67,8 +74,8 @@ export function registerJobHandlers() {
     if (!a || !['pending', 'calling'].includes(a.status)) return;
     const user = getUser(a.user_id)!;
     const link = config.PUBLIC_BASE_URL ? ` Review: ${config.WEB_ORIGIN}/approvals/${a.id}` : '';
-    // Neutral text: no action details over SMS. Approval itself still requires a call.
-    await sendSms(user.phone!, `kerr: a request is waiting for your decision and expires ${new Date(a.expires_at).toLocaleString()}. Reply CALL ME to get a call.${link}`);
+    // Neutral text: no action details in messages. Approval itself still requires a call.
+    await messageUser(user.id, `kerr: a request is waiting for your decision and expires ${new Date(a.expires_at).toLocaleString()}. Reply CALL ME to get a call.${link}`, { subject: 'A request is waiting for you' });
   });
 
   registerJob('approval.expire', async ({ approvalId }) => expireIfDue(approvalId));

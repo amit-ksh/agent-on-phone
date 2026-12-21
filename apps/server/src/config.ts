@@ -19,6 +19,9 @@ const Env = z.object({
   TWILIO_AUTH_TOKEN: opt,
   TWILIO_PHONE_NUMBER: opt,
   TWILIO_VERIFY_SERVICE_SID: opt,
+  // Messages to the user (codes, receipts, sign-in links): WhatsApp by default; SMS needs US carrier registration.
+  MESSAGE_CHANNEL: z.enum(['whatsapp', 'sms']).default('whatsapp'),
+  TWILIO_WHATSAPP_FROM: z.string().default('+14155238886'), // Twilio's WhatsApp sandbox number
   OWNER_PHONE_NUMBER: opt,
   OWNER_NAME: z.string().optional().transform((v) => v || 'there'),
   TTS_PROVIDER: z.string().default('ElevenLabs'),

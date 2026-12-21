@@ -2,22 +2,37 @@ import { AgentMailClient } from 'agentmail';
 import type { Action } from '@pah/core';
 import { config } from '../config.ts';
 import { newId, run } from '../db/index.ts';
+import { apps } from '../integrations/apps.ts';
+import { activeConnections } from '../integrations/tools.ts';
 
+/** kerr's own mailbox: only for messages *to the user* (reports, things kerr made for them). */
 let client: AgentMailClient | undefined;
 export const agentmail = () => (client ??= new AgentMailClient({ apiKey: config.AGENTMAIL_API_KEY! }));
 
-const FOOTER = '\n\n--\nSent by an AI assistant (kerr) on behalf of its user, with their approval. Replies come back to this assistant.';
+/** Mail apps that can send from the user's own address, in order of preference. */
+export const MAIL_APPS = ['gmail', 'outlook'] as const;
 
-/** Executes an approved send_email from the agent inbox. Reply-To is the same inbox so replies feed the task. */
-export async function sendApprovedEmail(a: { userId: string; taskId: string | null; approvalId: string; inboxId: string }, action: Extract<Action, { type: 'send_email' }>) {
+export async function connectedMailApp(userId: string): Promise<(typeof MAIL_APPS)[number] | null> {
+  const connected = await activeConnections(userId).catch(() => []);
+  return MAIL_APPS.find((k) => connected.some((c) => c.toolkit === k)) ?? null;
+}
+
+/**
+ * Executes an approved send_email from the user's own Gmail or Outlook (through Composio), exactly as approved:
+ * nothing is appended, so what was read out on the call is what goes out.
+ */
+export async function sendEmailAsUser(a: { userId: string; taskId: string | null; approvalId: string }, action: Extract<Action, { type: 'send_email' }>) {
+  const app = await connectedMailApp(a.userId);
+  if (!app) throw new Error('Connect Gmail or Outlook so kerr can send from your own address');
   const p = action.payload;
-  const text = p.body + FOOTER;
-  const res = p.reply_to_message_id
-    ? await agentmail().inboxes.messages.reply(a.inboxId, p.reply_to_message_id, { text })
-    : await agentmail().inboxes.messages.send(a.inboxId, { to: p.to, cc: p.cc, subject: p.subject, text, replyTo: a.inboxId });
+  const [first, ...rest] = p.to;
+  const r = app === 'gmail'
+    ? await apps().execute(a.userId, 'GMAIL_SEND_EMAIL', { recipient_email: first, extra_recipients: rest, cc: p.cc ?? [], subject: p.subject, body: p.body })
+    : await apps().execute(a.userId, 'OUTLOOK_SEND_EMAIL', { to: first, cc_emails: [...rest, ...(p.cc ?? [])], subject: p.subject, body: p.body });
+  if (!r.successful) throw new Error(r.error ?? `${app} could not send the email`);
   for (const to of p.to) {
-    run('INSERT INTO messages (id, user_id, task_id, approval_id, channel, direction, provider_message_id, provider_thread_id, counterparty, subject, body) VALUES (?,?,?,?,?,?,?,?,?,?,?)',
-      newId('msg'), a.userId, a.taskId, a.approvalId, 'email', 'outbound', res.messageId, res.threadId, to.toLowerCase(), p.subject, p.body);
+    run('INSERT INTO messages (id, user_id, task_id, approval_id, channel, direction, counterparty, subject, body) VALUES (?,?,?,?,?,?,?,?,?)',
+      newId('msg'), a.userId, a.taskId, a.approvalId, 'email', 'outbound', to.toLowerCase(), p.subject, p.body);
   }
-  return { status: 'sent', message_id: res.messageId, thread_id: res.threadId };
+  return { status: 'sent', via: app, log_id: r.log_id };
 }

@@ -48,6 +48,18 @@ Deadline **Mon Jan 25, 2027, 5:00 PM PST**. Record on **Jan 23**; Jan 24-25 are 
 | LLM adapter: OpenAI-compatible, Anthropic, Bedrock, mock; per-tier routes and fallback | ✅ | 7 offline tests; live on Nebius |
 | AWS deploy per [aws-architecture.html](aws-architecture.html): ROLE split (api, relay, worker), Postgres, BullMQ on Redis, CDK, CI | ⬜ Jan 4-10 | Stage 1 live at about $85/month, load test passes |
 
+## Draft implementation (Dec 21) · order: implementation → testing → billing (later) → deployment + domain (later) → demo
+| Item | Status | Done when |
+|---|---|---|
+| Messages to the user on WhatsApp (Twilio sandbox), email fallback; SMS optional (`MESSAGE_CHANNEL`) | ✅ | Codes, receipts, recaps, links all go through `notify/` |
+| Reports and things made for the user emailed via AgentMail; emails to others sent from the user's own Gmail/Outlook (Composio) | ✅ | send_email runs `GMAIL_SEND_EMAIL` / `OUTLOOK_SEND_EMAIL` exactly as approved |
+| Connect an app by link: refused-before-call, one-use link on WhatsApp, watcher, task resumes | ✅ | 5 tests; live Composio link checked |
+| "Connect my Gmail" on an intake call | ✅ (needs a real call to try) | Relay sends the link and says so |
+| Dashboard on real data (`/api` endpoints, HTTP data source; `?mock` keeps the demo data) | ✅ | Real task run end to end on Nebius |
+| Twilio number from heckle for calls; WhatsApp sandbox join; first real call | 🔜 testing | Needs your phone number, a tunnel, and the sandbox join |
+| Billing (Stripe test mode) | ⬜ later | Billing tab is a labelled preview |
+| Deployment (AWS standard plan) and domain | ⬜ later | |
+
 ## Week 2 · Dec 28-Jan 3 · Intake and worker
 - ⬜ Intake call polish: max 2 questions, confirmation wording, silence handling (reprompt after 6 s).
 - ⬜ Worker on real tasks: Acme-style cancellation (build a small "Acme" demo site with a terms page + support email we control), flight search report.

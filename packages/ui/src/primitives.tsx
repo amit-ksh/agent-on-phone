@@ -64,6 +64,7 @@ const STATUS: Record<string, { label: string; tone: string; icon: ReactNode }> =
   queued: { label: 'Queued', tone: '', icon: <Circle /> },
   running: { label: 'Working', tone: 'live', icon: <Loader /> },
   waiting_approval: { label: 'Needs your yes', tone: 'warn', icon: <Clock /> },
+  waiting_connection: { label: 'Waiting for you to connect an app', tone: 'warn', icon: <Clock /> },
   connected: { label: 'Connected', tone: 'ok', icon: <Check /> },
   not_connected: { label: 'Not connected', tone: '', icon: <Circle /> },
 };

@@ -11,6 +11,18 @@ const { createAgentWithKey } = await import('../src/core/apikeys.ts');
 const { decide, applyEdit, getApproval, effectiveAction } = await import('../src/approvals/engine.ts');
 const { verifyReceipt } = await import('../src/core/receipts.ts');
 const { run, all } = await import('../src/db/index.ts');
+const { setAppsProvider } = await import('../src/integrations/apps.ts');
+
+// Emails go out from the user's own mailbox, so these tests run with a connected Gmail.
+setAppsProvider({
+  configured: true,
+  getTool: async () => null,
+  listTools: async () => [],
+  execute: async () => ({ successful: true, data: {}, error: null }),
+  connect: async () => ({ id: 'cr_1', redirect_url: 'https://connect.example/link' }),
+  connections: async () => [{ id: 'ca_gmail', toolkit: 'gmail', status: 'ACTIVE', created_at: null }],
+  disconnect: async () => {},
+});
 
 let app: Awaited<ReturnType<typeof buildApp>>;
 let key: string;
@@ -74,7 +86,7 @@ test('high-risk approvals cannot be approved by voice alone', async () => {
   const r = await post('/v1/approvals', { summary: 'Pay invoice', action: pay });
   assert.equal(r.json().tier, 'high');
   run("UPDATE approvals SET status = 'calling' WHERE id = ?", r.json().approval_id);
-  await assert.rejects(decide(r.json().approval_id, 'approve', ['voice']), /SMS code/);
+  await assert.rejects(decide(r.json().approval_id, 'approve', ['voice']), /need the code/);
 });
 
 test('audit log is append-only', () => {

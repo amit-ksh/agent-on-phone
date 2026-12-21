@@ -7,7 +7,9 @@ import { enqueue } from '../jobs/queue.ts';
 import { issueReceipt } from '../core/receipts.ts';
 import { getUser } from '../core/users.ts';
 import type { AgentPolicy } from '../core/apikeys.ts';
-import { sendSms } from '../voice/twilio.ts';
+import { messageUser } from '../notify/index.ts';
+import { connectedMailApp } from '../executors/email.ts';
+import { offerConnect } from '../integrations/connect.ts';
 import { ApiError } from '../core/errors.ts';
 import { prepareToolCall } from '../integrations/tools.ts';
 
@@ -41,6 +43,25 @@ function enforcePolicy(action: Action, policy: AgentPolicy | undefined) {
 }
 
 /**
+ * Before anyone is phoned, the app that will run the action must be connected (and a tool must exist; its hints
+ * feed the risk rules). If it isn't connected, the user gets a one-use sign-in link on their phone.
+ */
+async function requireConnectedApp(userId: string, action: Action, taskId?: string) {
+  try {
+    if (action.type === 'tool_call') return (await prepareToolCall(userId, action.payload)).meta.tags;
+    if (action.type === 'send_email' && !(await connectedMailApp(userId))) {
+      throw new ApiError(409, 'app_not_connected', 'connect Gmail or Outlook so kerr can send from your own address');
+    }
+  } catch (e) {
+    if (e instanceof ApiError && e.code === 'app_not_connected') {
+      await offerConnect(userId, action.type === 'tool_call' ? action.payload.toolkit : 'gmail', taskId).catch(() => null);
+    }
+    throw e;
+  }
+  return undefined;
+}
+
+/**
  * Creates an approval. Low-tier actions are approved by policy (no call) and get a receipt straight away;
  * pass `inline` when the caller will execute it itself and wants the result in the same request.
  */
@@ -55,8 +76,7 @@ export async function createApproval(input: CreateApprovalRequest & { userId: st
   enforcePolicy(input.action, input.policy);
   const user = getUser(input.userId);
   if (!user) throw new ApiError(404, 'not_found', 'user not found');
-  // Connected-app tools are checked against the provider before anyone is phoned; its hints feed the risk rules.
-  const toolTags = input.action.type === 'tool_call' ? (await prepareToolCall(user.id, input.action.payload)).meta.tags : undefined;
+  const toolTags = await requireConnectedApp(user.id, input.action, input.taskId);
   const risk = classifyRisk(input.action, { preset: user.safety_preset, knownRecipients: knownRecipients(user.id), toolTags });
   const id = newId('apr');
   const hash = actionHash(input.action);
@@ -114,12 +134,13 @@ export async function applyEdit(id: string, newAction: Action) {
 
 const codeHash = (id: string, code: string) => createHmac('sha256', config.API_KEY_PEPPER).update(`${id}:${code}`).digest('hex');
 
-export async function sendSmsCode(id: string) {
+/** Sends the 6-digit code for high-risk approvals to the user's phone (WhatsApp or SMS). */
+export async function sendApprovalCode(id: string) {
   const a = getApproval(id)!;
   const user = getUser(a.user_id)!;
   const code = String(randomInt(0, 1_000_000)).padStart(6, '0');
   run('UPDATE approvals SET sms_code_hash = ?, sms_code_expires_at = ?, sms_code_attempts = 0 WHERE id = ?', codeHash(id + a.action_hash, code), new Date(Date.now() + 5 * 60_000).toISOString(), id);
-  await sendSms(user.phone!, `kerr code: ${code}. Read it to your assistant to approve. Never share it with anyone else.`);
+  await messageUser(user.id, `kerr code: ${code}. Read it to your assistant to approve. Never share it with anyone else.`, { subject: 'Your kerr code' });
 }
 
 export function checkSmsCode(id: string, code: string): 'ok' | 'wrong' | 'expired' | 'locked' {
@@ -134,20 +155,28 @@ export function checkSmsCode(id: string, code: string): 'ok' | 'wrong' | 'expire
 /** The only place an approval becomes approved/edited/cancelled. Called from the outbound call (never inbound). */
 export async function decide(id: string, decision: 'approve' | 'cancel', via: string[]) {
   const a = getApproval(id)!;
-  if (decision === 'cancel') {
-    tx(() => { setStatus(id, 'cancelled'); run('UPDATE approvals SET decided_at = ?, confirmed_via_json = ? WHERE id = ?', now(), JSON.stringify(via), id); });
-    audit({ userId: a.user_id, approvalId: id, actionHash: a.action_hash, event: 'approval.cancelled', actor: 'user', channel: via.join('+') });
-  } else {
-    if (tierNeedsSmsCode(a.tier) && !via.includes('sms')) throw new ApiError(403, 'sms_required', 'high-risk actions need the SMS code');
-    const status: ApprovalStatus = a.edited_action_json ? 'edited' : 'approved';
-    const receipt = await issueReceipt({ userId: a.user_id, agentId: a.agent_id, actionHash: a.action_hash, tier: a.tier, approvedVia: via });
-    tx(() => { setStatus(id, status); run('UPDATE approvals SET decided_at = ?, confirmed_via_json = ?, receipt = ?, sms_code_hash = NULL WHERE id = ?', now(), JSON.stringify(via), receipt, id); });
-    audit({ userId: a.user_id, approvalId: id, actionHash: a.action_hash, event: `approval.${status}`, actor: 'user', channel: via.join('+') });
-    enqueue('approval.execute', { approvalId: id, actionHash: a.action_hash });
-  }
-  if (a.callback_url) enqueue('approval.webhook', { approvalId: id }, { maxAttempts: 8 });
-  if (a.task_id) enqueue('task.resume', { taskId: a.task_id, approvalId: id });
-  return getApproval(id)!;
+  if (decision === 'cancel') return cancelApproval(id, via);
+  if (tierNeedsSmsCode(a.tier) && !via.includes('sms')) throw new ApiError(403, 'sms_required', 'high-risk actions need the code');
+  const status: ApprovalStatus = a.edited_action_json ? 'edited' : 'approved';
+  const receipt = await issueReceipt({ userId: a.user_id, agentId: a.agent_id, actionHash: a.action_hash, tier: a.tier, approvedVia: via });
+  tx(() => { setStatus(id, status); run('UPDATE approvals SET decided_at = ?, confirmed_via_json = ?, receipt = ?, sms_code_hash = NULL WHERE id = ?', now(), JSON.stringify(via), receipt, id); });
+  audit({ userId: a.user_id, approvalId: id, actionHash: a.action_hash, event: `approval.${status}`, actor: 'user', channel: via.join('+') });
+  enqueue('approval.execute', { approvalId: id, actionHash: a.action_hash });
+  return afterDecision(a);
+}
+
+/** Saying no is always allowed, from a call or from the owner's dashboard; it never runs anything. */
+export function cancelApproval(id: string, via: string[]) {
+  const a = getApproval(id)!;
+  tx(() => { setStatus(id, 'cancelled'); run('UPDATE approvals SET decided_at = ?, confirmed_via_json = ? WHERE id = ?', now(), JSON.stringify(via), id); });
+  audit({ userId: a.user_id, approvalId: id, actionHash: a.action_hash, event: 'approval.cancelled', actor: 'user', channel: via.join('+') });
+  return afterDecision(a);
+}
+
+function afterDecision(a: ApprovalRow) {
+  if (a.callback_url) enqueue('approval.webhook', { approvalId: a.id }, { maxAttempts: 8 });
+  if (a.task_id) enqueue('task.resume', { taskId: a.task_id, approvalId: a.id });
+  return getApproval(a.id)!;
 }
 
 export function expireIfDue(id: string) {

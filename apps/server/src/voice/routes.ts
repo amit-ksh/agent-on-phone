@@ -5,7 +5,8 @@ import { userByPhone, getUser } from '../core/users.ts';
 import { enqueue } from '../jobs/queue.ts';
 import { getCall, getCallBySid, recordCall, updateCall } from './calls.ts';
 import { greeting } from './speech.ts';
-import { conversationRelayTwiml, sayTwiml, sendSms, validTwilioSignature } from './twilio.ts';
+import { conversationRelayTwiml, sayTwiml, validTwilioSignature } from './twilio.ts';
+import { messageUser } from '../notify/index.ts';
 
 type TwilioReq = FastifyRequest<{ Body: Record<string, string>; Querystring: Record<string, string> }>;
 
@@ -24,7 +25,7 @@ export async function voiceRoutes(app: FastifyInstance) {
   /** Inbound call to the assistant number. Known numbers can give a task; nobody can approve on an inbound call. */
   app.post('/voice/inbound', async (req: TwilioReq, reply) => {
     if (!verified(req)) return reply.code(403).send('bad signature');
-    const user = userByPhone(req.body.From ?? '');
+    const user = userByPhone((req.body.From ?? '').replace(/^whatsapp:/, ''));
     if (!user) return xml(reply, sayTwiml(greeting.stranger));
     const callId = recordCall({ direction: 'inbound', purpose: 'intake', userId: user.id, callSid: req.body.CallSid });
     return xml(reply, conversationRelayTwiml({ greeting: greeting.intake(user.name), params: { callId } }));
@@ -66,14 +67,14 @@ export async function voiceRoutes(app: FastifyInstance) {
     return xml(reply, '<?xml version="1.0" encoding="UTF-8"?><Response><Hangup/></Response>');
   });
 
-  /** Inbound SMS: tasks only, never approvals (sender can be spoofed). */
+  /** Inbound WhatsApp or SMS: tasks only, never approvals (sender can be spoofed). */
   app.post('/sms/inbound', async (req: TwilioReq, reply) => {
     if (!verified(req)) return reply.code(403).send('bad signature');
-    const user = userByPhone(req.body.From ?? '');
+    const user = userByPhone((req.body.From ?? '').replace(/^whatsapp:/, ''));
     const body = (req.body.Body ?? '').trim();
     if (user && body) {
       createTask({ userId: user.id, prompt: body, source: 'sms', deliver: 'call' });
-      await sendSms(user.phone!, "Got it, I'm on it. I'll call you when it's ready or if I need a decision.").catch(() => {});
+      await messageUser(user.id, "Got it, I'm on it. I'll call you when it's ready or if I need a decision.").catch(() => {});
     }
     return xml(reply, '<?xml version="1.0" encoding="UTF-8"?><Response/>');
   });

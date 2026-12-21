@@ -1,6 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 
+process.env.NODE_ENV = 'test';
 // Routes are read from env when the config module loads, so set them first.
 process.env.LLM_SMART = 'flaky:model-a';
 process.env.LLM_FAST = 'mock:any';

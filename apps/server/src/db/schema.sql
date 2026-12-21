@@ -154,3 +154,15 @@ CREATE TRIGGER IF NOT EXISTS audit_no_update BEFORE UPDATE ON audit_log BEGIN SE
 CREATE TRIGGER IF NOT EXISTS audit_no_delete BEFORE DELETE ON audit_log BEGIN SELECT RAISE(ABORT, 'audit_log is append-only'); END;
 
 CREATE TABLE IF NOT EXISTS kv (key TEXT PRIMARY KEY, value TEXT NOT NULL);
+
+CREATE TABLE IF NOT EXISTS connect_links (   -- one-use sign-in links sent to the user's phone
+  token TEXT PRIMARY KEY,
+  user_id TEXT NOT NULL REFERENCES users(id),
+  toolkit TEXT NOT NULL,
+  task_id TEXT,
+  status TEXT NOT NULL DEFAULT 'sent' CHECK (status IN ('sent','opened','connected','expired')),
+  expires_at TEXT NOT NULL,
+  connected_at TEXT,
+  created_at TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ','now'))
+);
+CREATE INDEX IF NOT EXISTS connect_links_user ON connect_links(user_id, toolkit, status);

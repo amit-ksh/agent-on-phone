@@ -1,7 +1,7 @@
 export const APPROVAL_STATUSES = ['pending', 'calling', 'approved', 'edited', 'cancelled', 'expired', 'failed'] as const;
 export type ApprovalStatus = (typeof APPROVAL_STATUSES)[number];
 
-export const TASK_STATUSES = ['queued', 'running', 'waiting_approval', 'done', 'failed', 'cancelled'] as const;
+export const TASK_STATUSES = ['queued', 'running', 'waiting_approval', 'waiting_connection', 'done', 'failed', 'cancelled'] as const;
 export type TaskStatus = (typeof TASK_STATUSES)[number];
 
 export const TERMINAL_APPROVAL: ReadonlySet<ApprovalStatus> = new Set(['approved', 'edited', 'cancelled', 'expired', 'failed']);

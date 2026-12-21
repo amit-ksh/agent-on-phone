@@ -5,11 +5,13 @@ import { all, one, run } from '../db/index.ts';
 import { bus } from '../events.ts';
 import { OWNER_ID, getUser } from '../core/users.ts';
 import { createAgentWithKey, revokeAgent } from '../core/apikeys.ts';
-import { approvalView, getApproval } from '../approvals/engine.ts';
+import { approvalView, cancelApproval, getApproval } from '../approvals/engine.ts';
 import { createTask } from '../agent/tasks.ts';
 import { placeCall } from '../voice/calls.ts';
 import { APP_CATALOGUE, apps } from '../integrations/apps.ts';
 import { activeConnections, forgetConnections } from '../integrations/tools.ts';
+import { connectInBrowser, offerConnect } from '../integrations/connect.ts';
+import { enqueue } from '../jobs/queue.ts';
 
 /**
  * Dashboard API (single-user owner mode). Protected by DASHBOARD_TOKEN when set; required in production.
@@ -26,12 +28,21 @@ export async function dashboardRoutes(app: FastifyInstance) {
 
     api.get('/me', async () => {
       const u = getUser(OWNER_ID)!;
-      return { ...u, assistant_number: config.TWILIO_PHONE_NUMBER, inbox: u.inbox_id, public_url: config.PUBLIC_BASE_URL ?? null };
+      return { ...u, assistant_number: config.TWILIO_PHONE_NUMBER, inbox: u.inbox_id, public_url: config.PUBLIC_BASE_URL ?? null, message_channel: config.MESSAGE_CHANNEL, whatsapp_from: config.TWILIO_WHATSAPP_FROM };
     });
 
-    api.patch<{ Body: { name?: string; safety_preset?: string; sms_only?: boolean; paused_minutes?: number } }>('/me', async (req) => {
+    api.patch<{ Body: { name?: string; email?: string; phone?: string; safety_preset?: string; sms_only?: boolean; paused_minutes?: number } }>('/me', async (req, reply) => {
       const b = req.body ?? {};
-      if (b.name) run('UPDATE users SET name = ? WHERE id = ?', b.name, OWNER_ID);
+      if (b.name) run('UPDATE users SET name = ? WHERE id = ?', b.name.slice(0, 80), OWNER_ID);
+      if (b.email !== undefined) {
+        if (b.email && !/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(b.email)) return reply.code(400).send({ error: 'invalid email' });
+        run('UPDATE users SET email = ? WHERE id = ?', b.email || null, OWNER_ID);
+      }
+      // Single-owner draft: the dashboard is token-protected, so the owner's number counts as verified.
+      if (b.phone !== undefined) {
+        if (!/^\+[1-9]\d{6,14}$/.test(b.phone)) return reply.code(400).send({ error: 'phone must be in +E.164 format' });
+        run('UPDATE users SET phone = ?, phone_verified_at = ? WHERE id = ?', b.phone, new Date().toISOString(), OWNER_ID);
+      }
       if (b.safety_preset && ['cautious', 'balanced', 'custom'].includes(b.safety_preset)) run('UPDATE users SET safety_preset = ? WHERE id = ?', b.safety_preset, OWNER_ID);
       if (b.sms_only !== undefined) run('UPDATE users SET sms_only = ? WHERE id = ?', b.sms_only ? 1 : 0, OWNER_ID);
       if (b.paused_minutes !== undefined) run('UPDATE users SET paused_until = ? WHERE id = ?', b.paused_minutes > 0 ? new Date(Date.now() + b.paused_minutes * 60_000).toISOString() : null, OWNER_ID);
@@ -74,16 +85,84 @@ export async function dashboardRoutes(app: FastifyInstance) {
       const connected = await activeConnections(OWNER_ID, req.query.fresh === '1').catch(() => []);
       return { configured: true, catalogue: APP_CATALOGUE, connected };
     });
-    api.post<{ Body: { toolkit: string } }>('/apps/connect', async (req, reply) => {
+    /** Connect an app: sign in here (returns the sign-in URL) or get a one-use link on the phone. */
+    api.post<{ Body: { toolkit: string; via?: 'browser' | 'message' } }>('/apps/connect', async (req, reply) => {
       const toolkit = String(req.body?.toolkit ?? '').toLowerCase();
       if (!/^[a-z0-9_]{2,60}$/.test(toolkit)) return reply.code(400).send({ error: 'bad toolkit' });
       forgetConnections(OWNER_ID);
-      return apps().connect(OWNER_ID, toolkit);
+      if (req.body?.via === 'message') {
+        const sent = await offerConnect(OWNER_ID, toolkit);
+        return sent ? { sent: true, channel: sent.channel } : reply.code(503).send({ error: 'apps are not configured' });
+      }
+      return connectInBrowser(OWNER_ID, toolkit);
     });
     api.post<{ Params: { id: string } }>('/apps/:id/disconnect', async (req) => {
       await apps().disconnect(OWNER_ID, req.params.id);
       forgetConnections(OWNER_ID);
       return { ok: true };
+    });
+
+    /** Approvals with the requesting agent's name, newest first. */
+    api.get<{ Querystring: { status?: 'waiting' | 'decided' | 'all' } }>('/approvals', async (req) => {
+      const f = req.query.status ?? 'all';
+      const where = f === 'waiting' ? "AND a.status IN ('pending','calling')" : f === 'decided' ? "AND a.status NOT IN ('pending','calling')" : '';
+      return all<{ id: string; agent_name: string | null }>(`SELECT a.id, g.name agent_name FROM approvals a LEFT JOIN agents g ON g.id = a.agent_id WHERE a.user_id = ? ${where} ORDER BY a.created_at DESC LIMIT 100`, OWNER_ID)
+        .map((r) => ({ ...approvalView(getApproval(r.id)!), agent: r.agent_name ?? 'kerr assistant' }));
+    });
+    /** "Call me now" about one waiting approval. */
+    api.post<{ Params: { id: string } }>('/approvals/:id/call', async (req, reply) => {
+      const a = getApproval(req.params.id);
+      if (!a || a.user_id !== OWNER_ID || !['pending', 'calling'].includes(a.status)) return reply.code(409).send({ error: 'not waiting' });
+      enqueue('approval.call', { approvalId: a.id, attempt: 1 });
+      return { ok: true };
+    });
+    /** Saying no from the dashboard. Approving always needs a call. */
+    api.post<{ Params: { id: string } }>('/approvals/:id/cancel', async (req, reply) => {
+      const a = getApproval(req.params.id);
+      if (!a || a.user_id !== OWNER_ID || !['pending', 'calling'].includes(a.status)) return reply.code(409).send({ error: 'not waiting' });
+      return approvalView(cancelApproval(a.id, ['dashboard']));
+    });
+
+    /** Recent tasks with their progress steps. */
+    api.get('/tasks', async () => all<{ id: string; prompt: string; status: string; source: string; result_json: string | null; created_at: string }>(
+      'SELECT id, prompt, status, source, result_json, created_at FROM tasks WHERE user_id = ? ORDER BY created_at DESC LIMIT 20', OWNER_ID,
+    ).map((t) => ({
+      ...t,
+      steps: all<{ message: string }>("SELECT message FROM task_events WHERE task_id = ? AND kind IN ('tool','note') ORDER BY id", t.id).map((e) => e.message),
+      reply: t.result_json ? (JSON.parse(t.result_json) as { spoken?: string }).spoken ?? null : null,
+    })));
+
+    api.get('/stats', async () => {
+      const today = new Date(); today.setUTCHours(0, 0, 0, 0);
+      const since = today.toISOString();
+      const decided = all<{ created_at: string; decided_at: string }>("SELECT created_at, decided_at FROM approvals WHERE user_id = ? AND status IN ('approved','edited') AND decided_at >= ?", OWNER_ID, since);
+      const avg = decided.length ? decided.reduce((n, a) => n + (Date.parse(a.decided_at) - Date.parse(a.created_at)) / 1000, 0) / decided.length : 0;
+      const byDay = Array.from({ length: 7 }, (_, i) => {
+        const d = new Date(today.getTime() - (6 - i) * 86_400_000);
+        const n = one<{ n: number }>('SELECT COUNT(*) n FROM approvals WHERE user_id = ? AND created_at >= ? AND created_at < ?', OWNER_ID, d.toISOString(), new Date(d.getTime() + 86_400_000).toISOString())!.n;
+        return { label: d.toLocaleDateString('en', { weekday: 'short', timeZone: 'UTC' }), value: n };
+      });
+      return {
+        waiting: one<{ n: number }>("SELECT COUNT(*) n FROM approvals WHERE user_id = ? AND status IN ('pending','calling')", OWNER_ID)!.n,
+        approvedToday: decided.length,
+        callsToday: one<{ n: number }>('SELECT COUNT(*) n FROM calls WHERE user_id = ? AND created_at >= ?', OWNER_ID, since)!.n,
+        avgDecisionSecs: Math.round(avg),
+        byDay,
+      };
+    });
+
+    /** The audit trail as readable events, paged by id. */
+    api.get<{ Querystring: { cursor?: string; kind?: string } }>('/activity', async (req) => {
+      const cursor = Number(req.query.cursor) || Number.MAX_SAFE_INTEGER;
+      const rows = all<{ id: number; event: string; actor: string; channel: string | null; created_at: string; summary: string | null; agent: string | null }>(
+        `SELECT l.id, l.event, l.actor, l.channel, l.created_at, a.summary, g.name agent FROM audit_log l
+         LEFT JOIN approvals a ON a.id = l.approval_id LEFT JOIN agents g ON g.id = a.agent_id
+         WHERE l.user_id = ? AND l.id < ? ORDER BY l.id DESC LIMIT 200`, OWNER_ID, cursor);
+      const items = rows.map((r) => ({ ...describeEvent(r), id: String(r.id), at: r.created_at, agent: r.agent ?? undefined }))
+        .filter((e) => !req.query.kind || e.kind === req.query.kind).slice(0, 40);
+      // Next page starts after the last item shown, or after the last row scanned if a filter thinned the page.
+      const next = items.length === 40 ? items[39]!.id : rows.length === 200 ? String(rows[199]!.id) : undefined;
+      return { items, next };
     });
 
     api.get('/audit', async () => all('SELECT * FROM audit_log WHERE user_id = ? ORDER BY id DESC LIMIT 100', OWNER_ID));
@@ -98,4 +177,18 @@ export async function dashboardRoutes(app: FastifyInstance) {
       reply.hijack();
     });
   }, { prefix: '/api' });
+}
+
+const EVENT_TEXT: Record<string, { kind: string; verb: string }> = {
+  'approval.created': { kind: 'approval', verb: 'Asked for approval' },
+  'approval.approved': { kind: 'approval', verb: 'You approved' },
+  'approval.edited': { kind: 'approval', verb: 'You approved with edits' },
+  'approval.cancelled': { kind: 'approval', verb: 'You declined' },
+  'approval.expired': { kind: 'approval', verb: 'Expired, not run' },
+  'action.executed': { kind: 'executed', verb: 'Done' },
+  'action.failed': { kind: 'failed', verb: 'Failed' },
+};
+function describeEvent(r: { event: string; channel: string | null; summary: string | null }) {
+  const t = EVENT_TEXT[r.event] ?? { kind: r.event.startsWith('call') ? 'call' : r.event.startsWith('key') || r.event.startsWith('app') ? 'app' : 'approval', verb: r.event.replace(/[._]/g, ' ') };
+  return { kind: t.kind, title: r.summary ? `${t.verb}: ${r.summary}` : t.verb, detail: r.channel ? `via ${r.channel}` : undefined };
 }

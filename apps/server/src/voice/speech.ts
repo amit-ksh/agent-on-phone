@@ -1,4 +1,5 @@
 import type { Action } from '@pah/core';
+import { channelName } from '../notify/index.ts';
 import type { ApprovalRow } from '../approvals/engine.ts';
 import { appName } from '../integrations/apps.ts';
 
@@ -88,7 +89,7 @@ export function actionDetails(action: Action): string {
 
 export function spokenSummary(a: ApprovalRow, action: Action, agentName?: string): string {
   const who = agentName ? `${agentName} wants to` : 'I would like to';
-  const high = a.tier === 'high' ? ' This is a high-risk action, so I will also text you a code.' : '';
+  const high = a.tier === 'high' ? ` This is a high-risk action, so I will also send a code to your ${channelName()}.` : '';
   return `${who} ${describeAction(action)}. ${clip(a.summary, 160)}.${high} Say approve, edit or cancel, or press 1, 2 or 3. You can also ask for details.`;
 }
 

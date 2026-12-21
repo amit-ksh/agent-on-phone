@@ -1,4 +1,4 @@
-import { Button, Card, Segmented, Skeleton, Stagger, StaggerItem, Switch, TierBadge, toast } from '@pah/ui';
+import { Button, Card, Segmented, Skeleton, Stagger, StaggerItem, Switch, TierBadge } from '@pah/ui';
 import { Phone } from 'lucide-react';
 import { PageHeader } from '../Shell.tsx';
 import { data, keys, useAction, useMe, type Me, type Preset } from '../data/index.ts';
@@ -12,13 +12,14 @@ const PRESETS: Record<Preset, { help: string; rules: Array<['low' | 'medium' | '
 export default function Settings() {
   const { data: me } = useMe();
   const save = useAction((p: Partial<Me>) => data.updateMe(p), [keys.me], () => 'Saved');
+  const testCall = useAction(() => data.ringMe('test'), [], () => 'Calling you now. Say approve to pass the test.');
   if (!me) return <div className="page"><Skeleton h={300} /></div>;
   const paused = !!me.pausedUntil && new Date(me.pausedUntil) > new Date();
   const preset = PRESETS[me.preset];
   return (
     <div className="page">
       <PageHeader title="Safety & settings" lead="Decide what needs a call. The server sets each request's risk from the action itself; these settings only make it stricter."
-        actions={<Button variant="secondary" onClick={() => toast('Calling you now…', { description: `Test call to ${me.phone}` })}><Phone /> Test call</Button>} />
+        actions={<Button variant="secondary" loading={testCall.isPending} disabled={!me.phone} onClick={() => testCall.mutate([])}><Phone /> Test call</Button>} />
       <Card className="stack">
         <div className="row-between"><h2 className="h4">Safety preset</h2>
           <Segmented label="Safety preset" value={me.preset} onChange={(v) => save.mutate([{ preset: v }])} options={[{ value: 'cautious', label: 'Cautious' }, { value: 'balanced', label: 'Balanced' }, { value: 'custom', label: 'Custom' }]} /></div>

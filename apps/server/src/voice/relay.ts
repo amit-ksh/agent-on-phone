@@ -2,12 +2,15 @@ import type { WebSocket } from 'ws';
 import { Action } from '@pah/core';
 import { chatJson, type Msg } from '../llm/index.ts';
 import { createTask, getTask } from '../agent/tasks.ts';
-import { applyEdit, checkSmsCode, decide, effectiveAction, getApproval, sendSmsCode, setStatus } from '../approvals/engine.ts';
+import { applyEdit, checkSmsCode, decide, effectiveAction, getApproval, sendApprovalCode, setStatus } from '../approvals/engine.ts';
 import { getUser, type User } from '../core/users.ts';
 import { one } from '../db/index.ts';
 import { enqueue } from '../jobs/queue.ts';
 import { appendTranscript, getCall, updateCall, type CallRow } from './calls.ts';
 import { actionDetails, spokenSummary } from './speech.ts';
+import { channelName } from '../notify/index.ts';
+import { offerConnect } from '../integrations/connect.ts';
+import { APP_CATALOGUE, appName } from '../integrations/apps.ts';
 
 /**
  * One ConversationRelay WebSocket = one live call. Twilio sends text (STT) and DTMF; we reply with text (TTS).
@@ -15,6 +18,8 @@ import { actionDetails, spokenSummary } from './speech.ts';
  * That keeps consent out of the model's hands: only explicit "approve"/1 (+ SMS code for high risk) can approve.
  */
 type State = 'intake' | 'confirm_time' | 'decision' | 'edit_collect' | 'sms_code' | 'report' | 'test' | 'done';
+
+const APP_IDS = APP_CATALOGUE.map((a) => a.toolkit);
 
 type Intent = { intent: 'yes' | 'no' | 'not_now' | 'approve' | 'edit' | 'cancel' | 'details' | 'question' | 'code' | 'unclear'; code?: string; edit_instruction?: string; answer?: string };
 
@@ -79,8 +84,8 @@ Return JSON {"intent": one of yes|no|not_now|approve|edit|cancel|details|questio
       case 'report': {
         const task = call?.task_id ? getTask(call.task_id) : undefined;
         const result = task?.result_json ? (JSON.parse(task.result_json) as { spoken?: string }) : {};
-        if (i.intent === 'yes' || i.intent === 'details') return end('report_delivered', `${result.spoken ?? 'The task is done.'} I've also sent the details by text. Goodbye!`);
-        return end('rescheduled', "No problem, I'll text you the update instead. Goodbye!");
+        if (i.intent === 'yes' || i.intent === 'details') return end('report_delivered', `${result.spoken ?? 'The task is done.'} I've also emailed you the details. Goodbye!`);
+        return end('rescheduled', `No problem, I'll send the update to your ${channelName()} instead. Goodbye!`);
       }
       case 'confirm_time':
         if (i.intent === 'not_now' || i.intent === 'no' || i.intent === 'cancel') {
@@ -125,7 +130,7 @@ Return JSON {"intent": one of yes|no|not_now|approve|edit|cancel|details|questio
     unclear++;
     if (unclear >= 3) {
       enqueue('approval.sms_fallback', { approvalId: call!.approval_id });
-      return end('unclear', "Sorry, I'm having trouble hearing you. I'll text you a link instead. Nothing will happen until you approve. Goodbye!");
+      return end('unclear', "Sorry, I'm having trouble hearing you. I'll message you instead. Nothing will happen until you approve. Goodbye!");
     }
     return say(unclear === 2 ? 'Sorry, I didn\'t catch that. Press 1 to approve, 2 to edit, or 3 to cancel.' : 'Sorry, could you say approve, edit or cancel?');
   }
@@ -133,13 +138,13 @@ Return JSON {"intent": one of yes|no|not_now|approve|edit|cancel|details|questio
   async function approve() {
     const a = approval()!;
     if (a.tier === 'high') {
-      await sendSmsCode(a.id);
+      await sendApprovalCode(a.id);
       state = 'sms_code';
       digits = '';
-      return say("Thanks. I've sent a six-digit code by text. Please read it to me.");
+      return say(`Thanks. I've sent a six-digit code to your ${channelName()}. Please read it to me.`);
     }
     await decide(a.id, 'approve', ['voice']);
-    return end('approved', "Approved. I'll take care of it now and text you a recap. Goodbye!");
+    return end('approved', `Approved. I'll take care of it now and send a recap to your ${channelName()}. Goodbye!`);
   }
 
   async function verifyCode(code: string) {
@@ -147,7 +152,7 @@ Return JSON {"intent": one of yes|no|not_now|approve|edit|cancel|details|questio
     const r = checkSmsCode(a.id, code);
     if (r === 'ok') { await decide(a.id, 'approve', ['voice', 'sms']); return end('approved', "Code confirmed. It's approved, and I'll text you a recap. Goodbye!"); }
     if (r === 'wrong') { digits = ''; return say("That code doesn't match. Please try again."); }
-    if (r === 'expired') { await sendSmsCode(a.id); digits = ''; return say("That code expired, so I've sent a new one. Please read it to me."); }
+    if (r === 'expired') { await sendApprovalCode(a.id); digits = ''; return say("That code expired, so I've sent a new one. Please read it to me."); }
     return end('code_locked', "That's too many wrong codes, so I haven't approved anything. You can try again from the dashboard. Goodbye!");
   }
 
@@ -172,13 +177,20 @@ Return JSON {"intent": one of yes|no|not_now|approve|edit|cancel|details|questio
 
   async function intakeTurn(text: string) {
     history.push({ role: 'user', content: text });
-    const r = await chatJson<{ say: string; task?: { prompt: string; deliver?: 'call' | 'sms' | 'email' } | null }>('fast', [
+    const r = await chatJson<{ say: string; connect?: string | null; task?: { prompt: string; deliver?: 'call' | 'sms' | 'email' } | null }>('fast', [
       { role: 'system', content: `You are kerr, an AI phone assistant taking a task from ${user?.name ?? 'the user'}. You already said you are an AI.
 Goal: understand the task in at most two short questions, then confirm it in one sentence.
-Reply JSON {"say": what to speak (1-2 short sentences, no lists or markdown), "task": null until the task is clear, then {"prompt": a complete self-contained task description, "deliver": "call"}}.
+Reply JSON {"say": what to speak (1-2 short sentences, no lists or markdown), "connect": null, "task": null until the task is clear, then {"prompt": a complete self-contained task description, "deliver": "call"}}.
+If they ask to connect or sign in to an app, set "connect" to its id from: ${APP_IDS.join(', ')} and leave "task" null.
 When you set task, "say" must confirm it and tell them you'll call back so they can hang up. Never promise to send, pay or delete without approval.` },
       ...history,
     ], 400);
+    if (r.connect && user && APP_IDS.includes(r.connect)) {
+      const sent = await offerConnect(user.id, r.connect).catch(() => null);
+      const line = sent ? `I've sent a sign-in link for ${appName(r.connect)} to your ${channelName()}. Tap it, sign in once, and I'll take it from there.` : `I couldn't send a sign-in link right now. You can connect ${appName(r.connect)} from your dashboard.`;
+      history.push({ role: 'assistant', content: line });
+      return say(`${line} Anything else?`);
+    }
     history.push({ role: 'assistant', content: r.say });
     if (r.task?.prompt && user) {
       const task = createTask({ userId: user.id, prompt: r.task.prompt, source: 'voice', deliver: r.task.deliver ?? 'call' });
@@ -213,7 +225,7 @@ When you set task, "say" must confirm it and tell them you'll call back so they 
       }
     } catch (e) {
       console.error('[relay]', e);
-      say("Sorry, something went wrong on my side. Nothing has been approved. I'll text you instead.");
+      say("Sorry, something went wrong on my side. Nothing has been approved. I'll message you instead.");
       end('error');
     }
   });

@@ -1,11 +1,12 @@
 import { Suspense, lazy, useCallback, useEffect, useRef, useState, type ReactNode } from 'react';
 import {
-  AnimatePresence, Avatar, Button, CommandPalette, Composer, Dialog, Kbd, Logo, Menu, Meter, Sheet, Skeleton, Status, Tooltip, motion, toast, type CommandEntry,
+  AnimatePresence, Avatar, Button, CommandPalette, Composer, Dialog, Kbd, Logo, Menu, Meter, Sheet, Skeleton, Status, Tooltip, motion, type CommandEntry,
 } from '@pah/ui';
 import {
   Activity, Bot, CreditCard, Home as HomeIcon, Inbox, LayoutGrid, LogOut, Palette, Pause, Phone, Plus, Search, Settings as SettingsIcon, User,
 } from 'lucide-react';
 import { Link, useRouter } from './router.tsx';
+import { firstName } from './util.ts';
 import { data, useAction, useApprovals, useBilling, useLive, useMe, keys } from './data/index.ts';
 
 const Home = lazy(() => import('./pages/Home.tsx'));
@@ -49,9 +50,12 @@ export function Shell() {
   const { data: me } = useMe();
   const { data: waiting } = useApprovals({ status: 'waiting' });
   const { data: billing } = useBilling();
+  // Billing isn't built yet: only the offline demo shows plan and usage.
+  const showBilling = data.kind === 'mock';
   useLive();
   const create = useAction((p: string) => data.createTask(p), [keys.tasks], () => "Got it. I'll call you if anything needs a yes.");
-  const callMe = () => toast('Calling you now…', { description: `Pick up ${me?.phone ?? 'your phone'} to talk to your assistant.` });
+  const ring = useAction(() => data.ringMe('intake'), [], () => 'Calling you now. Pick up to give your task.');
+  const callMe = () => ring.mutate([]);
   const pause = useAction(() => data.updateMe({ pausedUntil: new Date(Date.now() + 3600_000).toISOString() }), [keys.me], () => 'Calls paused for 1 hour');
 
   const route = ROUTES.find((r) => r.path === path) ?? ROUTES.find((r) => r.path !== '/app' && path.startsWith(r.path)) ?? ROUTES[0]!;
@@ -93,7 +97,7 @@ export function Shell() {
   const onSubmitTask = useCallback(async (t: string) => { await create.mutateAsync([t]); setNewTask(false); }, [create]);
 
   const userMenu = (
-    <Menu label="Account" trigger={<button className="user-btn" aria-label={`Account menu for ${me?.name ?? 'you'}`}><Avatar name={me?.name ?? '…'} />{!mobile && <span className="user-name">{me?.name ?? ' '}<span className="caption">{billing?.plan.name ?? ''} plan</span></span>}</button>}
+    <Menu label="Account" trigger={<button className="user-btn" aria-label={`Account menu for ${me?.name ?? 'you'}`}><Avatar name={me?.name ?? '…'} />{!mobile && <span className="user-name">{firstName(me?.name) || 'You'}{showBilling && <span className="caption">{billing?.plan.name ?? ''} plan</span>}</span>}</button>}
       items={[
         { label: 'Account', icon: <User />, onSelect: () => go('/app/account') },
         { label: 'Plan & billing', icon: <CreditCard />, onSelect: () => go('/app/account?tab=billing') },
@@ -118,7 +122,7 @@ export function Shell() {
             {ROUTES.filter((r) => r.group === 'you').map((r) => <Link key={r.path} to={r.path} className="nav-item">{r.icon}{r.label}</Link>)}
           </nav>
           <div className="side-bottom">
-            {billing && (
+            {showBilling && billing && (
               <Link to="/app/account?tab=billing" className="usage-mini" aria-label={`${billing.usage.calls} of ${billing.plan.calls} approval calls used this month`}>
                 <span className="row-between small"><span style={{ color: 'var(--ink)' }}>Approval calls</span><span className="num muted">{billing.usage.calls}/{billing.plan.calls}</span></span>
                 <Meter value={(billing.usage.calls / billing.plan.calls) * 100} label="Approval calls used" />

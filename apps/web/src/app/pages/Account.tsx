@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { Badge, Button, Card, Dialog, DialogClose, Field, Input, Meter, Segmented, Skeleton, Stagger, StaggerItem, Switch, TabPanel, Tabs, toast } from '@pah/ui';
+import { Badge, Button, Card, Dialog, DialogClose, Field, Input, Meter, Skeleton, Stagger, StaggerItem, TabPanel, Tabs, toast } from '@pah/ui';
 import { CreditCard, Download, ExternalLink, ShieldCheck, Trash2 } from 'lucide-react';
 import { PageHeader } from '../Shell.tsx';
 import { useRouter } from '../router.tsx';
@@ -29,6 +29,7 @@ function Profile() {
   const { data: me } = useMe();
   const save = useAction((p: { name: string; email: string }) => data.updateMe(p), [keys.me], () => 'Saved');
   const [verify, setVerify] = useState(false);
+  const setPhone = useAction((phone: string) => data.updateMe({ phone }), [keys.me], () => 'Number saved. Approval calls go here now.');
   if (!me) return <Skeleton h={240} />;
   return (
     <div className="two-col">
@@ -41,15 +42,15 @@ function Profile() {
         </form>
       </Card>
       <Card as="section" className="stack" aria-labelledby="ph-h">
-        <h2 className="h4" id="ph-h">Verified phone</h2>
-        <div className="row-between"><span className="mono" style={{ color: 'var(--ink)', fontSize: 16 }}>{me.phone}</span>{me.phoneVerified && <Badge tone="ok"><ShieldCheck /> Verified</Badge>}</div>
-        <p className="caption">Approvals are only ever placed as calls to this number. Save {me.assistantNumber} in your contacts so callbacks aren't marked as spam.</p>
-        <Button variant="secondary" style={{ justifySelf: 'start' }} onClick={() => setVerify(true)}>Change number</Button>
+        <h2 className="h4" id="ph-h">Your phone</h2>
+        <div className="row-between"><span className="mono" style={{ color: 'var(--ink)', fontSize: 16 }}>{me.phone || 'Not set'}</span>{me.phoneVerified && <Badge tone="ok"><ShieldCheck /> Verified</Badge>}</div>
+        <p className="caption">Approvals are only ever placed as calls to this number.{me.assistantNumber ? ` Save ${me.assistantNumber} in your contacts so calls aren't marked as spam.` : ''}</p>
+        <Button variant="secondary" style={{ justifySelf: 'start' }} onClick={() => setVerify(true)}>{me.phone ? 'Change number' : 'Add number'}</Button>
       </Card>
-      <Dialog open={verify} onOpenChange={setVerify} title="Change your verified number" description="We'll text a 6-digit code to the new number. Until you enter it, approvals keep going to the old one.">
-        <form className="stack" onSubmit={(e) => { e.preventDefault(); setVerify(false); toast.success('Code sent', { description: 'Enter it from the text message to finish.' }); }}>
-          <Field label="New phone number" hint="Include the country code, e.g. +1 415 555 0134"><Input type="tel" autoComplete="tel" required autoFocus /></Field>
-          <div className="row" style={{ justifyContent: 'flex-end' }}><DialogClose asChild><Button variant="secondary">Cancel</Button></DialogClose><Button variant="primary" type="submit">Send code</Button></div>
+      <Dialog open={verify} onOpenChange={setVerify} title="Your phone number" description="kerr calls this number for approvals and sends codes and links to it on WhatsApp.">
+        <form className="stack" onSubmit={async (e) => { e.preventDefault(); const v = String(new FormData(e.currentTarget).get('phone')).replace(/[\s()-]/g, ''); await setPhone.mutateAsync([v]); setVerify(false); }}>
+          <Field label="Phone number" hint="With country code, e.g. +14155550134"><Input name="phone" type="tel" autoComplete="tel" pattern="\+[1-9][0-9 ()-]{6,20}" defaultValue={me.phone} required autoFocus /></Field>
+          <div className="row" style={{ justifyContent: 'flex-end' }}><DialogClose asChild><Button variant="secondary">Cancel</Button></DialogClose><Button variant="primary" type="submit" loading={setPhone.isPending}>Save number</Button></div>
         </form>
       </Dialog>
     </div>
@@ -67,7 +68,7 @@ function BillingTab() {
     <div className="stack" style={{ ['--gap' as string]: '16px' }}>
       <div className="two-col">
         <Card tone="night" className="stack plan-card">
-          <div className="row-between"><span className="caption" style={{ color: 'var(--on-night-2)' }}>Current plan</span><Badge tone="night">Renews {fmtDate(b.renewsAt)}</Badge></div>
+          <div className="row-between"><span className="caption" style={{ color: 'var(--on-night-2)' }}>Current plan · preview</span><Badge tone="night">Billing comes later</Badge></div>
           <p className="mega grad-text">{b.plan.name}</p>
           <p className="small" style={{ color: 'var(--on-night-2)' }}>{b.plan.price}{b.plan.price.startsWith('$') ? ' / month' : ''} · {b.plan.calls} approval calls · {b.plan.apps === 'all' ? 'all apps' : `${b.plan.apps} apps`}</p>
           <div className="row"><Button variant="primary" arrow onClick={() => setChoose(true)}>Change plan</Button><Button variant="glass" onClick={() => toast('Opening Stripe customer portal…', { description: 'Test mode: no real charges.' })}><ExternalLink /> Manage billing</Button></div>
@@ -114,28 +115,26 @@ function BillingTab() {
 
 function Reach() {
   const { data: me } = useMe();
-  const save = useAction((p: Parameters<typeof data.updateMe>[0]) => data.updateMe(p), [keys.me], () => 'Saved');
   if (!me) return <Skeleton h={240} />;
+  const whatsapp = me.reachVia === 'whatsapp';
   return (
     <div className="two-col">
       <Card className="stack">
-        <h2 className="h4">Links and receipts</h2>
-        <div className="stack" style={{ ['--gap' as string]: '6px' }}>
-          <span className="label">Send texts by</span>
-          <Segmented label="Send texts by" value={me.reachVia} onChange={(v) => save.mutate([{ reachVia: v }])} options={[{ value: 'sms', label: 'SMS' }, { value: 'whatsapp', label: 'WhatsApp' }]} />
-          <span className="caption">Used for sign-in links, SMS codes for high-risk actions, and receipts.</span>
-        </div>
-        <Switch label="Text me a receipt after each action" checked={me.receipts} onCheckedChange={(v) => save.mutate([{ receipts: v }])} />
+        <h2 className="h4">Messages from kerr</h2>
+        <p>Codes for high-risk actions, receipts, recaps and sign-in links go to <b>{whatsapp ? 'WhatsApp' : 'text messages'}</b>{me.phone ? <> at <span className="mono">{me.phone}</span></> : ''}. If a message can't be delivered, kerr emails you instead.</p>
+        <p className="caption">Reports and anything kerr makes for you go to your email{me.email ? ` (${me.email})` : ''}. Emails to other people go out from your own Gmail or Outlook, after you approve them.</p>
       </Card>
-      <Card className="stack">
-        <h2 className="h4">Quiet hours</h2>
-        <p className="caption">During quiet hours, medium-risk requests wait until morning. High-risk ones still call, so nothing urgent is missed.</p>
-        <form className="row" onSubmit={(e) => { e.preventDefault(); const f = new FormData(e.currentTarget); save.mutate([{ quietHours: { from: String(f.get('from')), to: String(f.get('to')) } }]); }}>
-          <Field label="From"><Input type="time" name="from" defaultValue={me.quietHours?.from} /></Field>
-          <Field label="To"><Input type="time" name="to" defaultValue={me.quietHours?.to} /></Field>
-          <Button type="submit" variant="secondary" style={{ alignSelf: 'flex-end' }}>Save</Button>
-        </form>
-      </Card>
+      {whatsapp && (
+        <Card tone="warm" className="stack">
+          <h2 className="h4">Turn on WhatsApp messages</h2>
+          <ol className="steps-list">
+            <li>In the Twilio console, open Messaging, then Try it out, then Send a WhatsApp message.</li>
+            <li>From your phone, send the join message it shows to the sandbox number.</li>
+            <li>Repeat every 3 days while kerr uses the sandbox.</li>
+          </ol>
+          <p className="caption">This is a test setup until kerr has its own approved WhatsApp sender.</p>
+        </Card>
+      )}
     </div>
   );
 }

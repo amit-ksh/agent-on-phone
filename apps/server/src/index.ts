@@ -15,6 +15,7 @@ import { restRoutes } from './gateway/rest.ts';
 import { mcpRoutes } from './gateway/mcp.ts';
 import { dashboardRoutes } from './routes/dashboard.ts';
 import { webhookRoutes } from './routes/webhooks.ts';
+import { connectRoutes, registerConnectJobs } from './integrations/connect.ts';
 
 export async function buildApp() {
   const app = Fastify({ logger: { level: config.NODE_ENV === 'test' ? 'silent' : 'info' }, trustProxy: true });
@@ -29,6 +30,7 @@ export async function buildApp() {
   await app.register(mcpRoutes);
   await app.register(dashboardRoutes);
   await app.register(webhookRoutes);
+  await app.register(connectRoutes);
 
   // In production the built dashboard is served from the same origin.
   const web = fileURLToPath(new URL('../../web/dist', import.meta.url));
@@ -49,6 +51,7 @@ export async function buildApp() {
 if (process.env.NODE_ENV !== 'test') {
   const owner = ensureOwner();
   registerJobHandlers();
+  registerConnectJobs();
   startQueue();
   const app = await buildApp();
   await app.listen({ port: config.PORT, host: '0.0.0.0' });

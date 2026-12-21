@@ -3,11 +3,10 @@ import { setTaskStatus, taskEvent } from '../agent/tasks.ts';
 import { getUser } from '../core/users.ts';
 import { verifyReceipt } from '../core/receipts.ts';
 import { audit, run } from '../db/index.ts';
-import { config } from '../config.ts';
 import { enqueue } from '../jobs/queue.ts';
-import { sendSms } from '../voice/twilio.ts';
+import { messageUser } from '../notify/index.ts';
 import { describeAction } from '../voice/speech.ts';
-import { sendApprovedEmail } from './email.ts';
+import { sendEmailAsUser } from './email.ts';
 import { runApprovedTool } from './apps.ts';
 
 /**
@@ -30,9 +29,7 @@ export async function executeApproval(approvalId: string, actionHash: string) {
   let execution: Record<string, unknown>;
   try {
     if (action.type === 'send_email') {
-      const inboxId = user.inbox_id ?? config.AGENTMAIL_OUTBOUND_INBOX_ID;
-      if (!inboxId) throw new Error('no AgentMail inbox configured');
-      execution = await sendApprovedEmail({ userId: user.id, taskId: a.task_id, approvalId, inboxId }, action);
+      execution = await sendEmailAsUser({ userId: user.id, taskId: a.task_id, approvalId }, action);
     } else if (action.type === 'tool_call') {
       execution = await runApprovedTool(user.id, action);
     } else {
@@ -48,8 +45,8 @@ export async function executeApproval(approvalId: string, actionHash: string) {
 
   const what = describeAction(action);
   const ran = execution.status === 'sent' || execution.status === 'succeeded';
-  if (user.phone && a.tier !== 'low' && (ran || execution.status === 'failed')) {
-    await sendSms(user.phone, ran ? `kerr: done. I ${pastTense(what)}.` : `kerr: I couldn't ${what}. Nothing was retried. Check the dashboard.`).catch(() => {});
+  if (a.tier !== 'low' && (ran || execution.status === 'failed')) {
+    await messageUser(user.id, ran ? `kerr: done. I ${pastTense(what)}.` : `kerr: I couldn't ${what}. Nothing was retried. Check the dashboard.`, { subject: ran ? 'Done' : 'Something failed' }).catch(() => {});
   }
   if (a.task_id) {
     const spoken = ran ? `Done: I ${pastTense(what)}.` : execution.status === 'failed' ? `I couldn't ${what}.` : 'Approved.';

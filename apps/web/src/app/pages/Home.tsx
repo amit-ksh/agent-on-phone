@@ -23,7 +23,7 @@ export default function Home() {
   return (
     <div className="page home">
       <PageHeader eyebrow={new Date().toLocaleDateString([], { weekday: 'long', month: 'long', day: 'numeric' })}
-        title={<>{greeting()}{me ? `, ${firstName(me.name)}` : ''}.</>}
+        title={<>{greeting()}{firstName(me?.name) ? `, ${firstName(me?.name)}` : ''}.</>}
         lead={waiting.length ? `${waiting.length} ${waiting.length === 1 ? 'request is' : 'requests are'} waiting for your yes. Everything else is handled.` : 'Nothing is waiting for you. Give me a task, or let your agents work.'} />
 
       <div className="home-grid">

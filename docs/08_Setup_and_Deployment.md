@@ -30,6 +30,7 @@ Open http://localhost:5173.
 | `COMPOSIO_API_KEY` | From `my.txt` (`COMPOSIO_AP_KEY`) | Connected apps; connect each app on the Connect screen |
 | `LLM_BASE_URL`, `LLM_API_KEY`, `LLM_FAST_MODEL`, `LLM_SMART_MODEL`, `LLM_EXTRA_BODY` | Nebius Token Factory (key from `my.txt`, models from heckle) | Voice + worker |
 | `LLM_FAST`, `LLM_SMART`, `LLM_FALLBACK` (optional) | `provider:model`, e.g. `anthropic:claude-opus-5-5` or `bedrock:anthropic.claude-opus-5-5`; overrides the lines above per tier | Switch provider without code changes |
+| `MESSAGE_CHANNEL` (`whatsapp`), `TWILIO_WHATSAPP_FROM` (`+14155238886`) | Messages to the user. Join the Twilio WhatsApp sandbox once from your phone: Twilio console → Messaging → Try it out → Send a WhatsApp message | Codes, receipts, sign-in links |
 | `ANTHROPIC_API_KEY` or `ant auth login`; `AWS_REGION` | Only when a route uses `anthropic` or `bedrock` (Bedrock uses the ECS task's IAM role) | Claude routes |
 | `TTS_PROVIDER`, `TTS_VOICE` | Default ElevenLabs + Twilio default voice | Voice tuning |
 | `DATABASE_URL` | `file:./data/pah.db` (relative to `apps/server`) | |
@@ -70,3 +71,5 @@ Requirements: public HTTPS + WSS on port 443, long-lived WebSockets, a persisten
 | `pnpm tunnel` | cloudflared quick tunnel to :8080 |
 | `pnpm --filter @pah/server twilio:configure` | Point the number at `PUBLIC_BASE_URL` |
 | `pnpm --filter @pah/server agentmail:setup` | Register inbound email webhook |
+
+**Port note (this machine):** another local web server (Apache) already listens on `127.0.0.1:8080`, so run kerr with `PORT=8787 pnpm dev` (and point the tunnel at 8787: `cloudflared tunnel --url http://localhost:8787`).

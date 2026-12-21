@@ -7,5 +7,6 @@ export const timeAgo = (iso: string) => {
   return new Date(iso).toLocaleDateString([], { month: 'short', day: 'numeric' });
 };
 export const greeting = () => { const h = new Date().getHours(); return h < 12 ? 'Good morning' : h < 18 ? 'Good afternoon' : 'Good evening'; };
-export const firstName = (n?: string) => n?.split(' ')[0] ?? '';
+/** First name, or '' while the user hasn't set one (the server's placeholder is "there"). */
+export const firstName = (n?: string) => { const f = n?.trim().split(' ')[0] ?? ''; return f === 'there' ? '' : f; };
 export const fmtDate = (iso: string) => new Date(iso).toLocaleDateString([], { month: 'short', day: 'numeric', year: 'numeric' });

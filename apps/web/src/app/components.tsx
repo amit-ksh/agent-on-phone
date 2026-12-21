@@ -85,14 +85,13 @@ export function LiveCall({ a, phone }: { a: Approval; phone?: string }) {
   );
 }
 
-const TASK_STATUS: Record<Task['status'], string> = { queued: 'queued', running: 'running', waiting_approval: 'waiting_approval', done: 'done', failed: 'failed' };
 export function TaskThread({ t }: { t: Task }) {
   const working = t.status === 'queued' || t.status === 'running';
   return (
     <motion.article layout initial={{ opacity: 0, y: 10 }} animate={{ opacity: 1, y: 0 }} className="task" aria-label={`Task: ${t.prompt}`}>
       <div className="task-prompt">{t.prompt}</div>
       <div className="task-reply">
-        <div className="row" style={{ ['--gap' as string]: '8px' }}><Orb size="xs" live={working} /><Status value={TASK_STATUS[t.status]} /><span className="caption">· {timeAgo(t.createdAt)} · via {t.source}</span></div>
+        <div className="row" style={{ ['--gap' as string]: '8px' }}><Orb size="xs" live={working} /><Status value={t.status} /><span className="caption">· {timeAgo(t.createdAt)} · via {t.source}</span></div>
         {t.steps.length > 0 && (
           <ol className="task-steps">
             {t.steps.map((s, i) => <motion.li key={i} initial={{ opacity: 0, x: -6 }} animate={{ opacity: 1, x: 0 }} transition={{ delay: i * 0.05 }}><span className="cite">{i + 1}</span>{s}</motion.li>)}

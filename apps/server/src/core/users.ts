@@ -4,6 +4,7 @@ import { one, run } from '../db/index.ts';
 export interface User {
   id: string;
   name: string;
+  email: string | null;
   phone: string | null;
   phone_verified_at: string | null;
   timezone: string;
@@ -24,12 +25,13 @@ export function ensureOwner(): User {
   const existing = one<User>('SELECT * FROM users WHERE id = ?', OWNER_ID);
   if (!existing) {
     run(
-      'INSERT INTO users (id, name, phone, phone_verified_at, inbox_id) VALUES (?,?,?,?,?)',
-      OWNER_ID, config.OWNER_NAME, config.OWNER_PHONE_NUMBER ?? null,
+      'INSERT INTO users (id, name, email, phone, phone_verified_at, inbox_id) VALUES (?,?,?,?,?,?)',
+      OWNER_ID, config.OWNER_NAME, config.OWNER_EMAIL ?? null, config.OWNER_PHONE_NUMBER ?? null,
       config.OWNER_PHONE_NUMBER ? new Date().toISOString() : null, config.AGENTMAIL_OUTBOUND_INBOX_ID ?? null,
     );
-  } else if (config.OWNER_PHONE_NUMBER && !existing.phone) {
-    run('UPDATE users SET phone = ?, phone_verified_at = ? WHERE id = ?', config.OWNER_PHONE_NUMBER, new Date().toISOString(), OWNER_ID);
+  } else {
+    if (config.OWNER_PHONE_NUMBER && !existing.phone) run('UPDATE users SET phone = ?, phone_verified_at = ? WHERE id = ?', config.OWNER_PHONE_NUMBER, new Date().toISOString(), OWNER_ID);
+    if (config.OWNER_EMAIL && !existing.email) run('UPDATE users SET email = ? WHERE id = ?', config.OWNER_EMAIL, OWNER_ID);
   }
   return one<User>('SELECT * FROM users WHERE id = ?', OWNER_ID)!;
 }

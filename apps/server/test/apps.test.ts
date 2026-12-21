@@ -60,11 +60,11 @@ test('a write tool becomes a pending approval with a server-computed tier', asyn
   assert.equal(executed.length, 0, 'nothing runs before the call');
 });
 
-test('a destructive tool is high risk and needs the SMS code', async () => {
+test('a destructive tool is high risk and needs the extra code', async () => {
   const r = (await post('/v1/apps/use', { tool: 'GITHUB_DELETE_A_REPOSITORY', arguments: { owner: 'acme', repo: 'web' }, summary: 'Delete the repo.' })).json();
   assert.equal(r.tier, 'high');
   run("UPDATE approvals SET status = 'calling' WHERE id = ?", r.approval_id);
-  await assert.rejects(decide(r.approval_id, 'approve', ['voice']), /SMS code/);
+  await assert.rejects(decide(r.approval_id, 'approve', ['voice']), /need the code/);
 });
 
 test('a read-only tool runs at once and returns its result', async () => {
