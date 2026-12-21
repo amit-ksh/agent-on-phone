@@ -1,0 +1,17 @@
+{
+  "name": "phone-a-human",
+  "private": true,
+  "type": "module",
+  "packageManager": "pnpm@10.33.4",
+  "engines": { "node": ">=24" },
+  "scripts": {
+    "dev": "pnpm -r --parallel --filter ./apps/** dev",
+    "dev:server": "pnpm --filter @pah/server dev",
+    "dev:web": "pnpm --filter @pah/web dev",
+    "build": "pnpm -r build",
+    "test": "pnpm -r test",
+    "typecheck": "pnpm -r typecheck",
+    "check:creds": "pnpm --filter @pah/server check:creds",
+    "tunnel": "cloudflared tunnel --url http://localhost:8080"
+  }
+}

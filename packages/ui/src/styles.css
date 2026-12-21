@@ -1,0 +1,6 @@
+/* Entry: font, tokens, base, components, overlays. Import once per app. */
+@import '@fontsource-variable/archivo/wdth.css';
+@import './tokens.css';
+@import './base.css';
+@import './components.css';
+@import './overlays.css';

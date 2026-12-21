@@ -1,0 +1,98 @@
+# 12 · Connected apps (every action type) and scaling
+
+Agents can act in the user's real apps through **Composio**, which holds the OAuth tokens. kerr stays the
+gate: read-only tools run at once, and anything that sends, changes or deletes phones the user first.
+
+![Connecting an app from the Apps page](images/dashboard-connect-app.png)
+
+## How one action runs
+
+```mermaid
+sequenceDiagram
+  participant Agent as Agent / built-in worker
+  participant PAH as kerr
+  participant C as Composio
+  participant U as User's phone
+  Agent->>PAH: use_app {tool, arguments, summary}
+  PAH->>C: tool metadata (cached 1 h)
+  PAH->>PAH: check toolkit, arguments, connection, agent policy
+  PAH->>PAH: risk = stricter of (slug verbs, provider hints)
+  alt read-only (low)
+    PAH->>C: execute (inline)
+    PAH-->>Agent: {status: done, result}
+  else write / destructive
+    PAH-->>Agent: {status: pending_approval, approval_id}
+    PAH->>U: outbound call, spoken summary from template
+    U->>PAH: approve (+ SMS code if high)
+    PAH->>PAH: receipt bound to action hash
+    PAH->>C: execute once (atomic claim)
+    PAH-->>Agent: webhook / get_approval → execution result
+  end
+```
+
+Code: `packages/core/src/tools.ts` (risk), `apps/server/src/integrations/` (Composio provider, validation, `useApp`),
+`apps/server/src/executors/index.ts` (run-once executor), `apps/server/src/voice/speech.ts` (spoken templates).
+
+### Risk rules (server-side, never from the agent)
+- **High**: slug has a dangerous verb (delete, remove, merge, deploy, refund, pay, transfer, cancel, revoke, ...), the
+  provider marks it `destructiveHint`, it writes to a money app (Stripe, PayPal, ...) or infrastructure (Vercel, AWS, ...),
+  or it writes access/credential settings (collaborator, permission, token, webhook, member, billing). High needs voice + SMS code.
+- **Low**: only when the slug verb is a read (get, list, fetch, search, ...) **and** the provider says `readOnlyHint`.
+  In *cautious* mode reads are medium (data leaves the app).
+- **Medium**: other writes (create, send, update, post, ...).
+- **Unknown** verbs: high.
+- A voice edit re-computes risk; the tier can only go up. An edit can never change which tool runs.
+
+### Execution guarantees
+- The executor re-verifies the ES256 receipt against the action hash, then claims the row with
+  `UPDATE … WHERE execution_json IS NULL`. Concurrent or retried jobs cannot run a side effect twice (tested).
+- Failed side effects are recorded and reported by SMS, **not retried** automatically.
+- Results are stored (truncated to 16 KB) and returned to the agent through `get_approval` / webhook.
+
+## Action catalogue and difficulty
+
+| Area | Examples | How | Difficulty | Status |
+|---|---|---|---|---|
+| Email | Gmail / Outlook send, reply, draft, trash | Composio; AgentMail fallback | Easy | ✅ built (needs user to connect) |
+| Chat | Slack, Discord messages | Composio | Easy | ✅ built |
+| Calendar & meetings | Google Calendar create/update/delete, Zoom, Calendly | Composio | Easy | ✅ built |
+| Docs & tasks | Notion, Google Drive/Sheets/Docs, Todoist, Trello | Composio | Easy | ✅ built |
+| Development | GitHub issues, comments, PRs, merge, releases; Linear, Jira, Sentry; Vercel deploy | Composio | Easy-medium (merge/deploy/delete are high) | ✅ built |
+| Coding agents | Claude Code / Cursor hook and `pah` CLI to phone before force-push, prod migration, `rm -rf` | Our REST API | Medium | ⬜ Jan 11-17 |
+| SMS / WhatsApp to other people | Twilio messaging | Own executor | Medium (A2P 10DLC, WhatsApp templates) | ⬜ |
+| Payments (test mode) | Stripe payment intents, refunds | Composio `stripe` (always high) | Medium | ✅ path built; needs Stripe test account |
+| Flights | Duffel search/book in test mode | Own executor | Medium | ⬜ stretch |
+| AI phones a business | Book a table, cancel a membership, ask a question | Twilio outbound + ConversationRelay to a third party | **Hard**: live dialogue, phone menus, AI disclosure and call-recording consent laws | ⬜ Jan 11-17 |
+| Real-money payments | Cards, bank transfers | — | **Out of scope**: KYC, card issuing, compliance | — |
+| Arbitrary websites | Cancel on a site with no API | Browser automation | **Out of scope**: CAPTCHAs, terms of service, brittle; we email or phone the company instead | — |
+
+Every app Composio supports (~250) works through the same path; the catalogue above is what the Connect screen
+lists. Spoken templates exist for ~30 common tools; any other tool is read as "use *App* to *verb phrase*", and
+"details" reads up to six clipped fields.
+
+## API surface
+- REST: `GET /v1/apps`, `GET /v1/apps/tools?toolkit=&q=`, `POST /v1/apps/use` (200 done / 202 pending).
+  `POST /v1/approvals` also accepts `{"type":"tool_call","payload":{toolkit, tool, arguments}}`.
+- MCP: `list_apps`, `find_app_tools`, `use_app` (plus the existing approval/task tools).
+- Dashboard: `GET /api/apps`, `POST /api/apps/connect` → Composio Connect Link, `POST /api/apps/:id/disconnect`.
+- Agent policy: `allowed_toolkits` limits which apps a key may use.
+- Built-in worker: gets `find_app_tools` and `use_app` when the user has connected apps.
+
+## Scaling plan (Jan 4-10)
+
+Today: one Node process, SQLite, in-process DB-polling queue. Fine for the demo, not for many users.
+
+1. **Postgres** instead of SQLite (same schema; append-only audit via trigger; `SELECT … FOR UPDATE SKIP LOCKED`
+   for claims). A dedicated `pah` schema so a shared database cannot collide.
+2. **BullMQ on Redis** for jobs (task.run, approval.call/retry/expire/execute, webhooks), with delayed jobs and
+   per-queue concurrency. Key prefix `pah:` on a shared Redis.
+3. **Split processes**: `api` (REST/MCP/dashboard, stateless, N replicas), `relay` (Twilio WebSockets; each call is
+   one socket so no sticky sessions), `worker` (LLM tasks + executors, scaled by queue depth).
+4. **Event bus** on Redis pub/sub so SSE works across API replicas.
+5. **Fairness and limits**: per-user concurrency caps on tasks; global limiters for Twilio outbound calls
+   (≈1 CPS default), LLM requests and Composio; one heavy user cannot starve others.
+6. **Idempotency**: the run-once claim already uses the approval row; jobs carry the action hash.
+7. **Load test**: 500 concurrent tasks with fake Twilio/Composio/LLM. Targets: p95 < 2 s from approval creation to
+   call enqueued; zero duplicate executions; no lost jobs across a worker restart.
+
+Open: confirm reuse of the existing Postgres and Redis URLs (from the local credential files) vs new managed instances.

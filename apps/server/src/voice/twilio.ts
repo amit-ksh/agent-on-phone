@@ -1,0 +1,33 @@
+import twilio from 'twilio';
+import { config, publicUrl, relayUrl } from '../config.ts';
+
+export const twilioClient = () => {
+  if (!config.TWILIO_ACCOUNT_SID || !config.TWILIO_AUTH_TOKEN) throw new Error('Twilio credentials missing');
+  return twilio(config.TWILIO_ACCOUNT_SID, config.TWILIO_AUTH_TOKEN);
+};
+
+const esc = (s: string) => s.replace(/[<>&"']/g, (c) => ({ '<': '&lt;', '>': '&gt;', '&': '&amp;', '"': '&quot;', "'": '&apos;' })[c]!);
+
+/**
+ * TwiML that hands the call to ConversationRelay. Twilio does STT/TTS; our /relay WebSocket only sees text.
+ * Custom parameters arrive in the "setup" message so the relay knows if this is intake or an approval.
+ */
+export function conversationRelayTwiml(p: { greeting: string; params: Record<string, string> }) {
+  const voice = config.TTS_VOICE ? ` voice="${esc(config.TTS_VOICE)}"` : '';
+  const params = Object.entries(p.params).map(([k, v]) => `<Parameter name="${esc(k)}" value="${esc(v)}"/>`).join('');
+  return `<?xml version="1.0" encoding="UTF-8"?><Response><Connect action="${esc(publicUrl('/voice/connect-action'))}"><ConversationRelay url="${esc(relayUrl())}" welcomeGreeting="${esc(p.greeting)}" ttsProvider="${esc(config.TTS_PROVIDER)}"${voice} dtmfDetection="true" interruptible="any" reportInputDuringAgentSpeech="speech" hints="approve,cancel,edit,not now">${params}</ConversationRelay></Connect></Response>`;
+}
+
+export const sayTwiml = (text: string) => `<?xml version="1.0" encoding="UTF-8"?><Response><Say>${esc(text)}</Say><Hangup/></Response>`;
+
+/** Rejects webhooks that are not signed by Twilio. Skipped only when no auth token is configured (tests). */
+export function validTwilioSignature(signature: string | undefined, path: string, params: Record<string, string>) {
+  if (!config.TWILIO_AUTH_TOKEN) return true;
+  if (!signature || !config.PUBLIC_BASE_URL) return false;
+  return twilio.validateRequest(config.TWILIO_AUTH_TOKEN, signature, publicUrl(path), params);
+}
+
+export async function sendSms(to: string, body: string) {
+  const m = await twilioClient().messages.create({ to, from: config.TWILIO_PHONE_NUMBER!, body });
+  return m.sid;
+}

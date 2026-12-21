@@ -1,0 +1,73 @@
+import { existsSync } from 'node:fs';
+import { fileURLToPath } from 'node:url';
+import { z } from 'zod';
+
+const rootEnv = fileURLToPath(new URL('../../../.env', import.meta.url));
+if (existsSync(rootEnv) && process.env.NODE_ENV !== 'test') process.loadEnvFile(rootEnv);
+
+const opt = z.string().optional().transform((v) => (v ? v : undefined));
+
+const Env = z.object({
+  NODE_ENV: z.enum(['development', 'production', 'test']).default('development'),
+  PORT: z.coerce.number().default(8080),
+  PUBLIC_BASE_URL: opt,
+  WEB_ORIGIN: z.string().default('http://localhost:5173'),
+  DASHBOARD_TOKEN: opt,
+  OWNER_EMAIL: opt,
+
+  TWILIO_ACCOUNT_SID: opt,
+  TWILIO_AUTH_TOKEN: opt,
+  TWILIO_PHONE_NUMBER: opt,
+  TWILIO_VERIFY_SERVICE_SID: opt,
+  OWNER_PHONE_NUMBER: opt,
+  OWNER_NAME: z.string().optional().transform((v) => v || 'there'),
+  TTS_PROVIDER: z.string().default('ElevenLabs'),
+  TTS_VOICE: opt,
+
+  AGENTMAIL_API_KEY: opt,
+  AGENTMAIL_WEBHOOK_SECRET: opt,
+  AGENTMAIL_OUTBOUND_INBOX_ID: opt,
+  AGENTMAIL_INTAKE_INBOX_ID: opt,
+
+  CONTEXT_DEV_API_KEY: opt,
+  COMPOSIO_API_KEY: opt,
+
+  // LLM: see src/llm/index.ts. Each tier is "provider:model"; the legacy LLM_*_MODEL vars apply to LLM_PROVIDER.
+  LLM_PROVIDER: z.string().default('openai'),
+  LLM_FAST: opt,
+  LLM_SMART: opt,
+  LLM_FALLBACK: opt,
+  LLM_BASE_URL: z.string().default('https://api.tokenfactory.nebius.com/v1'),
+  LLM_API_KEY: opt,
+  LLM_FAST_MODEL: opt,
+  LLM_SMART_MODEL: opt,
+  LLM_EXTRA_BODY: z.string().default('{}').transform((s) => JSON.parse(s) as Record<string, unknown>),
+  LLM_EFFORT_FAST: z.enum(['', 'low', 'medium', 'high', 'xhigh', 'max']).default('low'),
+  LLM_EFFORT_SMART: z.enum(['', 'low', 'medium', 'high', 'xhigh', 'max']).default('high'),
+  LLM_TIMEOUT_FAST_MS: z.coerce.number().default(20_000),
+  LLM_TIMEOUT_SMART_MS: z.coerce.number().default(90_000),
+  LLM_SERVER_FALLBACKS: z.enum(['on', 'off']).default('on'),
+  AWS_REGION: opt,
+
+  DATABASE_URL: z.string().default('file:./data/pah.db'),
+  JWT_SIGNING_KEY: opt,
+  ENCRYPTION_KEY: opt,
+  WEBHOOK_SIGNING_SECRET: z.string().default('dev-webhook-secret'),
+  API_KEY_PEPPER: z.string().default('dev-pepper'),
+});
+
+export const config = Env.parse(process.env);
+export type Config = typeof config;
+
+export const isProd = config.NODE_ENV === 'production';
+
+/** wss:// URL Twilio ConversationRelay connects to. */
+export function relayUrl(): string {
+  if (!config.PUBLIC_BASE_URL) throw new Error('PUBLIC_BASE_URL is not set (start a tunnel: pnpm tunnel)');
+  return config.PUBLIC_BASE_URL.replace(/^http/, 'ws').replace(/\/$/, '') + '/relay';
+}
+
+export function publicUrl(path: string): string {
+  if (!config.PUBLIC_BASE_URL) throw new Error('PUBLIC_BASE_URL is not set');
+  return config.PUBLIC_BASE_URL.replace(/\/$/, '') + path;
+}

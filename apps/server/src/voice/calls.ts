@@ -1,0 +1,58 @@
+import { config, publicUrl } from '../config.ts';
+import { newId, now, one, run } from '../db/index.ts';
+import { bus } from '../events.ts';
+import { getUser } from '../core/users.ts';
+import { twilioClient } from './twilio.ts';
+
+export type CallPurpose = 'intake' | 'approval' | 'test' | 'report';
+
+export interface CallRow { id: string; user_id: string | null; direction: string; call_sid: string | null; approval_id: string | null; task_id: string | null; purpose: CallPurpose; status: string; attempt: number; transcript_json: string }
+
+export const getCall = (id: string) => one<CallRow>('SELECT * FROM calls WHERE id = ?', id);
+export const getCallBySid = (sid: string) => one<CallRow>('SELECT * FROM calls WHERE call_sid = ?', sid);
+
+export function recordCall(c: { direction: 'inbound' | 'outbound'; purpose: CallPurpose; userId?: string; callSid?: string; approvalId?: string; taskId?: string; attempt?: number }) {
+  const id = newId('call');
+  run('INSERT INTO calls (id, user_id, direction, call_sid, approval_id, task_id, purpose, attempt) VALUES (?,?,?,?,?,?,?,?)',
+    id, c.userId ?? null, c.direction, c.callSid ?? null, c.approvalId ?? null, c.taskId ?? null, c.purpose, c.attempt ?? 1);
+  bus.emit({ type: 'call.updated', callId: id, status: 'initiated', purpose: c.purpose });
+  return id;
+}
+
+export function updateCall(id: string, fields: Partial<Pick<CallRow, 'status' | 'call_sid'>> & { answered_by?: string; outcome?: string; duration_s?: number }) {
+  const keys = Object.keys(fields);
+  if (!keys.length) return;
+  run(`UPDATE calls SET ${keys.map((k) => `${k} = ?`).join(', ')}, updated_at = ? WHERE id = ?`, ...Object.values(fields), now(), id);
+  const c = getCall(id);
+  if (c && fields.status) bus.emit({ type: 'call.updated', callId: id, status: fields.status, purpose: c.purpose });
+}
+
+export function appendTranscript(id: string, role: 'user' | 'assistant', text: string) {
+  const c = getCall(id);
+  if (!c) return;
+  const t = JSON.parse(c.transcript_json) as unknown[];
+  t.push({ role, text, at: now() });
+  run('UPDATE calls SET transcript_json = ? WHERE id = ?', JSON.stringify(t), id);
+  bus.emit({ type: 'call.transcript', callId: id, role, text });
+}
+
+/**
+ * Places an outbound call to the user's verified number. Approvals only ever happen on these calls.
+ * machineDetection lets /voice/outbound leave a neutral voicemail instead of reading details to a machine.
+ */
+export async function placeCall(p: { userId: string; purpose: CallPurpose; approvalId?: string; taskId?: string; attempt?: number }) {
+  const user = getUser(p.userId);
+  if (!user?.phone || !user.phone_verified_at) throw new Error('user has no verified phone');
+  const callId = recordCall({ direction: 'outbound', purpose: p.purpose, userId: user.id, approvalId: p.approvalId, taskId: p.taskId, attempt: p.attempt });
+  const call = await twilioClient().calls.create({
+    to: user.phone,
+    from: config.TWILIO_PHONE_NUMBER!,
+    url: publicUrl(`/voice/outbound?call=${callId}`),
+    statusCallback: publicUrl(`/voice/status?call=${callId}`),
+    statusCallbackEvent: ['initiated', 'ringing', 'answered', 'completed'],
+    machineDetection: 'Enable',
+    timeout: 25,
+  });
+  updateCall(callId, { call_sid: call.sid, status: 'queued' });
+  return { callId, callSid: call.sid };
+}

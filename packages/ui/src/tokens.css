@@ -1,0 +1,141 @@
+/*
+ * kerr design tokens.
+ * Light, calm surfaces; one warm gradient (violet → magenta → orange) for moments that matter;
+ * wide light display type. Every colour used anywhere in the product comes from this file.
+ */
+:root {
+  /* ── Neutrals ─────────────────────────────────────────── */
+  --paper: #fbfaf8;          /* page background, warm white */
+  --paper-2: #f4f2ef;        /* sunken areas, table stripes */
+  --surface: #ffffff;        /* cards */
+  --line: #ebe8e4;           /* hairline borders */
+  --line-strong: #dcd8d2;
+  --hatch: #e6e2dc;          /* placeholder hatching */
+
+  --ink: #24222c;            /* headings, primary text */
+  --ink-2: #4d4a58;          /* body text */
+  --ink-3: #6c6878;          /* captions, hints (5.2:1 on paper) */
+  --ink-4: #b9b5c0;          /* disabled */
+
+  --night: #1f1d24;          /* dark cards */
+  --night-2: #2a2830;
+  --night-line: #3a3741;
+  --on-night: #f6f3f7;
+  --on-night-2: #a8a3b0;
+
+  /* ── Brand gradient stops ─────────────────────────────── */
+  --violet: #7a35f0;
+  --violet-soft: #a774ff;
+  --magenta: #e04fb4;
+  --pink: #f2508c;
+  --coral: #ff5d45;
+  --orange: #ff8a3d;
+  --peach: #ffd2b3;
+  --blush: #fbe3f1;
+  --lilac: #efe4ff;
+  --ember: #d93d2b;          /* CTA start: white text 4.5:1 */
+  --rose: #d42f6a;           /* CTA end: white text 4.8:1 */
+
+  /* ── Gradients ───────────────────────────────────────── */
+  --grad-brand: linear-gradient(115deg, var(--violet) 0%, var(--magenta) 48%, var(--orange) 100%);
+  --grad-hero:
+    radial-gradient(120% 90% at 85% 10%, rgba(255, 138, 61, 0.95) 0%, rgba(255, 138, 61, 0) 55%),
+    radial-gradient(90% 80% at 15% 100%, rgba(122, 53, 240, 0.95) 0%, rgba(122, 53, 240, 0) 60%),
+    linear-gradient(120deg, #8a3cf2 0%, #d65ac8 50%, #ff8f5a 100%);
+  --grad-cta: linear-gradient(100deg, var(--ember) 0%, var(--rose) 100%);
+  --grad-warm: linear-gradient(160deg, #fff6ee 0%, #ffe9dc 55%, #fde4f2 100%);
+  --grad-blush: linear-gradient(160deg, #fff3fa 0%, #fbe3f1 100%);
+  --grad-lilac: linear-gradient(160deg, #f7f1ff 0%, #ece0ff 100%);
+  --grad-number: linear-gradient(100deg, var(--orange) 0%, var(--pink) 55%, var(--violet-soft) 100%);
+  --grad-band: linear-gradient(100deg, #ff9a5a 0%, #f06aa6 55%, #b47bff 100%);
+
+  /* ── Status (always paired with an icon + words) ─────── */
+  --ok: #11704b;
+  --ok-bg: #e7f6ee;
+  --warn: #965400;
+  --warn-bg: #fff2df;
+  --danger: #b8233a;
+  --danger-bg: #fde8eb;
+  --info: #5a3fd6;
+  --info-bg: #efeaff;
+
+  /* Risk tiers */
+  --tier-low: var(--ok);
+  --tier-low-bg: var(--ok-bg);
+  --tier-medium: var(--warn);
+  --tier-medium-bg: var(--warn-bg);
+  --tier-high: var(--danger);
+  --tier-high-bg: var(--danger-bg);
+
+  /* On-gradient glass */
+  --glass: rgba(255, 255, 255, 0.18);
+  --glass-strong: rgba(255, 255, 255, 0.28);
+  --glass-line: rgba(255, 255, 255, 0.38);
+  --on-brand: #ffffff;
+
+  --focus: #7a35f0;
+
+  /* ── Type ────────────────────────────────────────────── */
+  --font: 'Archivo Variable', 'Archivo', system-ui, -apple-system, 'Segoe UI', sans-serif;
+  --font-mono: ui-monospace, 'SF Mono', 'Cascadia Mono', Consolas, monospace;
+  --wide: 125%;              /* display headings */
+  --semi: 112%;              /* labels, buttons, numbers */
+  --normal: 100%;            /* body */
+
+  --fs-display: clamp(44px, 7.4vw, 104px);
+  --fs-h1: clamp(34px, 4.6vw, 60px);
+  --fs-h2: clamp(26px, 3.1vw, 40px);
+  --fs-h3: 22px;
+  --fs-h4: 17px;
+  --fs-body-l: 18px;
+  --fs-body: 15px;
+  --fs-small: 13px;
+  --fs-stat: clamp(36px, 4vw, 52px);
+  --fs-mega: clamp(64px, 9vw, 128px);
+
+  --lh-tight: 1.02;
+  --lh-head: 1.12;
+  --lh-body: 1.55;
+
+  /* ── Space (4px base) ────────────────────────────────── */
+  --s-1: 4px;
+  --s-2: 8px;
+  --s-3: 12px;
+  --s-4: 16px;
+  --s-5: 20px;
+  --s-6: 24px;
+  --s-8: 32px;
+  --s-10: 40px;
+  --s-12: 48px;
+  --s-16: 64px;
+  --s-20: 80px;
+  --s-24: 96px;
+
+  /* ── Shape ───────────────────────────────────────────── */
+  --r-xs: 6px;
+  --r-sm: 10px;
+  --r-md: 14px;
+  --r-lg: 20px;
+  --r-xl: 28px;
+  --r-pill: 999px;
+
+  --shadow-1: 0 1px 2px rgba(36, 34, 44, 0.05);
+  --shadow-2: 0 8px 24px -12px rgba(36, 34, 44, 0.18);
+  --shadow-3: 0 24px 60px -24px rgba(60, 30, 90, 0.35);
+  --shadow-glow: 0 12px 40px -10px rgba(240, 80, 140, 0.55);
+
+  /* ── Motion ──────────────────────────────────────────── */
+  --ease-out: cubic-bezier(0.2, 0.8, 0.2, 1);
+  --ease-in-out: cubic-bezier(0.65, 0, 0.35, 1);
+  --ease-spring: cubic-bezier(0.34, 1.56, 0.64, 1);
+  --t-fast: 140ms;
+  --t-base: 240ms;
+  --t-slow: 520ms;
+  --t-reveal: 800ms;
+
+  /* ── Layout ──────────────────────────────────────────── */
+  --container: 1240px;
+  --sidebar: 248px;
+  --rail: 360px;
+  --tabbar: 68px;
+}

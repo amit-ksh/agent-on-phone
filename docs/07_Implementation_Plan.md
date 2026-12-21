@@ -1,0 +1,91 @@
+# 07 · Implementation plan
+
+Deadline **Mon Jan 25, 2027, 5:00 PM PST**. Record on **Jan 23**; Jan 24-25 are buffer only. ✅ done · 🔜 next · ⬜ planned.
+
+## Week 0-1 · Dec 21-27 · Spike
+| Item | Status | Acceptance |
+|---|---|---|
+| Monorepo (pnpm, TS strict), server, web, core package | ✅ | `pnpm typecheck` and `pnpm test` green (25 tests) |
+| Credentials wired (Twilio, AgentMail, context.dev, Nebius) | ✅ | `pnpm check:creds` all ✔ |
+| Schema, job queue, audit log | ✅ | Tests: append-only audit |
+| Action hash, risk tiers, receipts, approval engine | ✅ | Tests: hash/edit/receipt/high-risk |
+| ConversationRelay TwiML + relay state machine | ✅ (untested on a real call) | |
+| REST `/v1` + MCP `/mcp` | ✅ | Test: MCP `tools/list` |
+| Dashboard in reference style | ✅ | Screens in [03](03_Design_System.md) |
+| Set `OWNER_PHONE_NUMBER`, start tunnel, `pnpm twilio:configure` | 🔜 | Inbound call reaches the relay |
+| First real **test call** (dashboard → phone rings → "approve") | 🔜 | Outcome `test_passed` in calls table |
+| Hardcoded approval call end-to-end + AgentMail test send | 🔜 | Email lands in a Gmail inbox |
+| Voice adapter decision (ConversationRelay vs Agent Connect) | 🔜 | ADR-001 confirmed after first calls |
+| Twilio number/messaging registration check (A2P 10DLC for US SMS) | 🔜 | Know whether SMS to the demo phone delivers |
+
+## Connected apps · every action type (pulled forward, Dec 21) · see [12](12_Connected_Apps_and_Scaling.md)
+| Item | Status | Acceptance |
+|---|---|---|
+| `tool_call` action + risk rules (slug verbs + provider hints, stricter wins) | ✅ | Core tests: lying hints can't lower risk; unknown → high |
+| Composio provider (tool metadata cache, execute, connect links, connections) | ✅ | Live: connect link returned; unknown tool / missing argument rejected |
+| Validation before any call (tool exists, toolkit, arguments, connected, `allowed_toolkits`) | ✅ | Tests: 422/409/403 |
+| Run-once executor (receipt re-check, atomic claim, no auto-retry of failures) | ✅ | Test: 3 concurrent executions → 1 side effect |
+| Spoken templates for ~30 tools + generic fallback; edits re-classify risk | ✅ | Tests |
+| REST `/v1/apps*`, MCP `list_apps`/`find_app_tools`/`use_app`; worker `use_app` | ✅ | Test: MCP tools/list |
+| "Your apps" on the Connect screen | ✅ | Screenshot in [12](12_Connected_Apps_and_Scaling.md) |
+| Connect Gmail, Calendar, GitHub for the demo account and run one approval per app on a real call | 🔜 | Needs the first real call |
+| Scaling: Postgres + BullMQ/Redis, split api/relay/worker, load test 500 tasks | ⬜ Jan 4-10 | p95 < 2 s to call enqueued; 0 duplicate executions |
+| AI phones a business (third-party outbound call) | ⬜ Jan 11-17 | Books a table at a test number |
+| Coding-agent hook + `pah` CLI; Stripe test-mode demo | ⬜ Jan 11-17 | Force-push blocked until approved |
+
+## Frontend redesign (Dec 21) · see [03](03_Design_System.md)
+| Item | Status | Done when |
+|---|---|---|
+| `@pah/ui` design system: tokens, Radix-based components, Motion helpers, `/design-system` page | ✅ | Every component shown working, axe 0 violations |
+| Landing page with motion (hero, live call scene, how it works, apps, safety, pricing, FAQ) | ✅ | Desktop + 390 px screenshots checked |
+| Dashboard: Home, Approvals, Activity (virtual list), Apps (connect by link), Agents & keys, Account & billing, Safety | ✅ (mock data) | Keyboard checks 10/10 |
+| Mobile app as PWA (bottom tabs, new-task sheet, manifest) | ✅ (no service worker yet) | Installable from the browser |
+| HTTP `DataSource` replacing the mock; server routes for plans, usage, invoices | ⬜ | Same screens on real data |
+| Connect an app from a call: intent on the call → one-use link by SMS/WhatsApp → task resumes | ⬜ | Say "connect my Gmail", tap link, task continues |
+| Server-side cache/proxy for Composio app logos | ⬜ | No third-party image requests from the page |
+| Playwright + axe in CI; service worker + push | ⬜ | Green in CI |
+| Name (kerr) and logo with loading animation; favicon, app icons, splash | ✅ | Shown on /design-system#brand |
+| LLM adapter: OpenAI-compatible, Anthropic, Bedrock, mock; per-tier routes and fallback | ✅ | 7 offline tests; live on Nebius |
+| AWS deploy per [aws-architecture.html](aws-architecture.html): ROLE split (api, relay, worker), Postgres, BullMQ on Redis, CDK, CI | ⬜ Jan 4-10 | Stage 1 live at about $85/month, load test passes |
+
+## Week 2 · Dec 28-Jan 3 · Intake and worker
+- ⬜ Intake call polish: max 2 questions, confirmation wording, silence handling (reprompt after 6 s).
+- ⬜ Worker on real tasks: Acme-style cancellation (build a small "Acme" demo site with a terms page + support email we control), flight search report.
+- ⬜ Task progress in dashboard (SSE) with numbered tool steps.
+- ⬜ SMS intake end-to-end.
+- **Exit**: call in a task, hang up, see the worker's steps live, get a draft approval created.
+
+## Week 3 · Jan 4-10 · Callback and approval engine
+- ⬜ Full approval call on real phone: interrupt, details, edit by voice, keypad, high-risk SMS code.
+- ⬜ Retries, voicemail, "not now", expiry, SMS fallback verified on real calls.
+- ⬜ AgentMail send + reply webhook → task facts (`pnpm agentmail:setup`).
+- ⬜ Streamed intake replies (token streaming to TTS).
+- ⬜ Stripe test-mode `payment` executor for the high-risk demo (or a "demo invoice" executor).
+- **Exit**: the 3-minute demo works start to finish once.
+
+## Week 4 · Jan 11-17 · Gateway and extras
+- ⬜ Deploy to Render/Fly with persistent disk; real domain; point Twilio + AgentMail at it.
+- ⬜ Claude custom connector against `/mcp`; OAuth if the connector requires it (fallback: Bearer header).
+- ⬜ Webhook delivery tested with a request bin; signature verification example.
+- ⬜ `pah` CLI + Claude Code hook example in `examples/`.
+- ⬜ Dashboard: onboarding flow and live transcript on real calls (live call card and audit page are built on mock data).
+- ⬜ Inbound email tasks with SPF/DKIM check.
+
+## Week 5 · Jan 18-22 · Hardening
+- ⬜ Test matrix in [10](10_Testing_and_Demo.md) on real calls (noise, accents, interruptions, silence).
+- ⬜ Latency measurement and tuning (voice, `speechTimeout`, model choice).
+- ⬜ Rate limits, email caps, retention job, `DASHBOARD_TOKEN` required in production.
+- ⬜ README, architecture diagram image, MIT license visible, `.env.example` complete.
+
+## Jan 23 · Record and submit
+- ⬜ Record demo (< 3 min) to script; upload public to YouTube.
+- ⬜ Devpost: description, Twilio usage, repo link, phone number for judges + "call me" link, credentials if any.
+
+## Risks to watch
+| Risk | Mitigation |
+|---|---|
+| US SMS deliverability (10DLC registration takes days) | Check in week 1; fallback: read the code by voice-call-to-second-number, or use Twilio Verify for codes |
+| ConversationRelay voice/latency not good enough | Try Google/Amazon TTS, Deepgram flux; Agent Connect as plan B |
+| LLM tool-calling quality on Qwen | Swap `LLM_SMART_MODEL` (env only); keep tools few and schemas tight |
+| Claude connector auth requirements | Ship OAuth early in week 4; webhook/REST fallback in demo |
+| Demo depends on live web pages | Own demo "Acme" site |

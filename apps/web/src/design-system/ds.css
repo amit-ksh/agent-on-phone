@@ -1,0 +1,46 @@
+/* Layout for the design-system reference page only. */
+.ds { display: grid; grid-template-columns: 240px minmax(0, 1fr); min-height: 100dvh; }
+.ds-nav { position: sticky; top: 0; height: 100dvh; overflow: auto; padding: var(--s-6) var(--s-5); border-right: 1px solid var(--line); background: var(--paper); }
+.ds-nav ul { display: grid; gap: 2px; }
+.ds-nav a { display: block; padding: 6px 10px; border-radius: var(--r-xs); font-size: 14px; color: var(--ink-2); transition: background var(--t-fast), color var(--t-fast); }
+.ds-nav a:hover { background: var(--paper-2); color: var(--ink); }
+.ds-main { padding: var(--s-6) clamp(var(--s-4), 4vw, var(--s-12)); max-width: 1180px; }
+.ds-cover { display: grid; gap: var(--s-5); padding: clamp(28px, 5vw, 64px); border-radius: var(--r-xl); min-height: 420px; align-content: end; position: relative; isolation: isolate; }
+.ds-cover-orb { position: absolute; right: 8%; top: 14%; z-index: -1; }
+.ds-cover-orb .orb { --size: clamp(120px, 18vw, 220px); }
+.ds-section { padding: var(--s-16) 0 0; scroll-margin-top: var(--s-6); }
+.ds-body { display: grid; gap: var(--s-6); margin-top: var(--s-8); }
+.spec { display: grid; gap: var(--s-2); }
+.spec-label { font-size: 12px; color: var(--ink-3); font-family: var(--font-mono); }
+.type-scale { display: grid; gap: var(--s-6); }
+.type-scale .spec { grid-template-columns: 220px minmax(0, 1fr); align-items: baseline; padding-bottom: var(--s-5); border-bottom: 1px solid var(--line); }
+.swatches { display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: var(--s-3); }
+.swatch { display: grid; gap: 4px; text-align: left; padding: 8px; border-radius: var(--r-md); border: 1px solid var(--line); background: var(--surface); transition: transform var(--t-fast) var(--ease-out), box-shadow var(--t-base); }
+.swatch:hover { transform: translateY(-2px); box-shadow: var(--shadow-2); }
+.swatch .chip { height: 56px; border-radius: var(--r-sm); box-shadow: inset 0 0 0 1px rgba(36, 34, 44, 0.06); }
+.swatch .name { font-size: 13px; color: var(--ink); font-weight: 500; margin-top: 4px; }
+.swatch .hex { font-size: 11px; color: var(--ink-3); }
+.grad-tile { display: grid; gap: 8px; }
+.grad-tile span:first-child { height: 110px; border-radius: var(--r-md); }
+.radius-demo { width: 104px; height: 72px; display: grid; place-items: center; background: var(--surface); border: 1px solid var(--line-strong); }
+.bento { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: var(--s-4); }
+.band { margin: var(--s-2) calc(var(--s-6) * -1) calc(var(--s-6) * -1); padding: var(--s-6); background: var(--grad-band); color: var(--on-brand); font-size: clamp(20px, 2.2vw, 28px); font-stretch: var(--wide); font-weight: 340; letter-spacing: -0.02em; border-radius: 0 0 var(--r-md) var(--r-md); }
+.phone-preview { height: 300px; border-radius: 32px; border: 8px solid var(--night); background: var(--paper); overflow: hidden; display: flex; flex-direction: column; box-shadow: var(--shadow-3); max-width: 300px; }
+.phone-preview .tabbar { position: static; }
+.table-wrap { overflow-x: auto; border: 1px solid var(--line); border-radius: var(--r-md); background: var(--surface); }
+.check-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(240px, 1fr)); gap: var(--s-2) var(--s-6); }
+.check-grid li { display: flex; gap: var(--s-2); align-items: center; font-size: 14px; color: var(--ink); }
+.check-grid svg { color: var(--ok); flex: none; }
+@media (max-width: 900px) {
+  .ds { grid-template-columns: minmax(0, 1fr); }
+  .ds-nav, .ds-main { min-width: 0; }
+  .ds-nav { position: static; height: auto; border-right: 0; border-bottom: 1px solid var(--line); }
+  .ds-nav ul { grid-auto-flow: column; overflow-x: auto; }
+  .ds-nav a { white-space: nowrap; }
+  .bento { grid-template-columns: 1fr 1fr; }
+  .type-scale .spec { grid-template-columns: 1fr; }
+}
+.brand-grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: var(--s-4); }
+.brand-hero { display: grid; place-items: center; min-height: 200px; padding: var(--s-8); border-radius: var(--r-md); }
+.loader-demo .spec-demo { display: grid; place-items: center; min-height: 140px; }
+@media (max-width: 900px) { .brand-grid { grid-template-columns: 1fr; } }

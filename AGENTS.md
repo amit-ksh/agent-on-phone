@@ -1,0 +1,22 @@
+# Agent rules for kerr
+
+## Product truths (never violate)
+- Approvals happen only on outbound calls to the user's verified number. Inbound calls, SMS and email create tasks, never approvals.
+- Only `approvals/engine.ts → decide()` can approve, and only the voice relay calls it. The LLM never decides consent.
+- High-risk actions need voice approval plus the SMS code.
+- An approval is bound to the action hash; any edit makes a new hash. Executors re-verify the receipt against the hash.
+- Risk tiers are computed by the server, never accepted from an agent.
+- Spoken summaries are built from structured fields, not scraped or agent-written text.
+- Connected-app tools (`tool_call`) are low risk only when the slug verb is a read AND the provider says readOnlyHint; executors claim the row so an action runs at most once.
+- Expired approvals are never executed. `audit_log` is append-only.
+- Every query is scoped by `user_id`.
+
+## Conventions
+- Node 24, TypeScript strict, pnpm workspaces. Server runs with `tsx` (no build step); imports use `.ts` extensions.
+- LLM calls only through `apps/server/src/llm` (`chat`, `chatJson`, `streamText` with a `fast` or `smart` tier) using its neutral `Msg`/`ToolDef` types; never import a provider SDK elsewhere or hardcode a model or provider URL. New providers are a file in `src/llm/providers/`.
+- Tests must not need the internet: `pnpm test`. Keep `pnpm typecheck` green.
+- Web: shared UI lives in `packages/ui` (`@pah/ui`); values come from `packages/ui/src/tokens.css`; no raw hex in components; status never by colour alone.
+- Interactive components are built on Radix (`radix-ui`) so they work by keyboard; animate with Motion (`motion/react`) inside `MotionProvider`, which honours reduced motion.
+- Dashboard screens read data only through the `DataSource` in `apps/web/src/app/data` (mock today, HTTP later); never call `fetch` from a page.
+- Docs live in `docs/`; update the plan status in `docs/07_Implementation_Plan.md` when finishing an item.
+- No secrets in git (`.env` is ignored; update `.env.example` when adding variables).

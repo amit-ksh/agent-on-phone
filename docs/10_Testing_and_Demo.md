@@ -1,0 +1,41 @@
+# 10 · Testing and demo
+
+## Automated tests (run `pnpm test`, no internet needed)
+| Suite | Covers |
+|---|---|
+| `packages/core/src/core.test.ts` (5) | Canonical JSON, hash stability and change on edit, strict payloads, risk tiers, terminal transitions |
+| `apps/server/test/api.test.ts` (10) | Auth 401, create/get approval + call job, 400/403 policy, idempotency 409, edit → new hash → receipt bound to final hash, high risk needs SMS, append-only audit, unknown caller refused, ConversationRelay TwiML, MCP `tools/list` |
+
+Planned: relay state-machine tests with a fake WebSocket (approve, edit-then-approve, cancel, not now, unclear ×3, SMS code wrong/expired/locked, hang-up mid-call → pending); executor tests with a fake AgentMail; worker tests with a fake LLM.
+
+## Manual test matrix (real calls, week 5)
+| Area | Cases |
+|---|---|
+| Intake | Clear speech, accent, background noise, interrupting the greeting, silence, a vague task (expects ≤2 questions) |
+| Callback | Answered, rejected, voicemail, "not now", keypad only, hang-up mid-summary |
+| Approval | Approve, edit then approve, cancel, ask for details, expiry, hash changed after edit |
+| High risk | Wrong code, expired code, correct code, code by keypad |
+| Email | Send, bounce, reply received, malicious reply (injection text), reply from spoofed sender |
+| Agents | MCP request from Claude, REST request, webhook result verified, revoked key, policy limit exceeded |
+| Latency | End of user speech → first assistant audio, 20 samples, report p50/p90 |
+
+## Demo script (under 3 minutes)
+| Time | Shot |
+|---|---|
+| 0:00-0:15 | Phone on speaker, dashboard visible. Call the number: "Cancel my Acme trial before it bills me." Assistant confirms; hang up. |
+| 0:15-0:40 | Dashboard: task thread shows numbered steps (search → reading Acme terms → found support email, bill date Dec 28). |
+| 0:40-1:30 | Phone rings. "Is now okay?" "Yes." Summary plays; interrupt: "mention order 1234". Updated summary; "approve". SMS recap arrives; email visible in the inbox. |
+| 1:30-2:20 | High risk: pay a demo invoice. Approve by voice → SMS code → read code → approved; receipt JWT shown. |
+| 2:20-2:45 | Claude (custom connector, no email access) asks to send an email → phone rings → approve → email sent; Acme's auto-reply appears in the task. |
+| 2:45-3:00 | Architecture slide, repo URL, MIT license. |
+
+Rules: live call in the first 15 seconds, scripted, no dead air; record phone audio via speaker + screen capture.
+
+## Submission checklist
+- [ ] Working voice agent on ConversationRelay (Twilio Voice + Messaging used)
+- [ ] Text description: what, who, how it uses Twilio
+- [ ] Public repo, MIT license visible at the top
+- [ ] Demo video < 3 min, public on YouTube
+- [ ] Phone number judges can dial + hosted "call me" trigger; any login details
+- [ ] Architecture write-up (adapt docs/02)
+- [ ] Re-check judging criteria and rules on https://twilio.devpost.com/ (our fetcher got 403)

@@ -1,0 +1,333 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>kerr backend on AWS</title>
+<meta name="claude:search" content="Architecture plan for running the kerr voice-approval backend on AWS. A system diagram of ECS Fargate services, Redis queues and Postgres, the life of one approval step by step, a decision on whether a workflow orchestrator is needed, failure handling, scaling limits and a monthly cost breakdown by stage. A technical design doc with labelled diagrams and cost bars.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Archivo:wdth,wght@62..125,100..900&display=swap">
+<style>
+:root{color-scheme:light dark;
+  --bg:light-dark(#fbfaf8,#16141a);--paper2:light-dark(#f4f2ef,#1e1c23);--card:light-dark(#ffffff,#211f27);
+  --ink:light-dark(#24222c,#f3f0f5);--ink2:light-dark(#4d4a58,#c9c4d1);--ink3:light-dark(#6c6878,#a29cab);
+  --line:light-dark(#ebe8e4,#34313b);--accent:light-dark(#b0287e,#f07ac8);--warm:light-dark(#b8520f,#ffa86b);
+  --ok:light-dark(#11704b,#5fd3a0);--tint:light-dark(#fbe3f1,#3a2234);--tint2:light-dark(#fff0e3,#3a2a1f);
+  --grad:linear-gradient(110deg,#7a35f0,#e04fb4 55%,#ff8a3d)}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink2);font:16px/1.6 'Archivo',system-ui,sans-serif;overflow-x:clip}
+h1,h2,h3{color:var(--ink);font-stretch:118%;font-weight:420;letter-spacing:-.02em;line-height:1.1;margin:0}
+h1{font-size:clamp(34px,5vw,52px);font-weight:380;letter-spacing:-.035em}
+h2{font-size:clamp(26px,3.2vw,36px);margin-bottom:10px}
+h3{font-size:19px;font-stretch:108%;font-weight:520;margin-bottom:6px}
+p{margin:0 0 12px;max-width:72ch}
+a{color:var(--accent)}
+b,strong{color:var(--ink);font-weight:600}
+code{font:14px ui-monospace,Consolas,monospace;background:var(--paper2);padding:1px 5px;border-radius:5px;overflow-wrap:anywhere}
+.band{padding-block:clamp(28px,4vw,60px);padding-inline:max(5vw,16px)}
+.wrap{max-width:1240px;margin-inline:auto}
+.hero{background:var(--bg);border-bottom:1px solid var(--line)}
+.stripe{height:6px;background:var(--grad)}
+.lede{font-size:18px;color:var(--ink2);max-width:66ch;margin-top:14px}
+.verdict{margin-top:18px;padding:16px 18px;border-radius:14px;background:var(--card);border:1px solid var(--line);max-width:900px}
+.verdict p{margin:0}
+.figs{display:grid;grid-template-columns:repeat(auto-fit,minmax(170px,1fr));gap:12px;margin-top:22px}
+.fig{background:var(--card);border:1px solid var(--line);border-radius:14px;padding:14px 16px}
+.fig .n{display:block;font-size:34px;font-stretch:125%;font-weight:360;color:var(--ink);letter-spacing:-.04em;line-height:1.05}
+.fig .l{font-size:14px;color:var(--ink3)}
+nav.scroll{display:flex;gap:8px;overflow-x:auto;padding:12px max(5vw,16px);border-bottom:1px solid var(--line);background:var(--bg)}
+nav.scroll a{flex:none;color:var(--ink2);text-decoration:none;font-size:14px;padding:8px 12px;border-radius:999px;border:1px solid var(--line);background:var(--card)}
+nav.scroll a:hover{color:var(--ink)}
+@media(min-width:900px){nav.scroll{position:sticky;top:0;z-index:5}}
+figure{margin:0}
+.diagram{overflow-x:auto;background:var(--card);border:1px solid var(--line);border-radius:16px;padding:16px;margin-top:16px}
+.diagram svg{display:block;width:100%;min-width:860px;height:auto;color:var(--ink);font-family:'Archivo',system-ui,sans-serif}
+.diagram .lbl text{paint-order:stroke;stroke:var(--card);stroke-width:4px;stroke-linejoin:round}
+figcaption{font-size:14px;color:var(--ink3);margin-top:10px;max-width:90ch}
+.cols{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,300px),1fr));gap:14px;margin-top:18px}
+.card{background:var(--card);border:1px solid var(--line);border-radius:14px;padding:18px}
+.card.pick{border-color:var(--accent);box-shadow:0 0 0 3px var(--tint)}
+.tag{display:inline-block;font-size:13px;font-weight:600;padding:2px 10px;border-radius:999px;background:var(--tint);color:var(--accent);margin-bottom:8px}
+.tag.later{background:var(--paper2);color:var(--ink3)}
+ul{margin:0 0 8px;padding-left:20px}li{margin:4px 0}
+ol.flow{list-style:none;padding:0;margin:18px 0 0;display:grid;gap:8px;counter-reset:s}
+ol.flow li{counter-increment:s;display:grid;grid-template-columns:36px minmax(0,1fr) auto;gap:12px;align-items:start;background:var(--card);border:1px solid var(--line);border-radius:12px;padding:12px 14px;margin:0}
+ol.flow li::before{content:counter(s);display:grid;place-items:center;width:30px;height:30px;border-radius:50%;background:var(--paper2);color:var(--ink);font-weight:600;font-size:14px}
+ol.flow li.hot::before{background:var(--accent);color:var(--bg)}
+.who{font-size:13px;color:var(--ink3);text-align:right;white-space:nowrap}
+.who b{color:var(--accent);font-weight:600}
+.scroll{overflow-x:auto}
+table{width:100%;border-collapse:collapse;font-size:15px;background:var(--card)}
+th{text-align:left;font-weight:600;color:var(--ink);font-size:14px;padding:10px 12px;border-bottom:1px solid var(--line);background:var(--paper2)}
+td{padding:10px 12px;border-bottom:1px solid var(--line);vertical-align:top}
+.tablebox{border:1px solid var(--line);border-radius:14px;overflow:hidden;margin-top:16px}
+.bars{display:grid;gap:8px;margin-top:16px}
+.bar{display:grid;grid-template-columns:minmax(0,13em) minmax(0,1fr) 5.5em;gap:12px;align-items:center;font-size:15px}
+.bar .t{height:14px;border-radius:7px;background:var(--paper2);overflow:hidden}
+.bar .t i{display:block;height:100%;border-radius:7px;background:var(--grad)}
+.bar .v{text-align:right;color:var(--ink);font-variant-numeric:tabular-nums}
+.total{display:flex;justify-content:space-between;gap:12px;border-top:1px solid var(--line);margin-top:6px;padding-top:10px;font-weight:600;color:var(--ink)}
+.stages{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,260px),1fr));gap:14px;margin-top:18px}
+.stage .price{font-size:30px;font-stretch:125%;font-weight:360;color:var(--ink);letter-spacing:-.03em}
+.note{font-size:14px;color:var(--ink3)}
+.alt{background:var(--paper2)}
+@media(max-width:600px){table{font-size:13px}.stack thead{display:none}.stack tr{display:grid;padding-block:10px}.stack td{display:flow-root;border:0;padding:3px 12px;padding-inline-start:8.5em;text-align:start}.stack td::before{content:attr(data-l);float:inline-start;width:7.5em;margin-inline-start:-7.8em;white-space:normal;color:var(--ink3)}.stack td:empty{display:none}
+  .bar{grid-template-columns:minmax(0,1fr) 5em}.bar .t{grid-column:1/-1;grid-row:2}
+  ol.flow li{grid-template-columns:36px minmax(0,1fr)}.who{grid-column:2;text-align:left}}
+@media(prefers-reduced-motion:reduce){*{transition:none!important;animation:none!important}}
+</style>
+<script>new MutationObserver(()=>{for(const c of document.querySelectorAll('.stack td:not([data-l])')){let i=0,p=c;while(p=p.previousElementSibling)i+=p.colSpan;c.dataset.l=c.closest('table').rows[0].cells[i]?.textContent||''}}).observe(document,{childList:true,subtree:true})</script>
+</head>
+<body>
+<div class="stripe" aria-hidden="true"></div>
+
+<header class="band hero"><div class="wrap">
+  <h1>kerr backend on AWS</h1>
+  <p class="lede">How kerr runs many agents, calls and approvals at once, stays up when a part fails, and costs little to launch.</p>
+  <div class="verdict"><p><b>Recommendation.</b> Run one container image as three services on <b>ECS Fargate</b> (api, relay, worker). Keep <b>Postgres (RDS)</b> as the source of truth and use <b>Redis (ElastiCache Valkey) with BullMQ</b> for queues, timers, rate limits and live updates. <b>No separate workflow orchestrator yet:</b> each approval is a short state machine stored in Postgres, and BullMQ's delayed jobs act as its timers. Launch cost is about <b>$85 a month</b> on AWS. At scale the limit is the phone line (by default a Twilio account places about 1 outbound call per second), not the servers.</p></div>
+  <div class="figs">
+    <div class="fig"><span class="n">~$85</span><span class="l">AWS per month at launch</span></div>
+    <div class="fig"><span class="n">3</span><span class="l">services from one image</span></div>
+    <div class="fig"><span class="n">1/s</span><span class="l">default Twilio outbound call rate per account</span></div>
+    <div class="fig"><span class="n">0</span><span class="l">orchestrators to run now</span></div>
+  </div>
+</div></header>
+
+<nav class="scroll" aria-label="Sections">
+  <a href="#system">System</a><a href="#flow">One approval</a><a href="#orchestrator">Orchestrator?</a><a href="#redis">Redis and queues</a><a href="#scale">Scaling</a><a href="#stable">Staying up</a><a href="#cost">Cost</a><a href="#build">Build plan</a>
+</nav>
+
+<section id="system" class="band"><div class="wrap">
+  <h2>The system at a glance</h2>
+  <p>Static pages come from S3 through CloudFront. Everything live goes through one load balancer to three small services. Postgres holds every fact; Redis holds work in flight.</p>
+  <figure>
+    <div class="diagram">
+    <svg viewBox="0 0 1120 560" role="img" aria-label="Agents, people and phones reach AWS through CloudFront and a load balancer; three Fargate services (api, relay, worker) share Redis for queues and Postgres for state, and call out to Twilio, Composio, AgentMail, the LLM and Stripe.">
+      <defs>
+        <marker id="ar" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" fill="currentColor"/></marker>
+        <marker id="arA" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" fill="var(--accent)"/></marker>
+      </defs>
+      <g font-size="12" fill="currentColor">
+        <!-- column titles -->
+        <g font-size="12" fill="var(--ink3)" font-weight="600">
+          <text x="101" y="22" text-anchor="middle">Who uses it</text>
+          <text x="335" y="22" text-anchor="middle">Edge</text>
+          <text x="855" y="22" text-anchor="middle">Data</text>
+          <text x="1038" y="22" text-anchor="middle">Outside services</text>
+        </g>
+        <!-- clients -->
+        <g fill="none" stroke="currentColor" stroke-opacity=".35"><rect x="16" y="44" width="170" height="64" rx="12"/><rect x="16" y="200" width="170" height="64" rx="12"/><rect x="16" y="430" width="170" height="64" rx="12"/></g>
+        <text x="101" y="71" text-anchor="middle" font-size="14" font-weight="600">AI agents</text><text x="101" y="90" text-anchor="middle" fill="var(--ink3)">Claude, Cursor, your code</text>
+        <text x="101" y="227" text-anchor="middle" font-size="14" font-weight="600">People</text><text x="101" y="246" text-anchor="middle" fill="var(--ink3)">landing, dashboard, PWA</text>
+        <text x="101" y="457" text-anchor="middle" font-size="14" font-weight="600">Your phone</text><text x="101" y="476" text-anchor="middle" fill="var(--ink3)">calls and texts</text>
+        <!-- edge -->
+        <g fill="none" stroke="currentColor" stroke-opacity=".35"><rect x="250" y="120" width="170" height="64" rx="12"/><rect x="250" y="290" width="170" height="64" rx="12"/><rect x="250" y="430" width="170" height="64" rx="12"/></g>
+        <text x="335" y="147" text-anchor="middle" font-size="14" font-weight="600">CloudFront + S3</text><text x="335" y="166" text-anchor="middle" fill="var(--ink3)">static pages, cached</text>
+        <text x="335" y="317" text-anchor="middle" font-size="14" font-weight="600">Load balancer</text><text x="335" y="336" text-anchor="middle" fill="var(--ink3)">HTTPS and WebSockets</text>
+        <text x="335" y="457" text-anchor="middle" font-size="14" font-weight="600">Twilio</text><text x="335" y="476" text-anchor="middle" fill="var(--ink3)">voice, SMS, WhatsApp</text>
+        <!-- cluster -->
+        <rect x="470" y="34" width="230" height="500" rx="16" fill="var(--paper2)" stroke="currentColor" stroke-opacity=".25" stroke-dasharray="5 5"/>
+        <text x="585" y="56" text-anchor="middle" fill="var(--ink3)" font-weight="600">ECS Fargate, one image</text>
+        <g fill="var(--card)" stroke="currentColor" stroke-opacity=".45"><rect x="490" y="72" width="190" height="100" rx="12"/><rect x="490" y="212" width="190" height="100" rx="12"/><rect x="490" y="352" width="190" height="160" rx="12"/></g>
+        <text x="585" y="100" text-anchor="middle" font-size="15" font-weight="700">api</text><text x="585" y="121" text-anchor="middle" fill="var(--ink3)">REST, MCP, dashboard API</text><text x="585" y="139" text-anchor="middle" fill="var(--ink3)">Twilio webhooks</text><text x="585" y="157" text-anchor="middle" fill="var(--ink3)">live updates (SSE)</text>
+        <text x="585" y="240" text-anchor="middle" font-size="15" font-weight="700">relay</text><text x="585" y="261" text-anchor="middle" fill="var(--ink3)">one WebSocket per live call</text><text x="585" y="279" text-anchor="middle" fill="var(--ink3)">reads the action, hears yes/no</text><text x="585" y="297" text-anchor="middle" fill="var(--ink3)">only place decide() runs</text>
+        <text x="585" y="380" text-anchor="middle" font-size="15" font-weight="700">worker</text><text x="585" y="401" text-anchor="middle" fill="var(--ink3)">agent steps (LLM)</text><text x="585" y="419" text-anchor="middle" fill="var(--ink3)">places approval calls</text><text x="585" y="437" text-anchor="middle" fill="var(--ink3)">runs approved actions once</text><text x="585" y="455" text-anchor="middle" fill="var(--ink3)">texts, receipts, webhooks</text><text x="585" y="473" text-anchor="middle" fill="var(--ink3)">timers: retry, expiry</text><text x="585" y="491" text-anchor="middle" fill="var(--ink3)">sweeper every minute</text>
+        <!-- data -->
+        <g fill="var(--card)"><rect x="770" y="80" width="170" height="120" rx="12" stroke="var(--accent)" stroke-width="1.5"/><rect x="770" y="330" width="170" height="120" rx="12" stroke="currentColor" stroke-opacity=".45"/></g>
+        <text x="855" y="108" text-anchor="middle" font-size="14" font-weight="700">Redis (Valkey)</text><text x="855" y="128" text-anchor="middle" fill="var(--ink3)">BullMQ queues, timers</text><text x="855" y="146" text-anchor="middle" fill="var(--ink3)">rate limits</text><text x="855" y="164" text-anchor="middle" fill="var(--ink3)">live events, dedupe keys</text><text x="855" y="186" text-anchor="middle" fill="var(--accent)" font-weight="600">work in flight</text>
+        <text x="855" y="358" text-anchor="middle" font-size="14" font-weight="700">Postgres (RDS)</text><text x="855" y="378" text-anchor="middle" fill="var(--ink3)">users, agents, tasks</text><text x="855" y="396" text-anchor="middle" fill="var(--ink3)">approvals, receipts</text><text x="855" y="414" text-anchor="middle" fill="var(--ink3)">append-only audit</text><text x="855" y="436" text-anchor="middle" fill="var(--ok)" font-weight="600">source of truth</text>
+        <!-- external -->
+        <g fill="none" stroke="currentColor" stroke-opacity=".35"><rect x="980" y="60" width="124" height="52" rx="10"/><rect x="980" y="150" width="124" height="52" rx="10"/><rect x="980" y="240" width="124" height="52" rx="10"/><rect x="980" y="330" width="124" height="52" rx="10"/></g>
+        <text x="1042" y="82" text-anchor="middle" font-size="13" font-weight="600">Composio</text><text x="1042" y="99" text-anchor="middle" fill="var(--ink3)">250+ apps</text>
+        <text x="1042" y="172" text-anchor="middle" font-size="13" font-weight="600">AgentMail</text><text x="1042" y="189" text-anchor="middle" fill="var(--ink3)">email</text>
+        <text x="1042" y="262" text-anchor="middle" font-size="13" font-weight="600">LLM</text><text x="1042" y="279" text-anchor="middle" fill="var(--ink3)">any provider</text>
+        <text x="1042" y="352" text-anchor="middle" font-size="13" font-weight="600">Stripe</text><text x="1042" y="369" text-anchor="middle" fill="var(--ink3)">plans, test mode</text>
+        <!-- arrows: clients to edge -->
+        <g stroke="currentColor" stroke-opacity=".7" fill="none" marker-end="url(#ar)">
+          <path d="M186 80 C220 80 220 312 248 312"/>
+          <path d="M186 224 C220 224 220 152 248 152"/>
+          <path d="M186 240 C220 240 222 330 248 330"/>
+          <path d="M186 462 L248 462" marker-start="url(#ar)"/>
+          <path d="M335 430 L335 356"/>
+          <path d="M420 312 C450 312 455 122 488 122"/>
+          <path d="M420 330 C450 330 455 262 488 262"/>
+          <path d="M490 470 C455 470 450 478 422 478"/>
+        </g>
+        <g class="lbl" fill="var(--ink3)" font-size="11">
+          <text x="198" y="150">REST / MCP</text><text x="196" y="190">pages</text><text x="198" y="290">API + live</text>
+          <text x="196" y="452">calls</text><text x="342" y="398">webhooks,</text><text x="342" y="412">call audio</text>
+          <text x="432" y="196">HTTP</text><text x="430" y="282">WS</text><text x="424" y="498">place call, SMS</text>
+        </g>
+        <!-- arrows: services to data (queue hop in accent) -->
+        <g stroke="var(--accent)" stroke-width="1.6" fill="none" marker-end="url(#arA)">
+          <path d="M680 108 L768 108"/>
+          <path d="M680 250 C720 250 730 170 768 170"/>
+          <path d="M768 188 C730 188 720 380 682 380"/>
+        </g>
+        <g class="lbl" fill="var(--accent)" font-size="11" font-weight="600"><text x="690" y="100">enqueue</text><text x="690" y="204">enqueue</text><text x="694" y="292">jobs</text></g>
+        <g stroke="currentColor" stroke-opacity=".7" fill="none" marker-end="url(#ar)">
+          <path d="M680 150 C730 150 730 360 768 360"/>
+          <path d="M680 296 C720 296 730 395 768 395"/>
+          <path d="M682 440 L768 425"/>
+        </g>
+        <g class="lbl" fill="var(--ink3)" font-size="11"><text x="736" y="250">read, write</text><text x="736" y="342">decision</text><text x="704" y="452">claim once</text></g>
+        <!-- worker to outside -->
+        <path d="M680 500 L960 500 L960 86 L978 86 M960 176 L978 176 M960 266 L978 266 M960 356 L978 356" fill="none" stroke="currentColor" stroke-opacity=".7"/>
+        <g fill="currentColor"><path d="M978 86l-8-4v8z"/><path d="M978 176l-8-4v8z"/><path d="M978 266l-8-4v8z"/><path d="M978 356l-8-4v8z"/></g>
+        <text x="786" y="518" fill="var(--ink3)" font-size="11" class="lbl1">run actions, ask the LLM, bill</text>
+      </g>
+    </svg>
+    </div>
+    <figcaption>Three services share one Postgres and one Redis. The coloured arrows are the queue hops: the api and relay never do slow work themselves, they enqueue it, and the worker picks it up. The relay also streams speech to the LLM during a call (not drawn).</figcaption>
+  </figure>
+
+  <div class="cols">
+    <div class="card"><h3>api</h3><p>Takes requests from agents (REST, MCP), the dashboard and Twilio webhooks. Writes to Postgres, puts work on a queue, and streams live updates to browsers. Holds no state, so any number can run behind the load balancer.</p></div>
+    <div class="card"><h3>relay</h3><p>Holds one WebSocket per live call (Twilio ConversationRelay). It speaks the action in plain words, hears yes, no or an edit, and calls <code>decide()</code>, which is the only code that can approve. Kept separate so that deploying or scaling the api never drops a call.</p></div>
+    <div class="card"><h3>worker</h3><p>Runs everything slow or risky: agent LLM steps, placing calls, running approved actions through Composio or AgentMail, texts and receipts, webhooks to agents, and timers. It can run on Fargate Spot because every job is safe to retry, apart from side effects, which are claimed in Postgres first.</p></div>
+  </div>
+</div></section>
+
+<section id="flow" class="band alt"><div class="wrap">
+  <h2>The life of one approval</h2>
+  <p>Example: an agent wants to send an email. The highlighted steps go through the queue.</p>
+  <ol class="flow">
+    <li><span>The agent calls <code>use_app</code> with the tool and arguments. The api checks the agent's key and rules, checks the tool exists, and works out the risk level.</span><span class="who">api → <b>Postgres</b></span></li>
+    <li class="hot"><span>The approval row is saved as <b>pending</b> with its action hash. In the same step, two jobs go on the queue: "place the call" and "expire in 10 minutes".</span><span class="who">api → <b>Redis</b></span></li>
+    <li class="hot"><span>A worker places the call through Twilio. The calls queue is rate limited to the account's call rate, so a burst waits in line instead of failing.</span><span class="who">worker → Twilio</span></li>
+    <li><span>Your phone rings. Twilio opens a WebSocket to the relay, which reads the action and hears your answer. Any edit makes a new hash and a new approval.</span><span class="who">Twilio → relay</span></li>
+    <li><span>The relay calls <code>decide()</code>, which signs a receipt bound to the hash and marks the row <b>approved</b>.</span><span class="who">relay → <b>Postgres</b></span></li>
+    <li class="hot"><span>"Run it" goes on the queue. A worker claims the row with one atomic update, so the action can only ever run once, even with three workers racing.</span><span class="who">worker → <b>Postgres</b></span></li>
+    <li><span>The worker sends the email through the app, records the result and audit entry, texts you a receipt, and tells the agent by webhook.</span><span class="who">worker → Composio, Twilio</span></li>
+    <li class="hot"><span>If nobody answers, the delayed jobs retry the call, then fall back to SMS. When the expiry job fires, the approval becomes <b>expired</b> and never runs.</span><span class="who">worker timers</span></li>
+  </ol>
+  <p class="note" style="margin-top:14px">Connecting an app from a call uses the same path: the relay hears "connect my Gmail", the worker texts a one-use link, and the Composio callback hits the api, which puts the waiting task back on the queue.</p>
+</div></section>
+
+<section id="orchestrator" class="band"><div class="wrap">
+  <h2>Do we need an orchestrator? Not yet.</h2>
+  <p>A kerr flow is short and simple: ask, call, decide, run once, send a receipt. It lasts minutes, not days, and has a handful of states. Postgres rows already hold those states, and BullMQ gives retries, delays and rate limits. A separate engine would add cost and a second place where state lives, with nothing new to gain today.</p>
+  <div class="cols">
+    <div class="card pick"><span class="tag">Use now</span><h3>Postgres + BullMQ</h3><ul><li>State lives in the rows we already have</li><li>Delayed jobs for retries and expiry</li><li>Rate limits for the Twilio account and per user</li><li>No extra cost; one sweeper job repairs anything Redis lost</li></ul></div>
+    <div class="card"><span class="tag later">Add when needed</span><h3>AWS Step Functions</h3><ul><li>Good for flows that last hours or days and need visible steps</li><li>About $25 per million state changes on the Standard plan</li><li>Fits "kerr phones a business": hold music, callbacks, follow-ups</li></ul></div>
+    <div class="card"><span class="tag later">Probably never</span><h3>Temporal or Kubernetes</h3><ul><li>Strong, but you run or rent a cluster</li><li>More to learn and operate than kerr needs</li><li>ECS already restarts, places and scales our containers</li></ul></div>
+  </div>
+  <p class="note" style="margin-top:14px"><b>Add Step Functions when</b> one of these is true: a flow needs a human more than once over hours or days, a step must undo earlier steps if a later one fails (book, then pay, then cancel), or support staff need to see where each long flow is stuck.</p>
+</div></section>
+
+<section id="redis" class="band alt"><div class="wrap">
+  <h2>What Redis holds, and what it never holds</h2>
+  <p>Redis holds work in flight; Postgres holds facts. If Redis loses everything, nothing is lost: every minute, a sweeper re-queues rows that are pending without a matching job. Configure the cache with <code>maxmemory-policy noeviction</code> so that BullMQ jobs are never evicted silently.</p>
+  <div class="tablebox scroll">
+    <table class="stack">
+      <thead><tr><th>Queue</th><th>Does</th><th>Settings</th><th>If it fails</th></tr></thead>
+      <tbody>
+        <tr><td><code>tasks</code></td><td>Agent steps with the LLM</td><td>10 at a time per worker; LLM concurrency limit</td><td>Retry 3 times with backoff</td></tr>
+        <tr><td><code>calls</code></td><td>Place approval and intake calls</td><td>Twilio account rate (1 per second by default); one call per user at a time</td><td>Retry the call after 2 min, then SMS</td></tr>
+        <tr><td><code>timers</code></td><td>Expiry, call retries, quiet hours</td><td>Delayed jobs, with the approval id as job id</td><td>The sweeper re-creates missing timers</td></tr>
+        <tr><td><code>exec</code></td><td>Run an approved action</td><td>1 attempt; claims the row in Postgres first</td><td>Never retried: marked failed, and you get a text</td></tr>
+        <tr><td><code>notify</code></td><td>SMS or WhatsApp receipts, codes, sign-in links</td><td>Twilio messaging rate limit</td><td>Retry 5 times</td></tr>
+        <tr><td><code>webhooks</code></td><td>Tell agents the result</td><td>Signed body, per-agent limit</td><td>Retry 8 times over about 1 day</td></tr>
+        <tr><td><code>maintenance</code></td><td>Sweeper, data retention, usage roll-up</td><td>Repeating jobs, one runner at a time</td><td>Runs again on the next tick</td></tr>
+      </tbody>
+    </table>
+  </div>
+  <p class="note" style="margin-top:12px">Redis also holds the dashboard's live-update channels (pub/sub per user, so any api instance can stream to any browser), duplicate-webhook keys from Twilio (kept for one day), per-user request limits, and call-session state with a one-hour expiry.</p>
+</div></section>
+
+<section id="scale" class="band"><div class="wrap">
+  <h2>How each part grows</h2>
+  <div class="tablebox scroll">
+    <table class="stack">
+      <thead><tr><th>Part</th><th>Grows by</th><th>Signal to scale on</th><th>Rough capacity</th></tr></thead>
+      <tbody>
+        <tr><td>api</td><td>More tasks (1 to N)</td><td>CPU over 60%, or requests per target</td><td>Hundreds of requests a second per small task</td></tr>
+        <tr><td>relay</td><td>More tasks</td><td>Open WebSockets per task</td><td>About 100 live calls per 0.5 vCPU, since speech and LLM work run elsewhere</td></tr>
+        <tr><td>worker</td><td>More tasks, on Spot</td><td>Queue depth (the worker publishes it every 30 s)</td><td>Set per queue; the LLM and app limits bite first</td></tr>
+        <tr><td>Postgres</td><td>Bigger instance, then a read replica</td><td>CPU, connections</td><td>A t4g.small handles thousands of approvals an hour with the right indexes</td></tr>
+        <tr><td>Redis</td><td>Bigger node, then a replica</td><td>Memory, commands per second</td><td>One micro node holds hundreds of thousands of small jobs</td></tr>
+        <tr><td>Phone line</td><td>A higher call rate from Twilio (a support request)</td><td>Calls waiting in the queue</td><td>1 call per second per account by default: 500 calls take about 8 minutes</td></tr>
+      </tbody>
+    </table>
+  </div>
+  <div class="cols">
+    <div class="card"><h3>The phone is the bottleneck</h3><p>Servers scale in minutes. Outbound calls do not. Three habits keep this cheap:</p><ul><li><b>Batch:</b> one call covers every request waiting for the same person ("You have 3 requests").</li><li><b>Text for small things:</b> users can choose SMS approvals for medium risk.</li><li><b>Raise the rate:</b> ask Twilio to raise the account's calls per second as usage grows; extra numbers help with caller ID and spam labels, not speed.</li></ul></div>
+    <div class="card"><h3>Fair to every user</h3><ul><li>Each user can run a few tasks at a time (set by plan); extra ones wait instead of being refused.</li><li>Paid plans get queue priority.</li><li>Per-agent limits stop one runaway agent from flooding a user's phone.</li></ul></div>
+  </div>
+</div></section>
+
+<section id="stable" class="band alt"><div class="wrap">
+  <h2>Staying up when parts fail</h2>
+  <div class="tablebox scroll">
+    <table class="stack">
+      <thead><tr><th>What breaks</th><th>What happens</th><th>Why it's safe</th></tr></thead>
+      <tbody>
+        <tr><td>Redis restarts or loses data</td><td>New tasks still save to Postgres; queues pause</td><td>The sweeper re-queues pending rows once Redis is back</td></tr>
+        <tr><td>A worker dies mid-job</td><td>BullMQ hands the job to another worker</td><td>Side effects are claimed first; a claimed row stuck "running" is marked for review, never run again</td></tr>
+        <tr><td>Deploy while calls are live</td><td>The old relay tasks drain before stopping</td><td>A 5-minute drain on the relay target; deploys of the api and worker don't touch calls</td></tr>
+        <tr><td>Twilio sends a webhook twice</td><td>The second is ignored</td><td>A dedupe key on call id + status in Redis</td></tr>
+        <tr><td>The LLM is slow or down</td><td>The adapter retries once on a backup provider; approval calls carry on regardless</td><td>The approval script doesn't need the LLM: risk and summaries come from structured fields</td></tr>
+        <tr><td>An app (Composio) fails</td><td>The action fails visibly</td><td>You get a text; it's never retried silently; reads can retry</td></tr>
+        <tr><td>An availability zone goes down</td><td>Containers restart in the other zone</td><td>At launch, the database is single-zone (restore from backup); from Stage 2 it runs in two zones</td></tr>
+      </tbody>
+    </table>
+  </div>
+  <p class="note" style="margin-top:12px">Alarms (CloudWatch): queue depth rising for 5 minutes, failed executions, calls with no answer, relay connection errors, database CPU. Logs are kept 14 days to keep costs down.</p>
+</div></section>
+
+<section id="cost" class="band"><div class="wrap">
+  <h2>What it costs</h2>
+  <p>Monthly AWS estimate for launch (Stage 1, us-east-1, ARM/Graviton, on-demand prices; about, check the AWS calculator before buying).</p>
+  <div class="bars" id="bars"></div>
+  <div class="total"><span>AWS total</span><span id="sum"></span></div>
+  <p class="note" style="margin-top:10px">Saving: run containers in public subnets with locked-down security groups instead of private subnets with a NAT gateway (a NAT gateway alone is about $33 a month plus data). Use SSM Parameter Store for secrets (free tier) instead of Secrets Manager.</p>
+
+  <div class="stages">
+    <div class="card stage"><span class="tag">Stage 0 · demo, Jan 25</span><div class="price">~$75</div><p>One Fargate task runs all three roles (<code>ROLE=all</code>), with RDS micro and Redis micro. The same code as later stages, just fewer containers.</p></div>
+    <div class="card stage pick"><span class="tag">Stage 1 · launch</span><div class="price">~$85</div><p>api, relay and worker as separate services; worker on Spot; autoscaling on. Comfortable for hundreds of active users.</p></div>
+    <div class="card stage"><span class="tag later">Stage 2 · growth</span><div class="price">~$250+</div><p>Multi-zone database and Redis replica, 2+ tasks per service, a WAF in front of the load balancer, and Step Functions for long flows when they arrive.</p></div>
+  </div>
+
+  <h3 style="margin-top:26px">Cost per approval, on top of AWS</h3>
+  <p>About 4 to 6 cents for a 30-second call: Twilio voice plus ConversationRelay per minute, one receipt text and a few LLM calls. Phone minutes are the main cost, not servers. Batching requests into one call and offering text approvals bring it down. Check current Twilio and Composio pricing before setting plan prices.</p>
+</div></section>
+
+<section id="build" class="band alt"><div class="wrap">
+  <h2>Build plan</h2>
+  <p>Each step works on its own, so the demo never waits on the full rollout.</p>
+  <ol class="flow">
+    <li><span><b>One codebase, three roles.</b> Start the same server with <code>ROLE=api|relay|worker|all</code>. Today's single process becomes <code>all</code>.</span><span class="who">½ day</span></li>
+    <li><span><b>Postgres.</b> Move from SQLite with the same tables; add indexes on <code>(user_id, status, created_at)</code>; set up migrations.</span><span class="who">1 day</span></li>
+    <li class="hot"><span><b>BullMQ on Redis.</b> Replace the in-process queue with the queues above, plus the sweeper and the dedupe keys.</span><span class="who">1–2 days</span></li>
+    <li><span><b>Live updates across instances.</b> Redis pub/sub behind the SSE stream.</span><span class="who">½ day</span></li>
+    <li><span><b>Infrastructure as code.</b> AWS CDK in TypeScript: VPC (no NAT), ALB, ECS services, RDS, ElastiCache, S3 + CloudFront, Route 53, SSM parameters, alarms.</span><span class="who">1–2 days</span></li>
+    <li><span><b>Deploys.</b> GitHub Actions builds one image, pushes it to ECR and updates the three services; the relay drains before stopping.</span><span class="who">½ day</span></li>
+    <li><span><b>Load test.</b> 500 tasks at once against fake Twilio and Composio: under 2 s to queue a call, no action run twice, and no stuck rows after killing a worker mid-run.</span><span class="who">1 day</span></li>
+  </ol>
+  <p class="note" style="margin-top:14px">About 6 to 8 working days in total, which fits the Jan 4–10 slot in the plan. Stage 0 can go live first with a single task, and the rest follows without code changes.</p>
+</div></section>
+
+<footer class="band" style="border-top:1px solid var(--line)"><div class="wrap note">kerr architecture plan, Dec 21, 2026. Prices are estimates for us-east-1 and change often.</div></footer>
+
+<script>
+{
+  const items = [
+    ['Load balancer (ALB)', 19],
+    ['Fargate: api + relay (ARM, 0.25 vCPU)', 14.5],
+    ['Fargate: worker on Spot', 2.5],
+    ['Postgres: RDS db.t4g.micro + 20 GB', 14],
+    ['Redis: ElastiCache t4g.micro', 11.7],
+    ['Public IPv4 addresses (5)', 18.3],
+    ['CloudWatch logs and alarms', 3],
+    ['S3 + CloudFront + Route 53', 1.5],
+  ];
+  const max = Math.max(...items.map(i => i[1]));
+  const el = document.getElementById('bars');
+  el.innerHTML = items.map(([l, v]) => `<div class="bar"><span>${l}</span><span class="t"><i style="width:${(v / max * 100).toFixed(1)}%"></i></span><span class="v">$${v.toFixed(2)}</span></div>`).join('');
+  document.getElementById('sum').textContent = '≈ $' + Math.round(items.reduce((a, i) => a + i[1], 0)) + ' / month';
+}
+</script>
+</body>
+</html>
