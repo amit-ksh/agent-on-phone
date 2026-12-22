@@ -66,6 +66,7 @@ Deadline **Mon Jan 25, 2027, 5:00 PM PST**. Record on **Jan 23**; Jan 24-25 are 
 | Page watches: a goal can watch a page or search and run early when it changes | ✅ | 4 tests; monitors created and removed live |
 | Live lookups through treg: 31 checked read-only tools for jobs, travel, places, shopping, markets; spending caps | ✅ | 6 tests; task run live on Nebius |
 | Website forms: prepare answers, approve on a call, a browser agent submits | ⬜ next | One test form submitted after a yes |
+| Phone field with a searchable country picker (flags, number check, paste a full number) | ✅ | Keyboard and 375 px checked |
 | Billing (Stripe test mode) | ⬜ later | Billing tab is a labelled preview |
 | Deployment (AWS standard plan) and domain | ⬜ later | |
 

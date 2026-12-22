@@ -1,5 +1,6 @@
 import { useState } from 'react';
 import { Badge, Button, Card, Dialog, DialogClose, Field, Input, Meter, Skeleton, Stagger, StaggerItem, TabPanel, Tabs, toast } from '@pah/ui';
+import { PhoneInput, formatPhone } from '@pah/ui/phone';
 import { CreditCard, Download, ExternalLink, ShieldCheck, Trash2 } from 'lucide-react';
 import { PageHeader } from '../Shell.tsx';
 import { useRouter } from '../router.tsx';
@@ -29,6 +30,9 @@ function Profile() {
   const { data: me } = useMe();
   const save = useAction((p: { name: string; email: string }) => data.updateMe(p), [keys.me], () => 'Saved');
   const [verify, setVerify] = useState(false);
+  const [number, setNumber] = useState<string | null>(null);
+  const [numberError, setNumberError] = useState('');
+  const openPhone = (open: boolean) => { setNumber(me?.phone || null); setNumberError(''); setVerify(open); };
   const setPhone = useAction((phone: string) => data.updateMe({ phone }), [keys.me], () => 'Number saved. Approval calls go here now.');
   if (!me) return <Skeleton h={240} />;
   return (
@@ -43,13 +47,13 @@ function Profile() {
       </Card>
       <Card as="section" className="stack" aria-labelledby="ph-h">
         <h2 className="h4" id="ph-h">Your phone</h2>
-        <div className="row-between"><span className="mono" style={{ color: 'var(--ink)', fontSize: 16 }}>{me.phone || 'Not set'}</span>{me.phoneVerified && <Badge tone="ok"><ShieldCheck /> Verified</Badge>}</div>
+        <div className="row-between"><span className="mono" style={{ color: 'var(--ink)', fontSize: 16 }}>{me.phone ? formatPhone(me.phone) : 'Not set'}</span>{me.phoneVerified && <Badge tone="ok"><ShieldCheck /> Verified</Badge>}</div>
         <p className="caption">Approvals are only ever placed as calls to this number.{me.assistantNumber ? ` Save ${me.assistantNumber} in your contacts so calls aren't marked as spam.` : ''}</p>
-        <Button variant="secondary" style={{ justifySelf: 'start' }} onClick={() => setVerify(true)}>{me.phone ? 'Change number' : 'Add number'}</Button>
+        <Button variant="secondary" style={{ justifySelf: 'start' }} onClick={() => openPhone(true)}>{me.phone ? 'Change number' : 'Add number'}</Button>
       </Card>
-      <Dialog open={verify} onOpenChange={setVerify} title="Your phone number" description="kerr calls this number for approvals and sends codes and links to it on WhatsApp.">
-        <form className="stack" onSubmit={async (e) => { e.preventDefault(); const v = String(new FormData(e.currentTarget).get('phone')).replace(/[\s()-]/g, ''); await setPhone.mutateAsync([v]); setVerify(false); }}>
-          <Field label="Phone number" hint="With country code, e.g. +14155550134"><Input name="phone" type="tel" autoComplete="tel" pattern="\+[1-9][0-9 ()-]{6,20}" defaultValue={me.phone} required autoFocus /></Field>
+      <Dialog open={verify} onOpenChange={openPhone} title="Your phone number" description="kerr calls this number for approvals and sends codes and links to it on WhatsApp.">
+        <form className="stack" noValidate onSubmit={async (e) => { e.preventDefault(); if (!number) { setNumberError("That number isn't complete for the country you chose."); return; } await setPhone.mutateAsync([number]); setVerify(false); }}>
+          <Field label="Phone number" hint="Pick your country, then type your number." error={numberError}><PhoneInput defaultValue={me.phone} onChange={(v) => { setNumber(v); setNumberError(''); }} autoFocus /></Field>
           <div className="row" style={{ justifyContent: 'flex-end' }}><DialogClose asChild><Button variant="secondary">Cancel</Button></DialogClose><Button variant="primary" type="submit" loading={setPhone.isPending}>Save number</Button></div>
         </form>
       </Dialog>

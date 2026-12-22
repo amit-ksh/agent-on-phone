@@ -4,6 +4,7 @@ import {
   BootLoader, Empty, Field, Hatch, IconDot, Input, Kbd, Loader, Logo, LogoMark, Menu, Meter, Orb, Popover, ProgressDots, Reveal, Segmented, Select, Sheet, Skeleton, SplitWords,
   Stagger, StaggerItem, Status, StepNum, Switch, Tabs, TabPanel, Tag, Textarea, TierBadge, Timeline, Tooltip, Typing, Waveform, toast,
 } from '@pah/ui';
+import { PhoneInput } from '@pah/ui/phone';
 import {
   Activity, Bell, Calendar, Check, CheckCircle2, Copy, Home, Inbox, KeyRound, LayoutGrid, Mail, MoreHorizontal, Pause, Phone, PhoneCall,
   Plug, Plus, Settings, ShieldCheck, Sparkles, Trash2, User, XCircle, Zap,
@@ -249,7 +250,7 @@ export function DesignSystem() {
           <div className="grid" style={{ ['--min' as string]: '300px' }}>
             <Card className="stack">
               <Field label="Your name"><Input placeholder="Sam Rivera" /></Field>
-              <Field label="Verified phone" hint="We only ever call this number for approvals."><Input type="tel" defaultValue="+1 415 555 0134" /></Field>
+              <Field label="Verified phone" hint="We only ever call this number for approvals."><PhoneInput defaultValue="+14155550134" onChange={() => {}} /></Field>
               <Field label="Work email" error="That doesn't look like an email address."><Input defaultValue="sam@" /></Field>
               <Field label="Reach me by"><Select defaultValue="sms"><option value="sms">SMS</option><option value="whatsapp">WhatsApp</option><option value="call">Call only</option></Select></Field>
               <Field label="Notes for the assistant"><Textarea placeholder="Never book flights before 9am." /></Field>
