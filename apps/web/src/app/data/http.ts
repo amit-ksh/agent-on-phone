@@ -1,0 +1,142 @@
+/**
+ * The real data source: the kerr server's dashboard API (/api, proxied by Vite in development).
+ * Billing stays on mock data until billing is built.
+ */
+import type { ActivityEvent, Agent, AppInfo, Approval, Goal, Me, Stats, Task, TaskStatus } from './types.ts';
+import type { DataSource, LiveEvent } from './source.ts';
+import { mockSource } from './mock.ts';
+
+async function api<T>(path: string, init: { method?: string; json?: unknown } = {}): Promise<T> {
+  const res = await fetch(`/api${path}`, {
+    method: init.method ?? (init.json !== undefined ? 'POST' : 'GET'),
+    headers: init.json !== undefined ? { 'content-type': 'application/json' } : undefined,
+    body: init.json !== undefined ? JSON.stringify(init.json) : undefined,
+  });
+  const text = await res.text();
+  const body = text ? JSON.parse(text) : null;
+  if (!res.ok) throw new Error(body?.error?.message ?? body?.error ?? res.statusText);
+  return body as T;
+}
+
+/* ── Server shapes ── */
+interface ServerUser { name: string; email: string | null; phone: string | null; phone_verified_at: string | null; safety_preset: Me['preset']; paused_until: string | null; sms_only: number; assistant_number?: string; message_channel?: 'whatsapp' | 'sms' }
+interface ServerApproval {
+  approval_id: string; status: Approval['status']; summary: string; tier: Approval['tier']; risk_reasons: string[]; agent: string;
+  action: { type: string; payload: Record<string, any> }; edited_payload: Record<string, any> | null; action_hash: string;
+  confirmed_via: string[]; execution: { status: string; error?: string; via?: string } | null; expires_at: string; created_at: string;
+}
+interface ServerTask { id: string; prompt: string; status: string; source: string; steps: string[]; reply: string | null; created_at: string }
+interface ServerApps { configured: boolean; catalogue: Array<{ toolkit: string; name: string; group: string }>; connected: Array<{ id: string; toolkit: string; status: string }> }
+
+const toMe = (u: ServerUser): Me => ({
+  name: u.name, email: u.email ?? '', phone: u.phone ?? '', phoneVerified: !!u.phone_verified_at, assistantNumber: u.assistant_number ?? '',
+  reachVia: u.message_channel ?? 'whatsapp', preset: u.safety_preset, pausedUntil: u.paused_until ?? undefined, smsOnly: !!u.sms_only, receipts: true,
+});
+
+const APP_NAMES: Record<string, string> = { gmail: 'Gmail', outlook: 'Outlook', slack: 'Slack', github: 'GitHub', googlecalendar: 'Google Calendar', notion: 'Notion', linear: 'Linear' };
+const appName = (slug: string) => APP_NAMES[slug] ?? slug.replace(/_/g, ' ').replace(/\b\w/g, (c) => c.toUpperCase());
+
+function toApproval(a: ServerApproval): Approval {
+  const p = a.edited_payload ?? a.action.payload;
+  const base = { id: a.approval_id, summary: a.summary, tier: a.tier, status: a.status, agent: a.agent, hash: a.action_hash, reasons: a.risk_reasons, via: a.confirmed_via, createdAt: a.created_at, expiresAt: a.expires_at };
+  const ex = a.execution;
+  const result = !ex || ex.status === 'running' ? undefined
+    : ex.status === 'failed' ? { ok: false, text: `${ex.error ?? 'Failed'} (not retried)` }
+    : { ok: true, text: ex.via ? `Sent from your ${appName(ex.via)}` : 'Done' };
+  if (a.action.type === 'send_email') {
+    return { ...base, app: { slug: 'gmail', name: 'Email' }, tool: 'send_email', fields: [['To', (p.to ?? []).join(', ')], ['Subject', p.subject ?? '']], body: p.body, result };
+  }
+  if (a.action.type === 'tool_call') {
+    return { ...base, app: { slug: p.toolkit, name: appName(p.toolkit) }, tool: p.tool, fields: [['App', appName(p.toolkit)], ['Tool', p.tool]], args: p.arguments, result };
+  }
+  return { ...base, tool: a.action.type, fields: [], args: p, result };
+}
+
+const SOURCES: Record<string, Task['source']> = { dashboard: 'web', voice: 'call', sms: 'sms', whatsapp: 'sms' };
+const toTask = (t: ServerTask): Task => ({
+  id: t.id, prompt: t.prompt, status: t.status as TaskStatus, source: SOURCES[t.source] ?? 'agent', steps: t.steps, reply: t.reply ?? undefined, createdAt: t.created_at,
+});
+
+let connectionIds: Record<string, string> = {};
+
+export const httpSource: DataSource = {
+  kind: 'http',
+  subscribe(listener) {
+    // Any server event means something changed; the hooks refetch what's on screen.
+    const es = new EventSource('/api/events');
+    es.onmessage = (m) => {
+      const e = JSON.parse(m.data) as { type: string };
+      const scope: Extract<LiveEvent, { type: 'refresh' }>['scope'] = e.type.startsWith('approval') ? 'approvals' : e.type.startsWith('task') ? 'tasks' : e.type.startsWith('call') ? 'approvals' : 'all';
+      listener({ type: 'refresh', scope });
+    };
+    return () => es.close();
+  },
+  me: async () => toMe(await api<ServerUser>('/me')),
+  async updateMe(patch) {
+    const body: Record<string, unknown> = {};
+    if (patch.name !== undefined) body.name = patch.name;
+    if (patch.email !== undefined) body.email = patch.email;
+    if (patch.phone !== undefined) body.phone = patch.phone;
+    if (patch.preset !== undefined) body.safety_preset = patch.preset;
+    if (patch.smsOnly !== undefined) body.sms_only = patch.smsOnly;
+    if ('pausedUntil' in patch) body.paused_minutes = patch.pausedUntil ? Math.max(1, Math.round((Date.parse(patch.pausedUntil) - Date.now()) / 60_000)) : 0;
+    await api('/me', { method: 'PATCH', json: body });
+    return toMe(await api<ServerUser>('/me'));
+  },
+  stats: () => api<Stats>('/stats'),
+  async approvals(filter) {
+    let list = (await api<ServerApproval[]>(`/approvals?status=${filter?.status ?? 'all'}`)).map(toApproval);
+    if (filter?.tier) list = list.filter((a) => a.tier === filter.tier);
+    if (filter?.q) { const q = filter.q.toLowerCase(); list = list.filter((a) => `${a.summary} ${a.agent} ${a.app?.name ?? ''}`.toLowerCase().includes(q)); }
+    return list;
+  },
+  callMe: async (id) => { await api(`/approvals/${id}/call`, { json: {} }); },
+  ringMe: async (purpose) => { await api(purpose === 'test' ? '/test-call' : '/call-me', { json: {} }); },
+  cancelApproval: async (id) => { await api(`/approvals/${id}/cancel`, { json: {} }); },
+  tasks: async () => (await api<ServerTask[]>('/tasks')).map(toTask),
+  async createTask(prompt) {
+    const r = await api<{ task_id: string }>('/tasks', { json: { prompt } });
+    return { id: r.task_id, prompt, status: 'queued', source: 'web', steps: [], createdAt: new Date().toISOString() };
+  },
+  activity: (cursor, kind) => api<{ items: ActivityEvent[]; next?: string }>(`/activity?${new URLSearchParams({ ...(cursor ? { cursor } : {}), ...(kind ? { kind } : {}) })}`),
+  async apps() {
+    const r = await api<ServerApps>('/apps?fresh=1');
+    connectionIds = Object.fromEntries(r.connected.map((c) => [c.toolkit, c.id]));
+    return r.catalogue.map((a): AppInfo => ({ slug: a.toolkit, name: a.name, group: a.group, connected: a.toolkit in connectionIds }));
+  },
+  async connectApp(slug, via) {
+    if (via === 'browser') {
+      const r = await api<{ redirect_url: string | null }>('/apps/connect', { json: { toolkit: slug, via: 'browser' } });
+      if (r.redirect_url) window.open(r.redirect_url, '_blank', 'noopener');
+      return { url: r.redirect_url ?? undefined };
+    }
+    await api('/apps/connect', { json: { toolkit: slug, via: 'message' } });
+    return {};
+  },
+  async disconnectApp(slug) {
+    const id = connectionIds[slug];
+    if (!id) throw new Error('That app is not connected');
+    await api(`/apps/${id}/disconnect`, { json: {} });
+  },
+  async agents() {
+    const rows = await api<Array<{ id: string; name: string; status: string; first_request_at: string | null; key_prefix: string | null }>>('/agents');
+    return rows.filter((r) => r.status === 'active').map((r): Agent => ({
+      id: r.id, name: r.name, kind: 'mcp', keyPrefix: r.key_prefix ?? '', lastUsed: r.first_request_at ?? undefined, approvals7d: 0, allowedApps: 'all', maxAutoTier: 'low', paused: false,
+    }));
+  },
+  async createAgent(name, kind) {
+    const r = await api<{ agentId: string; key: string }>('/agents', { json: { name } });
+    return { key: r.key, agent: { id: r.agentId, name, kind, keyPrefix: r.key.slice(0, 13), approvals7d: 0, allowedApps: 'all', maxAutoTier: 'low', paused: false } };
+  },
+  updateAgent: async () => { throw new Error('Pausing a single agent is coming soon. Revoke its key to stop it now.'); },
+  revokeAgent: async (id) => { await api(`/agents/${id}/revoke`, { json: {} }); },
+  async goals() {
+    const rows = await api<Array<Omit<Goal, 'nextRunAt' | 'lastRunAt' | 'createdAt' | 'eachRun'> & { next_run_at: string | null; last_run_at: string | null; created_at: string; each_run: string }>>('/goals');
+    return rows.map(({ next_run_at, last_run_at, created_at, each_run, ...g }) => ({ ...g, nextRunAt: next_run_at ?? undefined, lastRunAt: last_run_at ?? undefined, createdAt: created_at, eachRun: each_run }));
+  },
+  createGoal: (request) => api<{ id: string }>('/goals', { json: { request } }),
+  goalAction: async (id, action) => { await api(`/goals/${id}/${action}`, { json: {} }); },
+  // Billing is built last; until then the account page shows a preview.
+  billing: () => mockSource.billing(),
+  changePlan: (plan) => mockSource.changePlan(plan),
+};

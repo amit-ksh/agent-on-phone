@@ -1,0 +1,39 @@
+/** The one interface every screen talks to. Mock today; HTTP (same shape) when the backend lands. */
+import type { ActivityEvent, Agent, AppInfo, Approval, Billing, EventKind, Goal, GoalAction, Me, Page, Plan, Stats, Task } from './types.ts';
+import type { Tier } from '@pah/ui';
+
+export type LiveEvent =
+  | { type: 'approval'; approval: Approval; isNew?: boolean }
+  | { type: 'task'; task: Task }
+  | { type: 'activity'; event: ActivityEvent }
+  | { type: 'app'; app: AppInfo; connected?: boolean }
+  /** The server only says that something changed; the hooks refetch. */
+  | { type: 'refresh'; scope: 'approvals' | 'tasks' | 'all' };
+
+export interface DataSource {
+  kind: 'mock' | 'http';
+  subscribe(listener: (e: LiveEvent) => void): () => void;
+  me(): Promise<Me>;
+  updateMe(patch: Partial<Me>): Promise<Me>;
+  stats(): Promise<Stats>;
+  approvals(filter?: { status?: 'waiting' | 'decided' | 'all'; q?: string; tier?: Tier }): Promise<Approval[]>;
+  callMe(approvalId: string): Promise<void>;
+  /** Rings the user now: 'intake' to give a task by voice, 'test' to check the line. */
+  ringMe(purpose: 'intake' | 'test'): Promise<void>;
+  cancelApproval(approvalId: string): Promise<void>;
+  tasks(): Promise<Task[]>;
+  createTask(prompt: string): Promise<Task>;
+  activity(cursor?: string, kind?: EventKind): Promise<Page<ActivityEvent>>;
+  apps(): Promise<AppInfo[]>;
+  connectApp(slug: string, via: 'browser' | 'sms' | 'whatsapp'): Promise<{ url?: string }>;
+  disconnectApp(slug: string): Promise<void>;
+  agents(): Promise<Agent[]>;
+  createAgent(name: string, kind: Agent['kind']): Promise<{ agent: Agent; key: string }>;
+  updateAgent(id: string, patch: Partial<Agent>): Promise<Agent>;
+  revokeAgent(id: string): Promise<void>;
+  goals(): Promise<Goal[]>;
+  createGoal(request: string): Promise<{ id: string }>;
+  goalAction(id: string, action: GoalAction): Promise<void>;
+  billing(): Promise<Billing>;
+  changePlan(plan: Plan['id']): Promise<Billing>;
+}

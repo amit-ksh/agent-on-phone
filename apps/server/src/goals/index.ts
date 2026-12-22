@@ -17,6 +17,8 @@ import { placeCall } from '../voice/calls.ts';
 import { APP_CATALOGUE, appName } from '../integrations/apps.ts';
 import { offerConnect } from '../integrations/connect.ts';
 import { activeConnections } from '../integrations/tools.ts';
+import { registerWatchJobs, syncWatches, takeChanges } from './watches.ts';
+import type { InboundFile } from '../agent/files.ts';
 
 export const GoalPlan = z.object({
   title: z.string().min(3).max(80),
@@ -26,6 +28,11 @@ export const GoalPlan = z.object({
   each_run: z.string().min(10).max(1500),
   max_actions_per_run: z.number().int().min(1).max(10).default(5),
   stop_when: z.string().max(200).optional(),
+  watch: z.array(z.object({
+    url: z.string().regex(/^https?:\/\//).max(500).optional(),
+    search: z.string().min(3).max(200).optional(),
+    look_for: z.string().min(3).max(300),
+  }).refine((w) => !!w.url !== !!w.search, 'give a url or a search')).max(2).default([]),
 });
 export type GoalPlan = z.infer<typeof GoalPlan>;
 
@@ -71,12 +78,16 @@ If it is a goal, return JSON: {"is_goal": true, "title": short title, "cadence":
 "apps": app ids it must use, only from: ${APP_IDS.join(', ')} (e.g. gmail to email people as the user),
 "each_run": precise instructions for one run (what to search, how to choose, what to draft, what to track),
 "max_actions_per_run": how many actions needing approval one run may prepare (1-10),
-"stop_when": when the goal is complete, if that's clear}.
+"stop_when": when the goal is complete, if that's clear,
+"watch": [{"url": a page the user named, or "search": a web search, "look_for": which change matters}] (at most 2; a change starts a run early. Only when reacting quickly helps, e.g. a price or a sold-out page; otherwise []. Never guess a url. With a watch, use a daily or weekly cadence)}.
+Runs can search and read the web, and look up live jobs, flights, hotels, places, shop prices and stock prices.
 Otherwise return {"is_goal": false}. Never plan anything that needs passwords, payments, or logging in to websites on the user's behalf.` },
     { role: 'user', content: request },
   ], 1200);
   if (!r.is_goal) return null;
-  const plan = GoalPlan.safeParse({ ...r, apps: (r.apps ?? []).filter((a) => APP_IDS.includes(a)) });
+  // A malformed watch is dropped rather than losing the whole plan.
+  const watch = (Array.isArray(r.watch) ? r.watch : []).filter((w) => GoalPlan.shape.watch.safeParse([w]).success).slice(0, 2);
+  const plan = GoalPlan.safeParse({ ...r, watch, stop_when: r.stop_when || undefined, apps: (r.apps ?? []).filter((a) => APP_IDS.includes(a)) });
   return plan.success ? plan.data : null;
 }
 
@@ -102,6 +113,7 @@ export async function advanceSetup(goalId: string) {
   if (!missingNeeds.length && !missingApps.length) {
     setGoal(goalId, { status: 'running', next_run_at: now(), last_asked: null });
     enqueue('goal.run', { goalId });
+    if (plan.watch.length) syncWatches(goalId);
     await messageUser(g.user_id, `kerr: all set for "${g.title}". I'll work on it ${plan.cadence === 'hourly' ? 'every hour' : plan.cadence === 'weekly' ? 'every week' : 'every day'} and call you to approve anything I prepare. Reply STOP to end it or PAUSE to pause.`, { subject: `Started: ${g.title}` }).catch(() => {});
     return;
   }
@@ -109,7 +121,7 @@ export async function advanceSetup(goalId: string) {
   const asking = JSON.stringify({ needs: missingNeeds.map((n) => n.key), apps: missingApps });
   if (g.last_asked === asking) return;
   setGoal(goalId, { last_asked: asking });
-  const lines = missingNeeds.map((n, i) => `${i + 1}. ${n.question}${n.file ? ' (send the file here, PDF or text)' : ''}`);
+  const lines = missingNeeds.map((n, i) => `${i + 1}. ${n.question}${n.file ? ' (send the file here: PDF, Word, or a photo)' : ''}`);
   if (lines.length) {
     await messageUser(g.user_id, `kerr: to start "${g.title}" I need:\n${lines.join('\n')}\nReply here; one message with everything is fine.`, { subject: `A few questions for "${g.title}"` }).catch(() => {});
   }
@@ -120,8 +132,6 @@ export async function advanceSetup(goalId: string) {
 export async function advanceSetupForUser(userId: string) {
   for (const g of all<{ id: string }>("SELECT id FROM goals WHERE user_id = ? AND status = 'setting_up'", userId)) await advanceSetup(g.id);
 }
-
-export interface InboundFile { name: string; text: string }
 
 /** A reply to setup questions: maps it (and any files) onto the goal's needs, then continues setup. */
 export async function answerSetup(goalId: string, text: string, files: InboundFile[] = []) {
@@ -152,7 +162,8 @@ export async function answerSetup(goalId: string, text: string, files: InboundFi
 function runGoal(goalId: string, scheduled: boolean) {
   const g = getGoal(goalId);
   if (!g || g.status !== 'running') return;
-  const task = createTask({ userId: g.user_id, prompt: `Goal run: ${g.title}`, source: 'goal', deliver: 'sms' });
+  const changes = takeChanges(goalId);
+  const task = createTask({ userId: g.user_id, prompt: [`Goal run: ${g.title}`, ...changes.map((c) => `Changed: ${c}`)].join('\n'), source: 'goal', deliver: 'sms' });
   run('INSERT INTO goal_links (goal_id, kind, ref_id) VALUES (?,?,?)', goalId, 'run', task.id);
   run('UPDATE goals SET runs = runs + 1, last_run_at = ?, updated_at = ? WHERE id = ?', now(), now(), goalId);
   if (!scheduled) return;
@@ -218,6 +229,7 @@ export function setGoalStatus(goalId: string, status: GoalStatus) {
   if (!g || g.status === status) return;
   if (status === 'running' && g.status === 'setting_up') return; // setup decides when it starts
   setGoal(goalId, { status, next_run_at: status === 'running' ? now() : null });
+  if (planOf(g).watch.length) syncWatches(goalId);
   if (status === 'running') enqueue('goal.run', { goalId });
 }
 
@@ -227,6 +239,7 @@ export function runGoalNow(goalId: string) { enqueue('goal.run', { goalId, manua
 /* ── Jobs ───────────────────────────────────────────────── */
 
 export function registerGoalJobs() {
+  registerWatchJobs(getGoal, (g) => planOf(g).watch);
   registerJob('goal.run', async ({ goalId, manual }) => {
     const g = getGoal(goalId);
     // A scheduled run fires only when due, so resuming or "run now" never doubles the schedule.

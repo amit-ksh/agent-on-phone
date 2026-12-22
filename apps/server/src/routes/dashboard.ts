@@ -175,6 +175,7 @@ export async function dashboardRoutes(app: FastifyInstance) {
         id: g.id, title: g.title, request: g.request, status: g.status, cadence: plan.cadence, runs: g.runs,
         next_run_at: g.next_run_at, last_run_at: g.last_run_at, created_at: g.created_at, apps: plan.apps, each_run: plan.each_run,
         needs: plan.needs.map((n) => ({ question: n.question, answered: !!answers[n.key] })), notes: memoryOf(g).slice(-12).reverse(), waiting,
+        watching: plan.watch.map((w) => w.url ?? w.search!),
       };
     }));
     api.post<{ Body: { request: string } }>('/goals', async (req, reply) => {

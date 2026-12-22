@@ -14,7 +14,7 @@ import { handleRelaySocket } from './voice/relay.ts';
 import { restRoutes } from './gateway/rest.ts';
 import { mcpRoutes } from './gateway/mcp.ts';
 import { dashboardRoutes } from './routes/dashboard.ts';
-import { webhookRoutes } from './routes/webhooks.ts';
+import { registerEmailJobs, webhookRoutes } from './routes/webhooks.ts';
 import { connectRoutes, registerConnectJobs } from './integrations/connect.ts';
 import { registerGoalJobs } from './goals/index.ts';
 
@@ -54,6 +54,7 @@ if (process.env.NODE_ENV !== 'test') {
   registerJobHandlers();
   registerConnectJobs();
   registerGoalJobs();
+  registerEmailJobs();
   startQueue();
   const app = await buildApp();
   await app.listen({ port: config.PORT, host: '0.0.0.0' });

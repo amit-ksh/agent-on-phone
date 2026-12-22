@@ -6,8 +6,9 @@ import { getCall, getCallBySid, recordCall, updateCall } from './calls.ts';
 import { greeting } from './speech.ts';
 import { conversationRelayTwiml, sayTwiml, validTwilioSignature } from './twilio.ts';
 import { messageUser } from '../notify/index.ts';
-import { handleUserMessage, readTwilioMedia } from '../goals/inbound.ts';
-import { pendingReviews, type InboundFile } from '../goals/index.ts';
+import { handleUserMessage, MAX_FILES, readTwilioMedia } from '../goals/inbound.ts';
+import { pendingReviews } from '../goals/index.ts';
+import type { InboundFile } from '../agent/files.ts';
 
 type TwilioReq = FastifyRequest<{ Body: Record<string, string>; Querystring: Record<string, string> }>;
 
@@ -76,7 +77,7 @@ export async function voiceRoutes(app: FastifyInstance) {
     const user = userByPhone(from.replace(/^whatsapp:/, ''));
     if (user) {
       const files: InboundFile[] = [];
-      for (let i = 0; i < Math.min(Number(req.body.NumMedia ?? 0), 3); i++) {
+      for (let i = 0; i < Math.min(Number(req.body.NumMedia ?? 0), MAX_FILES); i++) {
         const f = await readTwilioMedia(req.body[`MediaUrl${i}`] ?? '', req.body[`MediaContentType${i}`] ?? '', `attachment ${i + 1}`).catch(() => null);
         if (f?.text) files.push(f);
       }

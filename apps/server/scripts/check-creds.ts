@@ -3,6 +3,7 @@ import { config } from '../src/config.ts';
 import { twilioClient } from '../src/voice/twilio.ts';
 import { agentmail } from '../src/executors/email.ts';
 import { readPage } from '../src/agent/web.ts';
+import { runLookup } from '../src/agent/lookups.ts';
 import { chat } from '../src/llm/index.ts';
 
 const check = async (name: string, fn: () => Promise<string>) => {
@@ -21,6 +22,11 @@ await check('AgentMail', async () => {
   return `${r.inboxes?.length ?? 0} inbox(es); outbound=${config.AGENTMAIL_OUTBOUND_INBOX_ID ?? '(unset)'}`;
 });
 await check('context.dev', async () => `scraped ${(await readPage('https://example.com')).markdown.length} chars`);
+if (config.TREG_TOKEN) await check('treg', async () => {
+  const r = await runLookup({ userId: 'check', taskId: 'check-creds', lookup: 'treg.stocks.quote.live', input: { symbol: 'TWLO' } });
+  if (r.error) throw new Error(r.error);
+  return 'live lookup answered';
+});
 for (const tier of ['fast', 'smart'] as const) {
   await check(`LLM ${tier}`, async () => {
     const t = Date.now();

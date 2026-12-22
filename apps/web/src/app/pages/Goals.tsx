@@ -38,6 +38,7 @@ function GoalCard({ g }: { g: Goal }) {
       <div className="goal-meta">
         <div><span className="label">Each run</span><p className="small">{g.eachRun}</p></div>
         {g.apps.length > 0 && <div><span className="label">Uses</span><div className="row" style={{ ['--gap' as string]: '6px', marginTop: 4 }}>{g.apps.map((a) => <AppLogo key={a} slug={a} name={a} size={26} />)}</div></div>}
+        {g.watching.length > 0 && <div><span className="label">Watching</span>{g.watching.map((w) => <p key={w} className="small goal-watch">{w.replace(/^https?:\/\//, '')}</p>)}</div>}
       </div>
 
       {g.waiting > 0 && (

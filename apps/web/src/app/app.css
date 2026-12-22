@@ -105,6 +105,7 @@
 .goal-list { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 420px), 1fr)); gap: var(--s-4); align-items: start; }
 .goal { display: grid; gap: var(--s-4); }
 .goal-request { font-style: italic; }
+.goal-watch { overflow-wrap: anywhere; }
 .goal-meta { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: var(--s-4); }
 .goal-needs, .goal-notes { display: grid; gap: 6px; }
 .goal-needs li { display: flex; gap: var(--s-2); align-items: flex-start; font-size: 14px; color: var(--ink); }

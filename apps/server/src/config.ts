@@ -34,6 +34,10 @@ const Env = z.object({
 
   CONTEXT_DEV_API_KEY: opt,
   COMPOSIO_API_KEY: opt,
+  // treg: paid-per-call live data (jobs, travel, places, prices). Lookups only; see src/agent/lookups.ts.
+  TREG_TOKEN: opt,
+  TREG_MAX_CALL_USD: z.coerce.number().positive().default(0.05),
+  TREG_DAILY_USD: z.coerce.number().nonnegative().default(1), // per user, resets at 00:00 UTC
 
   // LLM: see src/llm/index.ts. Each tier is "provider:model"; the legacy LLM_*_MODEL vars apply to LLM_PROVIDER.
   LLM_PROVIDER: z.string().default('openai'),

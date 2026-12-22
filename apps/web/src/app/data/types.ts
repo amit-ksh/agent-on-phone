@@ -1,0 +1,46 @@
+/** Domain types the dashboard renders. The HTTP source maps server responses into these. */
+import type { Tier } from '@pah/ui';
+
+export type ApprovalStatus = 'pending' | 'calling' | 'approved' | 'edited' | 'cancelled' | 'expired' | 'failed' | 'executed';
+export interface Approval {
+  id: string; summary: string; tier: Tier; status: ApprovalStatus; agent: string; app?: { slug: string; name: string };
+  tool?: string; fields: Array<[string, string]>; body?: string; args?: Record<string, unknown>; hash: string; reasons: string[];
+  via: string[]; createdAt: string; expiresAt: string; result?: { ok: boolean; text: string };
+}
+
+export type TaskStatus = 'queued' | 'running' | 'waiting_approval' | 'waiting_connection' | 'done' | 'failed' | 'cancelled';
+export interface Task { id: string; prompt: string; status: TaskStatus; source: 'web' | 'call' | 'sms' | 'agent'; steps: string[]; reply?: string; createdAt: string; approvalId?: string }
+
+export type EventKind = 'approval' | 'call' | 'executed' | 'failed' | 'task' | 'app' | 'sms';
+export interface ActivityEvent { id: string; kind: EventKind; title: string; detail?: string; at: string; agent?: string }
+
+export interface AppInfo { slug: string; name: string; group: string; connected: boolean; account?: string; usedToday?: number; pendingLink?: { via: 'sms' | 'whatsapp'; expiresAt: string } }
+
+export interface Agent { id: string; name: string; kind: 'mcp' | 'rest' | 'builtin'; keyPrefix: string; lastUsed?: string; approvals7d: number; allowedApps: string[] | 'all'; maxAutoTier: Tier; paused: boolean }
+
+export type Preset = 'cautious' | 'balanced' | 'custom';
+export interface Me {
+  name: string; email: string; phone: string; phoneVerified: boolean; assistantNumber: string; reachVia: 'sms' | 'whatsapp';
+  preset: Preset; pausedUntil?: string; smsOnly: boolean; quietHours?: { from: string; to: string }; receipts: boolean;
+}
+
+export interface Plan { id: 'free' | 'pro' | 'team'; name: string; price: string; calls: number; apps: number | 'all' }
+export interface Billing {
+  plan: Plan; renewsAt: string; card?: { brand: string; last4: string };
+  usage: { calls: number; minutes: number; tasks: number; sms: number; periodStart: string; periodEnd: string };
+  invoices: Array<{ id: string; date: string; amount: string; status: 'paid' | 'open' }>;
+}
+
+export interface Stats { waiting: number; approvedToday: number; callsToday: number; avgDecisionSecs: number; byDay: Array<{ label: string; value: number }> }
+
+export interface Page<T> { items: T[]; next?: string }
+
+export type GoalStatus = 'setting_up' | 'running' | 'paused' | 'stopped';
+export interface Goal {
+  id: string; title: string; request: string; status: GoalStatus; cadence: 'hourly' | 'daily' | 'weekly'; runs: number;
+  nextRunAt?: string; lastRunAt?: string; createdAt: string; apps: string[]; eachRun: string;
+  needs: Array<{ question: string; answered: boolean }>; notes: string[]; waiting: number;
+  /** Pages or searches kerr keeps an eye on; a change starts a run early. */
+  watching: string[];
+}
+export type GoalAction = 'pause' | 'resume' | 'stop' | 'run';

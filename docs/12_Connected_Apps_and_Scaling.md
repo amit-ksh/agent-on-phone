@@ -96,3 +96,18 @@ Today: one Node process, SQLite, in-process DB-polling queue. Fine for the demo,
    call enqueued; zero duplicate executions; no lost jobs across a worker restart.
 
 Open: confirm reuse of the existing Postgres and Redis URLs (from the local credential files) vs new managed instances.
+
+## Which service does what
+
+| Service | Job | Approval |
+|---|---|---|
+| **Composio** | Acts in the user's own accounts (Gmail, Calendar, GitHub) | Reads run at once; everything else needs a yes on a call |
+| **treg** | Live data: job listings, flights, hotels, places, prices, quotes | Not needed: only the checked list in `agent/lookups.ts` can run |
+| **context.dev** | Search, news, sourced answers, page reading, file conversion, page watches | Not needed: read-only |
+
+They never talk to each other; kerr passes results between them. To add a treg lookup, confirm that it only
+reads data, then add its id to `LOOKUPS`. SerpApi tools share one URL, so they also need a fixed `engine`.
+Costs are capped by `TREG_MAX_CALL_USD` and `TREG_DAILY_USD` (per user, resets at 00:00 UTC).
+
+PDFs with a text layer and plain text files are read on the server. Scans, photos and Office files are sent to
+context.dev to be converted; zero data retention there needs a request to their support.

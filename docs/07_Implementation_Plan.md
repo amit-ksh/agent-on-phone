@@ -61,6 +61,11 @@ Deadline **Mon Jan 25, 2027, 5:00 PM PST**. Record on **Jan 23**; Jan 24-25 are 
 | One review call per goal run: prepared approvals wait and are read one after another (approve, skip, edit) | ✅ (needs a real call to try) | No per-item calls in tests |
 | Message commands: STOP, PAUSE, RESUME, STATUS, LATER, CALL ME (never approve anything) | ✅ | |
 | Goals page in the dashboard (create, pause, resume, run now, stop) | ✅ | Axe 0 issues |
+| Research tools on context.dev: sourced answers, news, reading a site by topic; search results now include their summaries | ✅ | Checked live |
+| Files from the user by WhatsApp or email: PDF, Word, Excel, PowerPoint, photos and scans (OCR) | ✅ (email needs a real message to try) | Tests; OCR checked live |
+| Page watches: a goal can watch a page or search and run early when it changes | ✅ | 4 tests; monitors created and removed live |
+| Live lookups through treg: 31 checked read-only tools for jobs, travel, places, shopping, markets; spending caps | ✅ | 6 tests; task run live on Nebius |
+| Website forms: prepare answers, approve on a call, a browser agent submits | ⬜ next | One test form submitted after a yes |
 | Billing (Stripe test mode) | ⬜ later | Billing tab is a labelled preview |
 | Deployment (AWS standard plan) and domain | ⬜ later | |
 

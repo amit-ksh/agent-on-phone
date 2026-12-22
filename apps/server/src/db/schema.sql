@@ -191,3 +191,11 @@ CREATE TABLE IF NOT EXISTS goal_links (  -- tasks (runs) and approvals made for 
   PRIMARY KEY (kind, ref_id)
 );
 CREATE INDEX IF NOT EXISTS goal_links_goal ON goal_links(goal_id, kind);
+CREATE TABLE IF NOT EXISTS goal_watches ( -- pages and searches a running goal keeps an eye on (context.dev monitors)
+  monitor_id TEXT PRIMARY KEY,
+  goal_id TEXT NOT NULL REFERENCES goals(id),
+  label TEXT NOT NULL,
+  seen_until TEXT NOT NULL,              -- changes up to here were already collected
+  changes_json TEXT NOT NULL DEFAULT '[]' -- collected but not yet given to a run
+);
+CREATE INDEX IF NOT EXISTS goal_watches_goal ON goal_watches(goal_id);

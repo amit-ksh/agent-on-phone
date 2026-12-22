@@ -1,27 +1,39 @@
-import { extractText } from 'unpdf';
 import { config } from '../config.ts';
 import { one } from '../db/index.ts';
+import { MAX_FILE_BYTES, readFileText, type InboundFile } from '../agent/files.ts';
 import { createTask } from '../agent/tasks.ts';
+import { agentmail } from '../executors/email.ts';
 import { enqueue } from '../jobs/queue.ts';
 import { placeCall } from '../voice/calls.ts';
-import { answerSetup, goalCommand, pendingReviews, type InboundFile } from './index.ts';
+import { answerSetup, goalCommand, pendingReviews } from './index.ts';
 
-const MAX_FILE_BYTES = 5 * 1024 * 1024;
+export const MAX_FILES = 3;
 
-/** Downloads a WhatsApp/MMS attachment from Twilio and returns its text (PDF or plain text), or null. */
+/** Downloads a WhatsApp/MMS attachment from Twilio and returns its text, or null if it can't be read. */
 export async function readTwilioMedia(url: string, contentType: string, name: string): Promise<InboundFile | null> {
   if (!config.TWILIO_ACCOUNT_SID || !config.TWILIO_AUTH_TOKEN) return null;
   const auth = Buffer.from(`${config.TWILIO_ACCOUNT_SID}:${config.TWILIO_AUTH_TOKEN}`).toString('base64');
   const res = await fetch(url, { headers: { authorization: `Basic ${auth}` }, signal: AbortSignal.timeout(20_000) });
   if (!res.ok) return null;
-  const buf = new Uint8Array(await res.arrayBuffer());
-  if (buf.byteLength > MAX_FILE_BYTES) return null;
-  if (contentType === 'application/pdf') {
-    const { text } = await extractText(buf, { mergePages: true });
-    return { name, text: text.trim() };
+  return readFileText(new Uint8Array(await res.arrayBuffer()), name, contentType);
+}
+
+export interface EmailAttachment { attachment_id: string; filename?: string; content_type?: string; size?: number; content_disposition?: string }
+
+/** Reads the files attached to an email in kerr's inbox. Inline images (signature logos) are skipped. */
+export async function readEmailFiles(inboxId: string, messageId: string, attachments: EmailAttachment[]): Promise<InboundFile[]> {
+  const files: InboundFile[] = [];
+  for (const a of attachments.filter((x) => x.content_disposition !== 'inline' && (x.size ?? 0) <= MAX_FILE_BYTES).slice(0, MAX_FILES)) {
+    try {
+      const { downloadUrl } = await agentmail().inboxes.messages.getAttachment(inboxId, messageId, a.attachment_id);
+      const res = await fetch(downloadUrl, { signal: AbortSignal.timeout(20_000) });
+      const f = res.ok ? await readFileText(new Uint8Array(await res.arrayBuffer()), a.filename ?? 'attachment', a.content_type ?? '') : null;
+      if (f) files.push(f);
+    } catch (e) {
+      console.error('[email attachment]', (e as Error).message);
+    }
   }
-  if (contentType.startsWith('text/')) return { name, text: new TextDecoder().decode(buf).trim() };
-  return null;
+  return files;
 }
 
 /**
@@ -48,7 +60,7 @@ export async function handleUserMessage(userId: string, text: string, files: Inb
   }
 
   const attached = files.map((f) => `\n\n[Attached ${f.name}]\n${f.text.slice(0, 6000)}`).join('');
-  if (!text.trim() && !attached) return "Sorry, I couldn't read that file. Send a PDF or text file, or type your message.";
+  if (!text.trim() && !attached) return "Sorry, I couldn't read that file. Send a PDF, a Word file or a clear photo, or type your message.";
   createTask({ userId, prompt: `${text}${attached}`.slice(0, 8000), source, deliver: 'call' });
   return "Got it, I'm on it. I'll call you when it's ready or if I need a decision.";
 }
