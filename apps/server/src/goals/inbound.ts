@@ -39,10 +39,12 @@ export async function readEmailFiles(inboxId: string, messageId: string, attachm
   return files;
 }
 
+const ACK_AFTER_SECONDS = 10;
+
 /**
  * A message from the user (WhatsApp, SMS or email). Commands first (STOP, PAUSE, CALL ME...), then answers to a
  * goal's setup questions, otherwise a new task. Only a WhatsApp answer to a list kerr sent can approve (orchestrator/).
- * Returns the reply to send, or null when something else already replied.
+ * Returns the reply to send, or null when something else replies.
  */
 export async function handleUserMessage(userId: string, text: string, files: InboundFile[], source: 'whatsapp' | 'sms' | 'email'): Promise<string | null> {
   text = withoutName(text, getUser(userId)?.assistant_name ?? DEFAULT_ASSISTANT_NAME);
@@ -73,6 +75,8 @@ export async function handleUserMessage(userId: string, text: string, files: Inb
 
   const attached = files.map((f) => `\n\n[Attached ${f.name}]\n${f.text.slice(0, 6000)}`).join('');
   if (!text.trim() && !attached) return "Sorry, I couldn't read that file. Send a PDF, a Word file or a clear photo, or type your message.";
-  createTask({ userId, prompt: `${text}${attached}`.slice(0, 8000), source });
-  return "Got it, I'm on it. I'll message you here.";
+  const task = createTask({ userId, prompt: `${text}${attached}`.slice(0, 8000), source });
+  // Quick work brings one message, its result; only longer work is acknowledged first.
+  enqueue('task.ack', { taskId: task.id }, { delaySeconds: ACK_AFTER_SECONDS, maxAttempts: 1 });
+  return null;
 }

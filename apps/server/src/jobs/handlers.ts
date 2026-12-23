@@ -40,6 +40,12 @@ export function registerJobHandlers() {
     }
   });
 
+  /** Still working after a few seconds: say so once. Anything quicker already sent its result or its question. */
+  registerJob('task.ack', async ({ taskId }) => {
+    const t = getTask(taskId);
+    if (t && ['queued', 'running'].includes(t.status)) await messageUser(t.user_id, "kerr: I'm on it. I'll message you when it's done.", { subject: "I'm on it" });
+  });
+
   registerJob('task.resume', async ({ taskId, approvalId }) => {
     const a = getApproval(approvalId)!;
     const msg = a.status === 'cancelled' ? 'You said no, so nothing was done.' : a.status === 'expired' ? 'The approval expired, so nothing was sent.' : 'Approved; executing.';

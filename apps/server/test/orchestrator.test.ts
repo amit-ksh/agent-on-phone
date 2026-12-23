@@ -18,6 +18,8 @@ const { answerByMessage, chooseRoute, heardOnWhatsApp, reachOut, waitingApproval
 const { parseReply } = await import('../src/orchestrator/replies.ts');
 const { tell } = await import('../src/orchestrator/outbox.ts');
 const { handleUserMessage } = await import('../src/goals/inbound.ts');
+const { drainJobs } = await import('../src/jobs/queue.ts');
+const { registerJobHandlers } = await import('../src/jobs/handlers.ts');
 
 ensureOwner();
 setAppsProvider({
@@ -192,4 +194,19 @@ test('instructions about kerr are carried out, and only the rest becomes work', 
   assert.equal(plain.task, 'call the dentist and book a slot', 'ordinary requests are passed on word for word');
   assert.equal(plain.callMe, false);
   reply = '{"text": "it says hello"}';
+});
+
+test('quick work brings one message; only work that takes a while is acknowledged first', async (t) => {
+  registerJobHandlers();
+  const tried = t.mock.method(console, 'warn', () => {}); // messages can't leave a test, so each attempt is a warning
+  for (const [state, messages] of [['done', 0], ['waiting_approval', 0], ['running', 1]] as const) {
+    run('DELETE FROM jobs'); tried.mock.resetCalls();
+    assert.equal(await handleUserMessage(OWNER_ID, 'Send me the job sheet link', [], 'whatsapp'), null);
+    const ack = one<{ run_at: string }>("SELECT run_at FROM jobs WHERE kind = 'task.ack'")!;
+    assert.ok(Date.parse(ack.run_at) > Date.now() + 5000);
+    run('UPDATE tasks SET status = ? WHERE id = (SELECT id FROM tasks ORDER BY rowid DESC LIMIT 1)', state);
+    run("UPDATE jobs SET run_at = '2020-01-01T00:00:00.000Z' WHERE kind = 'task.ack'");
+    assert.equal(await drainJobs(['task.ack']), 1);
+    assert.equal(tried.mock.calls.filter((c) => /whatsapp to user/.test(String(c.arguments[0]))).length, messages, state);
+  }
 });
