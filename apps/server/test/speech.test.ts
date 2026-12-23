@@ -15,7 +15,7 @@ const { createApproval, getApproval } = await import('../src/approvals/engine.ts
 const { issueRelayPass, recordCall } = await import('../src/voice/calls.ts');
 const { handleRelaySocket } = await import('../src/voice/relay.ts');
 const { readAloud } = await import('../src/voice/speech.ts');
-const { explain, oneLine, plainError, spokenSummary } = await import('../src/orchestrator/summary.ts');
+const { explain, oneLine, plainError, resultLine, spokenSummary } = await import('../src/orchestrator/summary.ts');
 const { messageFailed } = await import('../src/notify/index.ts');
 
 ensureOwner();
@@ -117,6 +117,15 @@ test('raw fields never get through, even if the model returns them or is down', 
   }
   gist = async () => { throw new Error('down'); };
   for (const said of [await oneLine(fresh()), await explain(fresh())]) { assert.doesNotMatch(said, RAW); assert.match(said, /Google Sheets/); }
+});
+
+test('results are one short line in the past tense and never repeat the message', async () => {
+  const mail = { type: 'send_email' as const, payload: { ...email('Can we meet on Friday?').payload, to: ['sam@acme.example'], subject: 'Friday' } };
+  assert.equal(await resultLine(mail), 'Email sent to sam@acme.example.');
+  assert.equal(await resultLine(mail, 'Gmail needs to be connected again'), 'Couldn\'t send your email to sam@acme.example about "Friday": Gmail needs to be connected again.');
+  const event = { type: 'tool_call' as const, payload: { toolkit: 'googlecalendar', tool: 'GOOGLECALENDAR_CREATE_EVENT', arguments: { summary: 'Plan and add ideas', start_datetime: 'Friday 3 pm', attendees: ['Sam'] } } };
+  assert.equal(await resultLine(event), 'Added "Plan and add ideas" to your Google Calendar at Friday 3 pm and invited Sam.');
+  assert.equal(await resultLine(sheet), 'Added 2 jobs to your job tracker, Hawk and Omnea, in Google Sheets.');
 });
 
 test('failures are explained without codes', () => {

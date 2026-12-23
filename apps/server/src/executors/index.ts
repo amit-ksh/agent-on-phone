@@ -5,7 +5,7 @@ import { verifyReceipt } from '../core/receipts.ts';
 import { audit, run } from '../db/index.ts';
 import { enqueue } from '../jobs/queue.ts';
 import { tell } from '../orchestrator/outbox.ts';
-import { oneLine, plainError } from '../orchestrator/summary.ts';
+import { plainError, resultLine } from '../orchestrator/summary.ts';
 import { appName } from '../integrations/apps.ts';
 import { sendEmailAsUser } from './email.ts';
 import { runApprovedTool } from './apps.ts';
@@ -47,9 +47,8 @@ export async function executeApproval(approvalId: string, actionHash: string) {
   const ran = execution.status === 'sent' || execution.status === 'succeeded';
   // Low-risk reads are steps inside a task, not news.
   if (a.tier !== 'low') {
-    const line = await oneLine(action);
     const app = action.type === 'tool_call' ? appName(action.payload.toolkit) : 'your email app';
-    const outcome = ran ? `✓ Done: ${line}` : execution.status === 'failed' ? `✗ Didn't work: ${line}. ${cap(plainError(execution.error, app))}.` : 'Approved.';
+    const outcome = ran ? `✓ ${await resultLine(action)}` : execution.status === 'failed' ? `✗ ${await resultLine(action, plainError(execution.error, app))}` : 'Approved.';
     if (ran || execution.status === 'failed') tell(user.id, outcome);
     if (a.task_id) {
       const spoken = outcome.replace(/^[✓✗] /, '');
@@ -61,5 +60,3 @@ export async function executeApproval(approvalId: string, actionHash: string) {
   if (a.callback_url) enqueue('approval.webhook', { approvalId }, { maxAttempts: 8 });
   return execution;
 }
-
-const cap = (s: string) => s[0]!.toUpperCase() + s.slice(1);

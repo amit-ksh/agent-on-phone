@@ -71,6 +71,27 @@ export async function oneLine(action: Action): Promise<string> {
   return `${upper(act)}${about ? `. ${upper(about)}` : ''}`;
 }
 
+const PAST: Record<string, string> = {
+  send: 'sent', add: 'added', create: 'created', update: 'updated', change: 'changed', delete: 'deleted', remove: 'removed', post: 'posted', reply: 'replied',
+  save: 'saved', move: 'moved', open: 'opened', close: 'closed', comment: 'commented', merge: 'merged', publish: 'published', pay: 'paid', make: 'made', share: 'shared',
+  mark: 'marked', complete: 'completed', archive: 'archived', book: 'booked', schedule: 'scheduled', cancel: 'cancelled', invite: 'invited', rename: 'renamed', upload: 'uploaded',
+};
+/** Turns "create a list and add 3 jobs" into "created a list and added 3 jobs". Quoted text (titles, subjects) is left alone. */
+function inPast(phrase: string): string | null {
+  const first = PAST[phrase.split(' ')[0]!.toLowerCase()];
+  if (!first) return null;
+  return phrase.replace(/^\S+/, first).split('"').map((part, i) => (i % 2 ? part : part.replace(/ and (add|create|delete|remove|send|invite) /g, (_, v: string) => ` and ${PAST[v]} `))).join('"');
+}
+
+/** The result of an approved action, in one short line. The user has just approved it, so the message itself isn't repeated. */
+export async function resultLine(action: Action, failure?: string): Promise<string> {
+  const what = action.type === 'send_email' ? `send your email to ${action.payload.to.join(' and ')} about "${clip(action.payload.subject, 80)}"` : await does(action);
+  if (failure) return `Couldn't ${what}: ${failure}.`;
+  if (action.type === 'send_email') return `Email sent to ${action.payload.to.join(' and ')}.`;
+  const past = inPast(what);
+  return past ? `${upper(past)}.` : `Done: ${what}.`;
+}
+
 /** What an edit changed, so the user can check it without going through everything again. */
 export function whatChanged(before: Action, after: Action): string {
   if (before.type !== 'send_email' || after.type !== 'send_email') return 'Changed.';
