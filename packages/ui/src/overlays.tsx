@@ -7,15 +7,15 @@ import { Button, cx } from './primitives.tsx';
 
 /* ── Dialog & sheet ─────────────────────────────────
  * Radix traps focus, restores it on close, closes on Esc, and labels the dialog with its title. */
-export function Dialog({ open, onOpenChange, trigger, title, description, children, actions }: {
-  open?: boolean; onOpenChange?: (o: boolean) => void; trigger?: ReactNode; title: string; description?: ReactNode; children?: ReactNode; actions?: ReactNode;
+export function Dialog({ open, onOpenChange, trigger, title, description, children, actions, wide }: {
+  open?: boolean; onOpenChange?: (o: boolean) => void; trigger?: ReactNode; title: string; description?: ReactNode; children?: ReactNode; actions?: ReactNode; wide?: boolean;
 }) {
   return (
     <RDialog.Root open={open} onOpenChange={onOpenChange}>
       {trigger && <RDialog.Trigger asChild>{trigger}</RDialog.Trigger>}
       <RDialog.Portal>
         <RDialog.Overlay className="overlay" />
-        <RDialog.Content className="dialog">
+        <RDialog.Content className={cx('dialog', wide && 'wide')}>
           <RDialog.Title className="h3">{title}</RDialog.Title>
           {description ? <RDialog.Description className="caption" style={{ fontSize: 14 }}>{description}</RDialog.Description> : <RDialog.Description className="sr-only">{title}</RDialog.Description>}
           {children}

@@ -3,7 +3,7 @@ import { AnimatePresence, Empty, Input, Segmented, Skeleton, TabPanel, Tabs, typ
 import { Inbox, Search } from 'lucide-react';
 import { PageHeader } from '../Shell.tsx';
 import { useRouter } from '../router.tsx';
-import { ApprovalRow, ApprovalSheet } from '../components.tsx';
+import { ApprovalRow, ApprovalSheet, Load } from '../components.tsx';
 import { useApprovals, type Approval } from '../data/index.ts';
 
 type TabId = 'waiting' | 'decided' | 'all';
@@ -13,7 +13,8 @@ export default function Approvals() {
   const [q, setQ] = useState('');
   const [tier, setTier] = useState<'any' | Tier>('any');
   const dq = useDeferredValue(q);
-  const { data: list, isLoading } = useApprovals({ status: tab, q: dq || undefined, tier: tier === 'any' ? undefined : tier });
+  const approvals = useApprovals({ status: tab, q: dq || undefined, tier: tier === 'any' ? undefined : tier });
+  const list = approvals.data;
   const { data: waiting } = useApprovals({ status: 'waiting' });
   const [open, setOpen] = useState<Approval | null>(null);
 
@@ -27,9 +28,8 @@ export default function Approvals() {
           <Segmented label="Risk level" value={tier} onChange={setTier} options={[{ value: 'any', label: 'Any risk' }, { value: 'low', label: 'Low' }, { value: 'medium', label: 'Medium' }, { value: 'high', label: 'High' }]} />
         </div>
         <TabPanel value={tab}>
-      {isLoading ? <div className="stack"><Skeleton h={68} /><Skeleton h={68} /><Skeleton h={68} /></div>
-        : list?.length ? <ul className="ap-list" aria-label={`${tab} approvals`}><AnimatePresence initial={false}>{list.map((a) => <ApprovalRow key={a.id} a={a} onOpen={setOpen} />)}</AnimatePresence></ul>
-        : <Empty icon={<Inbox size={26} aria-hidden="true" />} title={q ? 'No matches' : tab === 'waiting' ? 'Nothing waiting' : 'No decisions yet'}>{q ? 'Try a different search or risk level.' : 'When something needs your yes, it shows up here and on your WhatsApp.'}</Empty>}
+      <Load q={approvals} what="your requests" skeleton={<><Skeleton h={68} /><Skeleton h={68} /><Skeleton h={68} /></>}>{(list) => list.length ? <ul className="ap-list" aria-label={`${tab} approvals`}><AnimatePresence initial={false}>{list.map((a) => <ApprovalRow key={a.id} a={a} onOpen={setOpen} />)}</AnimatePresence></ul>
+        : <Empty icon={<Inbox size={26} aria-hidden="true" />} title={q ? 'No matches' : tab === 'waiting' ? 'Nothing waiting' : 'No decisions yet'}>{q ? 'Try a different search or risk level.' : 'When something needs your yes, it shows up here and on your WhatsApp.'}</Empty>}</Load>
         </TabPanel>
       </Tabs>
       <p className="sr-only" aria-live="polite">{list ? `${list.length} approvals shown` : ''}</p>

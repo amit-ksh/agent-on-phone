@@ -13,7 +13,7 @@ Deadline **Mon Jan 25, 2027, 5:00 PM PST**. Record on **Jan 23**; Jan 24-25 are 
 | REST `/v1` + MCP `/mcp` | ✅ | Test: MCP `tools/list` |
 | Dashboard in reference style | ✅ | Screens in [03](03_Design_System.md) |
 | Set `OWNER_PHONE_NUMBER`, start tunnel, `pnpm twilio:configure` | 🔜 | Inbound call reaches the relay |
-| First real **test call** (dashboard → phone rings → "approve") | 🔜 | Outcome `test_passed` in calls table |
+| First real **test call** (dashboard → phone rings → "approve") | ✅ Dec 23 | Outcome `test_passed` in calls table |
 | Hardcoded approval call end-to-end + AgentMail test send | 🔜 | Email lands in a Gmail inbox |
 | Voice adapter decision (ConversationRelay vs Agent Connect) | 🔜 | ADR-001 confirmed after first calls |
 | Twilio number/messaging registration check (A2P 10DLC for US SMS) | 🔜 | Know whether SMS to the demo phone delivers |
@@ -30,8 +30,9 @@ Deadline **Mon Jan 25, 2027, 5:00 PM PST**. Record on **Jan 23**; Jan 24-25 are 
 | "Your apps" on the Connect screen | ✅ | Screenshot in [12](12_Connected_Apps_and_Scaling.md) |
 | Connect Gmail, Calendar, GitHub for the demo account and run one approval per app on a real call | 🔜 | Needs the first real call |
 | Scaling: Postgres + BullMQ/Redis, split api/relay/worker, load test 500 tasks | ⬜ Jan 4-10 | p95 < 2 s to call enqueued; 0 duplicate executions |
-| AI phones a business (third-party outbound call) | ⬜ Jan 11-17 | Books a table at a test number |
-| Coding-agent hook + `pah` CLI; Stripe test-mode demo | ⬜ Jan 11-17 | Force-push blocked until approved |
+| AI phones a business (third-party outbound call) | ✅ built, 🔜 real call | Books a table at a test number |
+| Coding-agent hook + `kerr` CLI | ✅ | Force-push blocked until approved |
+| Stripe test-mode demo | ⬜ Jan 11-17 | |
 
 ## Frontend redesign (Dec 21) · see [03](03_Design_System.md)
 | Item | Status | Done when |
@@ -65,12 +66,20 @@ Deadline **Mon Jan 25, 2027, 5:00 PM PST**. Record on **Jan 23**; Jan 24-25 are 
 | Files from the user by WhatsApp or email: PDF, Word, Excel, PowerPoint, photos and scans (OCR) | ✅ (email needs a real message to try) | Tests; OCR checked live |
 | Page watches: a goal can watch a page or search and run early when it changes | ✅ | 4 tests; monitors created and removed live |
 | Live lookups through treg: 31 checked read-only tools for jobs, travel, places, shopping, markets; spending caps | ✅ | 6 tests; task run live on Nebius |
-| Website forms: prepare answers, approve on a call, a browser agent submits | ⬜ next | One test form submitted after a yes |
+| Website forms: read the page, prepare answers, ask for a yes, send exactly that | ✅ (single-step forms) | 9 tests with a real browser; a real job form read correctly |
+| Attach the user's files to emails and forms; keep files sent on WhatsApp or added in the dashboard | ✅ | 7 tests; live upload checked |
+| Phone number changes only with codes from the old and new phone | ✅ (real codes still to try) | 3 tests |
+| Tasks can ask one question on WhatsApp and carry on with the answer | ✅ | Tested with the real model |
+| WhatsApp templates for messages after 24 hours, with the real message held until a reply | ✅ code, 🔜 WhatsApp approval | `pnpm --filter @pah/server whatsapp:templates --submit` |
+| Quiet hours in the user's own time zone | ✅ | 2 tests |
+| kerr phones a business after a yes, and reports back | ✅ (needs a real call to try) | 2 tests |
+| Coding agents ask before risky commands: `packages/cli` (`kerr ask`, `kerr run`, Claude Code hook) | ✅ | 5 tests |
+| Goal dialog with everything about a goal; steps hidden on tasks; loading and error states on every page | ✅ | All pages checked in 3 states |
 | Phone field with a searchable country picker (flags, number check, paste a full number) | ✅ | Keyboard and 375 px checked |
 | Decide in the dashboard: approve (code from the phone), edit, cancel, or call me now; high risk stays on calls | ✅ | 5 tests; one real code still to try |
-| Orchestrator: one WhatsApp message for everything that needs a yes (YES / NO / SHOW / CHANGE), calls only when urgent, high risk or asked for, grouped results, quiet goal runs | ✅ | 11 tests; a real WhatsApp yes still to try |
+| Orchestrator: one WhatsApp message for everything that needs a yes (YES / NO / SHOW / CHANGE), calls only when urgent, high risk or asked for, grouped results, quiet goal runs | ✅ | 13 tests; first real WhatsApp yes on Dec 23 |
 | Plain summaries everywhere: raw fields never reach the user on calls or in messages | ✅ | Tested with raw and failing model output |
-| Outgoing mail checks: guessed addresses and missing attachments go back to the agent | ✅ (attaching files ⬜) | 1 test |
+| Outgoing mail checks: guessed addresses and missing attachments go back to the agent | ✅ | 1 test |
 | Name your assistant: used in greetings, messages and when you address it; names that can't be spoken are refused | ✅ | Name rules and greeting tested |
 | Billing (Stripe test mode) | ⬜ later | Billing tab is a labelled preview |
 | Deployment (AWS standard plan) and domain | ⬜ later | |

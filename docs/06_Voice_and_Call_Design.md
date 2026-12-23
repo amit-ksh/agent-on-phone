@@ -54,6 +54,9 @@ stateDiagram-v2
 ## Intake call
 Fast model, JSON reply `{say, task|null}`; at most two clarifying questions; once `task` is set we create it, speak the confirmation ("…I'll call you back, so feel free to hang up.") and end. Inbound callers must match a verified phone; others hear a refusal. Inbound calls can never approve.
 
+## Calls to a business (`voice/business.ts`)
+After a yes to the exact number, reason and shareable facts, kerr dials the business. It opens with "Hi, this is an AI assistant calling for Sam", keeps to one or two sentences, can press menu keys, repeats the key details, and ends. Voicemail gets no message. The user gets one line back, such as "Luigi's booked your table for 2 on Friday at 7 pm."
+
 ## Scripts (from structured fields only, `voice/speech.ts`)
 - **Intake**: "Hi Sam, this is your AI assistant from kerr. What do you need?"
 - **Callback**: "Hi Sam, this is your AI assistant from kerr, calling about an email that needs your okay. Is now okay for thirty seconds?"

@@ -7,7 +7,9 @@ import { enqueue, enqueueOnce } from '../jobs/queue.ts';
 import { issueReceipt } from '../core/receipts.ts';
 import { getUser } from '../core/users.ts';
 import type { AgentPolicy } from '../core/apikeys.ts';
-import { messageUser } from '../notify/index.ts';
+import { codeToPhone, messageUser } from '../notify/index.ts';
+import { whatsAppOpen } from '../notify/whatsapp.ts';
+import { withFiles } from '../files/store.ts';
 import { connectedMailApp } from '../executors/email.ts';
 import { offerConnect } from '../integrations/connect.ts';
 import { ApiError } from '../core/errors.ts';
@@ -65,7 +67,9 @@ async function requireConnectedApp(userId: string, action: Action, taskId?: stri
  * Creates an approval. Low-tier actions are approved by policy (no call) and get a receipt straight away;
  * pass `inline` when the caller will execute it itself and wants the result in the same request.
  */
-export async function createApproval(input: CreateApprovalRequest & { userId: string; agentId?: string; taskId?: string; policy?: AgentPolicy; inline?: boolean; deferAsk?: boolean }) {
+export async function createApproval(input: CreateApprovalRequest & { userId: string; agentId?: string; taskId?: string; policy?: AgentPolicy; inline?: boolean; deferAsk?: boolean; /** The action was built by the server from the live page. */ prepared?: boolean }) {
+  if (input.action.type === 'submit_form' && !input.prepared) throw new ApiError(422, 'unsupported', 'forms are prepared by kerr: give it a task with the page address instead');
+  input = { ...input, action: withFiles(input.userId, input.action) };
   if (input.idempotency_key && input.agentId) {
     const dup = one<ApprovalRow>('SELECT * FROM approvals WHERE agent_id = ? AND idempotency_key = ?', input.agentId, input.idempotency_key);
     if (dup) {
@@ -118,7 +122,7 @@ const TIER_RANK: Record<RiskTier, number> = { low: 0, medium: 1, high: 2 };
  */
 export async function applyEdit(id: string, newAction: Action, channel: 'voice' | 'dashboard' | 'whatsapp' = 'voice') {
   const a = getApproval(id)!;
-  const parsed = Action.parse(newAction);
+  const parsed = Action.parse(withFiles(a.user_id, newAction));
   const current = effectiveAction(a);
   if (parsed.type !== current.type) throw new ApiError(422, 'unsupported', 'an edit cannot change the action type');
   if (parsed.type === 'tool_call' && current.type === 'tool_call' && (parsed.payload.tool !== current.payload.tool || parsed.payload.toolkit !== current.payload.toolkit)) throw new ApiError(422, 'unsupported', 'an edit cannot change which app or tool runs');
@@ -141,6 +145,8 @@ export async function sendApprovalCode(id: string) {
   const user = getUser(a.user_id)!;
   const code = String(randomInt(0, 1_000_000)).padStart(6, '0');
   run('UPDATE approvals SET sms_code_hash = ?, sms_code_expires_at = ?, sms_code_attempts = 0 WHERE id = ?', codeHash(id + a.action_hash, code), new Date(Date.now() + 5 * 60_000).toISOString(), id);
+  // On WhatsApp's template if it has been quiet for a day; otherwise a normal message, with email as the fallback.
+  if (config.TWILIO_TEMPLATE_CODE && !whatsAppOpen(user.id)) { try { return await codeToPhone(user.id, code, code); } catch { /* use the normal way */ } }
   await messageUser(user.id, `kerr code: ${code}. Read it to your assistant to approve. Never share it with anyone else.`, { subject: 'Your kerr code' });
 }
 

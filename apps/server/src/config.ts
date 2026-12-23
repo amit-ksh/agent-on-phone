@@ -22,6 +22,10 @@ const Env = z.object({
   // Messages to the user (codes, receipts, sign-in links): WhatsApp by default; SMS needs US carrier registration.
   MESSAGE_CHANNEL: z.enum(['whatsapp', 'sms']).default('whatsapp'),
   TWILIO_WHATSAPP_FROM: z.string().default('+14155238886'), // Twilio's WhatsApp sandbox number
+  // Approved WhatsApp templates for messages more than 24 h after the user's last one (scripts/whatsapp-templates.ts).
+  TWILIO_TEMPLATE_ASK: opt,
+  TWILIO_TEMPLATE_UPDATE: opt,
+  TWILIO_TEMPLATE_CODE: opt,
   OWNER_PHONE_NUMBER: opt,
   OWNER_NAME: z.string().optional().transform((v) => v || 'there'),
   TTS_PROVIDER: z.string().default('ElevenLabs'),
@@ -38,6 +42,9 @@ const Env = z.object({
   TREG_TOKEN: opt,
   TREG_MAX_CALL_USD: z.coerce.number().positive().default(0.05),
   TREG_DAILY_USD: z.coerce.number().nonnegative().default(1), // per user, resets at 00:00 UTC
+
+  // Website forms use Chrome or Edge if installed; set a path to use another Chromium.
+  BROWSER_PATH: opt,
 
   // LLM: see src/llm/index.ts. Each tier is "provider:model"; the legacy LLM_*_MODEL vars apply to LLM_PROVIDER.
   LLM_PROVIDER: z.string().default('openai'),

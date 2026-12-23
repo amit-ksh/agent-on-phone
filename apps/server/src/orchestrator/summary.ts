@@ -1,5 +1,6 @@
 import type { Action } from '@pah/core';
 import type { ApprovalRow } from '../approvals/engine.ts';
+import { agreesTo } from '../forms/index.ts';
 import { appName } from '../integrations/apps.ts';
 import { chat, parseJsonObject } from '../llm/index.ts';
 import { channelName } from '../notify/index.ts';
@@ -49,7 +50,8 @@ const gist = (text: string) => write('gist', 'You summarise a message for the pe
 
 /** What the action does, starting with a verb: 'add 5 jobs to your spreadsheet, including Hawk (Google Sheets)'. */
 async function does(action: Action): Promise<string> {
-  if (action.type === 'send_email' || action.type === 'payment' || (action.type === 'tool_call' && hasTemplate(action.payload.tool))) return describeAction(action);
+  if (action.type === 'submit_form') { const terms = agreesTo(action.payload); return `${describeAction(action)}${terms.length ? ', which also agrees to their terms or consent box' : ''}`; }
+  if (action.type === 'send_email' || action.type === 'payment' || action.type === 'phone_call' || (action.type === 'tool_call' && hasTemplate(action.payload.tool))) return describeAction(action);
   const app = action.type === 'tool_call' ? appName(action.payload.toolkit) : undefined;
   const text = await write('does', 'You say what a software action will do for the user: one phrase of at most 20 words, starting with a verb like "add", "create", "change" or "delete".',
     action.type === 'tool_call' ? { app, tool: action.payload.tool, input: action.payload.arguments } : { action: action.type, input: action.payload }, 200);
@@ -86,20 +88,29 @@ function inPast(phrase: string): string | null {
 /** The result of an approved action, in one short line. The user has just approved it, so the message itself isn't repeated. */
 export async function resultLine(action: Action, failure?: string): Promise<string> {
   const what = action.type === 'send_email' ? `send your email to ${action.payload.to.join(' and ')} about "${clip(action.payload.subject, 80)}"` : await does(action);
+  if (failure && action.type === 'submit_form') return `The form on ${action.payload.site} wasn't sent: ${failure.replace(/, so nothing was sent$/, '')}. Do it yourself here: ${action.payload.url}`;
   if (failure) return `Couldn't ${what}: ${failure}.`;
   if (action.type === 'send_email') return `Email sent to ${action.payload.to.join(' and ')}.`;
+  if (action.type === 'submit_form') return `Sent the form on ${action.payload.site}.`;
   const past = inPast(what);
   return past ? `${upper(past)}.` : `Done: ${what}.`;
 }
 
 /** What an edit changed, so the user can check it without going through everything again. */
 export function whatChanged(before: Action, after: Action): string {
+  if (before.type === 'submit_form' && after.type === 'submit_form') {
+    const now = new Map(after.payload.fields.map((f) => [f.key, f.value]));
+    const changed = before.payload.fields.filter((f) => now.get(f.key) !== f.value).map((f) => f.label);
+    return changed.length ? `I changed ${changed.slice(0, 3).join(', ')}.` : 'Nothing changed.';
+  }
   if (before.type !== 'send_email' || after.type !== 'send_email') return 'Changed.';
   const a = before.payload, b = after.payload, said: string[] = [];
   if (a.to.join() !== b.to.join()) said.push(`It now goes to ${b.to.join(' and ')}.`);
   if ((a.cc ?? []).join() !== (b.cc ?? []).join()) said.push(b.cc?.length ? `It now copies ${b.cc.join(' and ')}.` : 'Nobody is copied any more.');
   if (a.subject !== b.subject) said.push(`The subject is now "${clip(b.subject, 80)}".`);
   if (a.body !== b.body) said.push('I changed the text.');
+  const names = (x: typeof a) => (x.attachments ?? []).map((f) => f.name).join(' and ');
+  if (names(a) !== names(b)) said.push(names(b) ? `It now has ${names(b)} attached.` : 'Nothing is attached any more.');
   return said.join(' ') || 'Nothing changed.';
 }
 

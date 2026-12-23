@@ -1,9 +1,9 @@
 import { useEffect, useRef } from 'react';
 import { useVirtualizer } from '@tanstack/react-virtual';
-import { Card, Segmented, Skeleton } from '@pah/ui';
+import { Card, Empty, Segmented, Skeleton } from '@pah/ui';
 import { useState } from 'react';
 import { PageHeader } from '../Shell.tsx';
-import { EVENT_ICON } from '../components.tsx';
+import { EVENT_ICON, Load, LoadError } from '../components.tsx';
 import { useActivity, type EventKind } from '../data/index.ts';
 import { timeAgo } from '../util.ts';
 
@@ -16,17 +16,17 @@ export default function ActivityPage() {
   const v = useVirtualizer({ count: q.hasNextPage ? rows.length + 1 : rows.length, getScrollElement: () => parent.current, estimateSize: () => 64, overscan: 8 });
   const items = v.getVirtualItems();
   const last = items[items.length - 1];
-  useEffect(() => { if (last && last.index >= rows.length - 1 && q.hasNextPage && !q.isFetchingNextPage) void q.fetchNextPage(); }, [last, rows.length, q]);
+  useEffect(() => { if (last && last.index >= rows.length - 1 && q.hasNextPage && !q.isFetchingNextPage && !q.isFetchNextPageError) void q.fetchNextPage(); }, [last, rows.length, q]);
 
   return (
     <div className="page">
       <PageHeader title="Activity" lead="Every request, call, decision and result, newest first. This is your audit trail; it can't be edited." />
       <div className="toolbar">
         <Segmented label="Event type" value={kind} onChange={setKind} options={[{ value: 'all', label: 'All' }, { value: 'call', label: 'Calls' }, { value: 'executed', label: 'Done' }, { value: 'failed', label: 'Failed' }, { value: 'app', label: 'Apps' }]} />
-        <span className="caption">{rows.length} loaded{q.hasNextPage ? ' · more as you scroll' : ''}</span>
+        {q.data && <span className="caption">{rows.length} loaded{q.hasNextPage ? ' · more as you scroll' : ''}</span>}
       </div>
       <Card flush>
-        {q.isLoading ? <div className="stack" style={{ padding: 16 }}>{[0, 1, 2, 3].map((i) => <Skeleton key={i} h={44} />)}</div> : (
+        <Load q={q} what="your activity" skeleton={<div className="stack" style={{ padding: 16 }}>{[0, 1, 2, 3].map((i) => <Skeleton key={i} h={44} />)}</div>}>{() => rows.length === 0 ? <Empty title="Nothing here yet">Requests, calls and results show up here as they happen.</Empty> : (
           <div ref={parent} className="vlist" tabIndex={0} role="feed" aria-busy={q.isFetchingNextPage} aria-label="Activity history">
             <div style={{ height: v.getTotalSize(), position: 'relative' }}>
               {items.map((it) => {
@@ -43,7 +43,8 @@ export default function ActivityPage() {
               })}
             </div>
           </div>
-        )}
+        )}</Load>
+        {q.isFetchNextPageError && <LoadError what="more activity" error={q.error} retrying={q.isFetchingNextPage} onRetry={() => void q.fetchNextPage()} />}
       </Card>
     </div>
   );

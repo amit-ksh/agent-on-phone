@@ -1,6 +1,8 @@
-import { Button, Card, Segmented, Skeleton, Stagger, StaggerItem, Switch, TierBadge } from '@pah/ui';
+import { Button, Card, Field, Input, Segmented, Skeleton, Stagger, StaggerItem, Switch, TierBadge } from '@pah/ui';
 import { Phone } from 'lucide-react';
+import { useState } from 'react';
 import { PageHeader } from '../Shell.tsx';
+import { Load } from '../components.tsx';
 import { data, keys, useAction, useMe, type Me, type Preset } from '../data/index.ts';
 
 const PRESETS: Record<Preset, { help: string; rules: Array<['low' | 'medium' | 'high', string]> }> = {
@@ -15,11 +17,25 @@ const CALLS: Record<Me['calls'], string> = {
   never: 'Only messages. High-risk actions wait until you reply CALL ME.',
 };
 
+/** Saves when a time field is left, not on every key. */
+function QuietTimes({ value, onSave }: { value: NonNullable<Me['quietHours']>; onSave: (v: NonNullable<Me['quietHours']>) => void }) {
+  const [t, setT] = useState(value);
+  const same = t.from === t.to;
+  const commit = () => { if (t.from && t.to && !same && (t.from !== value.from || t.to !== value.to)) onSave(t); };
+  return (
+    <div className="quiet-times">
+      <Field label="From"><Input type="time" value={t.from} onChange={(e) => setT({ ...t, from: e.target.value })} onBlur={commit} /></Field>
+      <Field label="Until" error={same ? 'Pick a different time.' : undefined}><Input type="time" value={t.to} onChange={(e) => setT({ ...t, to: e.target.value })} onBlur={commit} /></Field>
+    </div>
+  );
+}
+
 export default function Settings() {
-  const { data: me } = useMe();
+  const meQ = useMe();
+  const me = meQ.data;
   const save = useAction((p: Partial<Me>) => data.updateMe(p), [keys.me], () => 'Saved');
   const testCall = useAction(() => data.ringMe('test'), [], () => 'Calling you now. Say approve to pass the test.');
-  if (!me) return <div className="page"><Skeleton h={300} /></div>;
+  if (!me) return <div className="page"><PageHeader title="Safety & settings" /><Load q={meQ} what="your settings" skeleton={<><Skeleton h={220} /><Skeleton h={160} /></>}>{() => null}</Load></div>;
   const paused = !!me.pausedUntil && new Date(me.pausedUntil) > new Date();
   const preset = PRESETS[me.preset];
   return (
@@ -41,6 +57,10 @@ export default function Settings() {
         <hr className="divider" />
         <Switch label={paused ? `Paused until ${new Date(me.pausedUntil!).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}` : 'Pause calls for 1 hour'} description="Agents keep working; anything that needs you comes as a message." checked={paused}
           onCheckedChange={(on) => save.mutate([{ pausedUntil: on ? new Date(Date.now() + 3600_000).toISOString() : undefined }])} />
+        <hr className="divider" />
+        <Switch label="Quiet hours" description="Nothing that can wait buzzes your phone. Only something you called urgent can still ring." checked={!!me.quietHours}
+          onCheckedChange={(on) => save.mutate([{ quietHours: on ? { from: '22:00', to: '08:00' } : undefined }])} />
+        {me.quietHours && <QuietTimes key={`${me.quietHours.from}${me.quietHours.to}`} value={me.quietHours} onSave={(quietHours) => save.mutate([{ quietHours }])} />}
       </Card>
       <Card tone="lilac" className="stack">
         <h2 className="h4">Always true, whatever you choose</h2>

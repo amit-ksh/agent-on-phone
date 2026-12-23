@@ -21,6 +21,8 @@ export interface AppsProvider {
   getTool(slug: string): Promise<ToolMeta | null>;
   listTools(q: { toolkits: string[]; search?: string; limit?: number }): Promise<ToolMeta[]>;
   execute(userId: string, slug: string, args: Record<string, unknown>): Promise<ExecResult>;
+  /** Hands a file to the provider and returns what a tool's `attachment` argument takes. */
+  upload?(toolkit: string, slug: string, file: { name: string; mime: string; bytes: Uint8Array }): Promise<{ name: string; mimetype: string; s3key: string }>;
   connect(userId: string, toolkit: string): Promise<{ id: string; redirect_url: string | null }>;
   connections(userId: string): Promise<Connection[]>;
   disconnect(userId: string, connectionId: string): Promise<void>;
@@ -80,6 +82,11 @@ class ComposioApps implements AppsProvider {
   async execute(userId: string, slug: string, args: Record<string, unknown>) {
     const r = await this.c().tools.execute(slug, { userId: extUser(userId), arguments: args, dangerouslySkipVersionCheck: true } as never, { signal: AbortSignal.timeout(60_000) } as never);
     return { successful: r.successful, data: r.data, error: r.error, log_id: r.logId };
+  }
+
+  async upload(toolkit: string, slug: string, f: { name: string; mime: string; bytes: Uint8Array }) {
+    const r = await this.c().files.upload({ file: new File([new Uint8Array(f.bytes)], f.name, { type: f.mime }), toolSlug: slug, toolkitSlug: toolkit }, { signal: AbortSignal.timeout(60_000) } as never);
+    return { name: f.name, mimetype: f.mime, s3key: r.s3key };
   }
 
   async connect(userId: string, toolkit: string) {

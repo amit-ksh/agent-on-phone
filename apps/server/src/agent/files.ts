@@ -4,7 +4,8 @@ import type { ParseHandleParams } from 'context.dev/resources/parse';
 import { config } from '../config.ts';
 import { contextDev } from './web.ts';
 
-export interface InboundFile { name: string; text: string }
+/** `bytes` is kept for files that can be stored and sent on; `text` is what they say ('' if it can't be read). */
+export interface InboundFile { name: string; text: string; bytes?: Uint8Array; mime?: string }
 
 export const MAX_FILE_BYTES = 5 * 1024 * 1024;
 const MIN_PDF_TEXT = 40; // less than this means a scan: it needs OCR
@@ -30,6 +31,14 @@ function typeOf(name: string, contentType: string) {
   const ext = /\.([a-z0-9]+)$/i.exec(name)?.[1]?.toLowerCase() ?? '';
   if (ext === 'txt' || ext === 'md') return 'txt' as const;
   return BY_NAME.has(ext) ? (ext as NonNullable<ParseHandleParams['extension']>) : null;
+}
+
+const MIME: Record<string, string> = { ...Object.fromEntries(Object.entries(TYPES).map(([mime, ext]) => [ext, mime])), txt: 'text/plain' };
+
+/** The type and a file name with the right ending, or null if it isn't a kind of file kerr handles. */
+export function fileKind(name: string, contentType: string) {
+  const ext = typeOf(name, contentType);
+  return ext && { mime: MIME[ext] ?? 'application/octet-stream', name: /\.[a-z0-9]{2,5}$/i.test(name) ? name : `${name}.${ext}` };
 }
 
 /**

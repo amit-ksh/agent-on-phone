@@ -7,6 +7,7 @@ import { getUser, type User } from '../core/users.ts';
 import { one } from '../db/index.ts';
 import { enqueue } from '../jobs/queue.ts';
 import { appendTranscript, getCall, redeemRelayPass, updateCall, type CallRow } from './calls.ts';
+import { handleBusinessCall } from './business.ts';
 import { messageText, readAloud } from './speech.ts';
 import { afterMissedCall, waitingApprovals } from '../orchestrator/index.ts';
 import { explain, prepareSummary, spokenSummary, whatChanged } from '../orchestrator/summary.ts';
@@ -37,6 +38,7 @@ const quick: [RegExp, Intent['intent']][] = [
 
 export function handleRelaySocket(ws: WebSocket) {
   let call: CallRow | undefined;
+  let business = false; // a call to someone else, handled in business.ts
   let user: User | undefined;
   let state: State = 'done';
   let unclear = 0;
@@ -261,12 +263,17 @@ When you set task, "say" must confirm it and tell them you'll message them when 
   ws.on('message', async (raw) => {
     let m: any;
     try { m = JSON.parse(String(raw)); } catch { return; }
-    if (!call && m.type !== 'setup') return;
+    if (business || (!call && m.type !== 'setup')) return;
     try {
       if (m.type === 'setup') {
         if (call) return;
         call = redeemRelayPass(m.customParameters?.pass);
         if (!call) return ws.close(1008, 'invalid pass');
+        if (call.purpose === 'business') {
+          updateCall(call.id, { status: 'in-progress' });
+          business = true;
+          return handleBusinessCall(ws, call);
+        }
         user = call.user_id ? getUser(call.user_id) : undefined;
         updateCall(call.id, { status: 'in-progress' });
         state = call.purpose === 'intake' ? 'intake' : call.purpose === 'test' ? 'test' : call.purpose === 'report' ? 'report' : 'confirm_time';
@@ -294,6 +301,7 @@ When you set task, "say" must confirm it and tell them you'll message them when 
   });
 
   ws.on('close', () => {
+    if (business) return;
     // If the caller hangs up mid-approval, the approval goes back to pending; it never defaults to approved.
     const a = approval();
     if (a && a.status === 'calling') setStatus(a.id, 'pending');

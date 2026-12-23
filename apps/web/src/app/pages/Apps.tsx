@@ -2,10 +2,12 @@ import { useDeferredValue, useMemo, useState } from 'react';
 import { AppLogo, AppTile, Button, Card, Dialog, DialogClose, Empty, IconDot, Input, Menu, Skeleton, Stagger, StaggerItem, Typing, toast } from '@pah/ui';
 import { Globe, MessageCircle, MoreHorizontal, Phone, Search, Trash2 } from 'lucide-react';
 import { PageHeader } from '../Shell.tsx';
+import { Load } from '../components.tsx';
 import { data, keys, useAction, useApps, useMe, type AppInfo } from '../data/index.ts';
 
 export default function Apps() {
-  const { data: apps, isLoading } = useApps();
+  const appsQ = useApps();
+  const apps = appsQ.data;
   const { data: me } = useMe();
   const [q, setQ] = useState('');
   const dq = useDeferredValue(q.toLowerCase());
@@ -24,7 +26,8 @@ export default function Apps() {
     if (!connecting) return;
     const app = connecting;
     setConnecting(null);
-    const r = await connect.mutateAsync([app.slug, via]);
+    const r = await connect.mutateAsync([app.slug, via]).catch(() => null); // the error is already shown
+    if (!r) return;
     if (via === 'browser') toast(`Opening ${app.name} sign-in…`, { description: r.url ? 'Finish in the new tab, then come back.' : undefined });
     else toast.success('Link sent to your phone', { description: `Tap it to sign in to ${app.name}. One use, expires in 15 minutes.` });
   };
@@ -35,8 +38,8 @@ export default function Apps() {
 
   return (
     <div className="page">
-      <PageHeader title="Apps" lead="Apps your agents can use for you. Reading runs on its own; sending, changing or deleting always waits for your yes on a call."
-        actions={<div className="input-group" style={{ minWidth: 240 }}><Search size={16} aria-hidden="true" color="var(--ink-3)" /><Input type="search" placeholder="Search 250+ apps" aria-label="Search apps" value={q} onChange={(e) => setQ(e.target.value)} /></div>} />
+      <PageHeader title="Apps" lead="Apps your agents can use for you. Reading runs on its own; sending, changing or deleting always waits for your yes."
+        actions={<div className="input-group" style={{ minWidth: 240 }}><Search size={16} aria-hidden="true" color="var(--ink-3)" /><Input type="search" placeholder="Search apps" aria-label="Search apps" value={q} onChange={(e) => setQ(e.target.value)} /></div>} />
 
       <Card tone="warm" className="row" style={{ flexWrap: 'nowrap', alignItems: 'flex-start' }}>
         <IconDot><Phone /></IconDot>
@@ -47,14 +50,14 @@ export default function Apps() {
       </Card>
 
       <section aria-labelledby="connected-h" className="stack">
-        <h2 className="h4" id="connected-h">Connected ({connected.length})</h2>
-        {isLoading ? <Skeleton h={64} /> : connected.length ? (
+        <h2 className="h4" id="connected-h">Connected{apps ? ` (${connected.length})` : ''}</h2>
+        <Load q={appsQ} what="your apps" skeleton={<><Skeleton h={64} /><Skeleton h={64} /></>}>{() => connected.length ? (
           <Stagger className="grid" inView={false}>
             {connected.map((a) => (
               <StaggerItem key={a.slug}>
                 <div className="app-tile is-connected">
                   <AppLogo slug={a.slug} name={a.name} />
-                  <div style={{ minWidth: 0 }}><div className="name">{a.name}</div><div className="sub">{a.account} · {a.usedToday ? `used ${a.usedToday}× today` : 'not used today'}</div></div>
+                  <div style={{ minWidth: 0 }}><div className="name">{a.name}</div><div className="sub">{[a.account, a.usedToday ? `used ${a.usedToday}× today` : ''].filter(Boolean).join(' · ') || 'Connected'}</div></div>
                   <Menu label={`${a.name} options`} trigger={<Button icon size="sm" variant="ghost" aria-label={`${a.name} options`}><MoreHorizontal /></Button>} items={[
                     { label: 'Reconnect', icon: <Globe />, onSelect: () => setConnecting(a) },
                     { separator: true, label: '' },
@@ -64,7 +67,7 @@ export default function Apps() {
               </StaggerItem>
             ))}
           </Stagger>
-        ) : <Empty title="No apps connected yet">Connect Gmail or Calendar to let your assistant act for you.</Empty>}
+        ) : <Empty title="No apps connected yet">Connect Gmail or Calendar to let your assistant act for you.</Empty>}</Load>
       </section>
 
       {groups.map(([g, list]) => (
@@ -73,7 +76,7 @@ export default function Apps() {
           <div className="grid">{list.map((a) => <AppTile key={a.slug} slug={a.slug} name={a.name} connected={false} sub={sub(a)} busy={!!a.pendingLink} onConnect={() => setConnecting(a)} />)}</div>
         </section>
       ))}
-      {!isLoading && dq && groups.length === 0 && <Empty title="No apps match">Composio lists 250+ apps; the full catalogue arrives with the backend.</Empty>}
+      {apps && dq && groups.length === 0 && <Empty title="No apps match">Try another name.</Empty>}
 
       <Dialog open={!!connecting} onOpenChange={(o) => !o && setConnecting(null)} title={connecting ? `Connect ${connecting.name}` : 'Connect'}
         description="Sign in once. Your agents can then read on their own and ask you before they send, change or delete anything.">

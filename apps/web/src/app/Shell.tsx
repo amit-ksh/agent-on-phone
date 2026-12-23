@@ -1,10 +1,11 @@
 import { Suspense, lazy, useCallback, useEffect, useRef, useState, type ReactNode } from 'react';
 import {
-  AnimatePresence, Avatar, Button, CommandPalette, Composer, Dialog, Kbd, Logo, Menu, Meter, Sheet, Skeleton, Status, Tooltip, motion, type CommandEntry,
+  AnimatePresence, Avatar, Button, CommandPalette, Composer, Dialog, Kbd, Logo, Menu, Meter, Sheet, Skeleton, Status, motion, type CommandEntry,
 } from '@pah/ui';
 import {
   Activity, Bot, CreditCard, Target, Home as HomeIcon, Inbox, LayoutGrid, LogOut, Palette, Pause, Phone, Plus, Search, Settings as SettingsIcon, User,
 } from 'lucide-react';
+import { PageBoundary } from './components.tsx';
 import { Link, useRouter } from './router.tsx';
 import { firstName } from './util.ts';
 import { data, useAction, useApprovals, useBilling, useLive, useMe, keys } from './data/index.ts';
@@ -55,7 +56,7 @@ export function Shell() {
   // Billing isn't built yet: only the offline demo shows plan and usage.
   const showBilling = data.kind === 'mock';
   useLive();
-  const create = useAction((p: string) => data.createTask(p), [keys.tasks], () => "Got it. I'll call you if anything needs a yes.");
+  const create = useAction((p: string) => data.createTask(p), [keys.tasks], () => "Got it. I'll message you if it needs your yes.");
   const ring = useAction(() => data.ringMe('intake'), [], () => 'Calling you now. Pick up to give your task.');
   const callMe = () => ring.mutate([]);
   const pause = useAction(() => data.updateMe({ pausedUntil: new Date(Date.now() + 3600_000).toISOString() }), [keys.me], () => 'Calls paused for 1 hour');
@@ -143,9 +144,7 @@ export function Shell() {
             </button>
           )}
           <div className="row top-right">
-            <Tooltip content={me?.pausedUntil && new Date(me.pausedUntil) > new Date() ? 'Calls are paused' : 'Connected: approvals will ring your phone'}>
-              <span tabIndex={0}><Status value={me?.pausedUntil && new Date(me.pausedUntil) > new Date() ? 'pending' : 'calling'} label={me?.pausedUntil && new Date(me.pausedUntil) > new Date() ? 'Paused' : 'Live'} /></span>
-            </Tooltip>
+            {me?.pausedUntil && new Date(me.pausedUntil) > new Date() && <Status value="pending" label="Calls paused" />}
             {mobile ? <Button icon size="sm" variant="ghost" aria-label="Search and commands" onClick={() => setCmd(true)}><Search /></Button> : <Button size="sm" variant="secondary" onClick={callMe}><Phone /> Call me</Button>}
             {mobile && userMenu}
           </div>
@@ -153,7 +152,7 @@ export function Shell() {
 
         <AnimatePresence mode="wait">
           <motion.main key={route.path} className="content" initial={{ opacity: 0, y: 10 }} animate={{ opacity: 1, y: 0 }} exit={{ opacity: 0, y: -6 }} transition={{ duration: 0.28, ease: [0.2, 0.8, 0.2, 1] }}>
-            <Suspense fallback={<PageSkeleton />}>{route.el}</Suspense>
+            <PageBoundary><Suspense fallback={<PageSkeleton />}>{route.el}</Suspense></PageBoundary>
           </motion.main>
         </AnimatePresence>
       </div>
@@ -170,7 +169,7 @@ export function Shell() {
 
       {mobile
         ? <Sheet side="bottom" title="New task" open={newTask} onOpenChange={setNewTask}><Composer autoFocus busy={create.isPending} onSubmit={onSubmitTask} onCallMe={() => { setNewTask(false); callMe(); }} suggestions={['Reply to Priya', 'Move my 3pm to Friday']} /></Sheet>
-        : <Dialog title="New task" description="Describe it like you would to a person. I'll call you if anything needs your yes." open={newTask} onOpenChange={setNewTask}>
+        : <Dialog title="New task" description="Describe it like you would to a person. I'll message you if anything needs your yes." open={newTask} onOpenChange={setNewTask}>
             <Composer autoFocus busy={create.isPending} onSubmit={onSubmitTask} onCallMe={() => { setNewTask(false); callMe(); }} suggestions={['Reply to Priya', 'Move my 3pm to Friday', 'Open a GitHub issue for the checkout bug']} />
           </Dialog>}
 

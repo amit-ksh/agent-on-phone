@@ -169,7 +169,7 @@ test('mail with guessed addresses or missing attachments is sent back to the age
   const seen = 'Contact us: jobs@acme.example or visit the site';
   assert.equal(emailProblem({ to: ['jobs@acme.example'], subject: 'Hi', body: 'Hello' }, seen), null);
   assert.match(emailProblem({ to: ['careers@acme.example'], subject: 'Hi', body: 'Hello' }, seen)!, /haven't seen careers@acme\.example/);
-  assert.match(emailProblem({ to: ['jobs@acme.example'], subject: 'Hi', body: 'My resume is attached.' }, seen)!, /can't be attached/);
+  assert.match(emailProblem({ to: ['jobs@acme.example'], subject: 'Hi', body: 'My resume is attached.' }, seen)!, /nothing is/);
 });
 
 test('instructions about kerr are carried out, and only the rest becomes work', async () => {

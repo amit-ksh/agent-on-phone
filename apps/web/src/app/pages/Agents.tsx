@@ -1,7 +1,8 @@
 import { useState } from 'react';
-import { Badge, Button, Card, Dialog, DialogClose, Field, Input, Menu, Segmented, Skeleton, Stagger, StaggerItem, Switch, toast } from '@pah/ui';
+import { Badge, Button, Card, Dialog, DialogClose, Empty, Field, Input, Menu, Segmented, Skeleton, Stagger, StaggerItem, Switch, toast } from '@pah/ui';
 import { Bot, Copy, KeyRound, MoreHorizontal, Plus, Trash2 } from 'lucide-react';
 import { PageHeader } from '../Shell.tsx';
+import { Load } from '../components.tsx';
 import { data, keys, useAction, useAgents, type Agent } from '../data/index.ts';
 import { timeAgo } from '../util.ts';
 
@@ -14,8 +15,18 @@ const MCP = (key: string) => `{
   }
 }`;
 
+const HOOK = `{
+  "hooks": {
+    "PreToolUse": [{
+      "matcher": "Bash|PowerShell",
+      "hooks": [{ "type": "command", "timeout": 600,
+        "command": "node /path/to/kerr/packages/cli/kerr.mjs hook" }]
+    }]
+  }
+}`;
+
 export default function Agents() {
-  const { data: agents, isLoading } = useAgents();
+  const agentsQ = useAgents();
   const [creating, setCreating] = useState(false);
   const [name, setName] = useState('');
   const [kind, setKind] = useState<Agent['kind']>('mcp');
@@ -30,9 +41,9 @@ export default function Agents() {
     <div className="page">
       <PageHeader title="Agents & keys" lead="Each agent gets its own key and limits. Pause one without touching the rest."
         actions={<Button variant="primary" onClick={() => { setName(''); setCreating(true); }}><Plus /> New agent</Button>} />
-      {isLoading ? <Skeleton h={140} /> : (
+      <Load q={agentsQ} what="your agents" skeleton={<div className="grid"><Skeleton h={180} /><Skeleton h={180} /></div>}>{(agents) => agents.length ? (
         <Stagger className="grid" inView={false}>
-          {agents?.map((a) => (
+          {agents.map((a) => (
             <StaggerItem key={a.id}>
               <Card className="agent-card" hover>
                 <div className="row-between">
@@ -53,12 +64,12 @@ export default function Agents() {
             </StaggerItem>
           ))}
         </Stagger>
-      )}
+      ) : <Empty icon={<Bot size={26} aria-hidden="true" />} title="No agents yet" action={<Button size="sm" variant="primary" onClick={() => { setName(''); setCreating(true); }}><Plus /> New agent</Button>}>Create a key so Claude, Cursor or your own agent can ask for your yes.</Empty>}</Load>
 
       <Dialog open={creating} onOpenChange={setCreating} title="New agent" description="You'll see the key once. Store it in the agent's settings.">
-        <form className="stack" onSubmit={async (e) => { e.preventDefault(); if (!name.trim()) return; const r = await create.mutateAsync([name.trim(), kind]); setCreating(false); setCreated(r); }}>
+        <form className="stack" onSubmit={async (e) => { e.preventDefault(); if (!name.trim()) return; const r = await create.mutateAsync([name.trim(), kind]).catch(() => null); if (!r) return; setCreating(false); setCreated(r); }}>
           <Field label="Name" hint="Shown on calls: &quot;Your research agent wants to…&quot;"><Input value={name} onChange={(e) => setName(e.target.value)} placeholder="Research agent" required autoFocus /></Field>
-          <div className="stack" style={{ ['--gap' as string]: '6px' }}><span className="label">Connects through</span><Segmented label="Connection type" value={kind} onChange={setKind} options={[{ value: 'mcp', label: 'MCP (Claude, Cursor)' }, { value: 'rest', label: 'REST API' }]} /></div>
+          <div className="stack" style={{ ['--gap' as string]: '6px' }}><span className="label">Connects through</span><Segmented label="Connection type" value={kind} onChange={setKind} options={[{ value: 'mcp', label: 'MCP (Claude, Cursor)' }, { value: 'rest', label: 'Coding agent or API' }]} /></div>
           <div className="row" style={{ justifyContent: 'flex-end' }}><DialogClose asChild><Button variant="secondary">Cancel</Button></DialogClose><Button variant="primary" type="submit" loading={create.isPending}><KeyRound /> Create key</Button></div>
         </form>
       </Dialog>
@@ -70,6 +81,11 @@ export default function Agents() {
           {created.agent.kind === 'mcp' && <>
             <div className="row-between"><span className="label">MCP config</span><Button size="sm" variant="ghost" onClick={() => copy(MCP(created.key), 'MCP config')}><Copy /> Copy</Button></div>
             <pre className="code" style={{ margin: 0 }}>{MCP(created.key)}</pre>
+          </>}
+          {created.agent.kind === 'rest' && <>
+            <div className="row-between"><span className="label">For Claude Code: ask before risky commands</span><Button size="sm" variant="ghost" onClick={() => copy(HOOK, 'Hook')}><Copy /> Copy</Button></div>
+            <p className="caption">Put this in .claude/settings.json and set KERR_API_KEY to the key above. Force-pushes, deploys and deletes then wait for your yes.</p>
+            <pre className="code" style={{ margin: 0 }}>{HOOK}</pre>
           </>}
           <Badge tone="warn">Shown once</Badge>
         </>}

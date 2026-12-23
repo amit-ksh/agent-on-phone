@@ -1,11 +1,13 @@
-import { useState } from 'react';
-import { Badge, Button, Card, Dialog, DialogClose, Field, Input, Meter, Skeleton, Stagger, StaggerItem, TabPanel, Tabs, toast } from '@pah/ui';
+import { useRef, useState } from 'react';
+import { useQueryClient } from '@tanstack/react-query';
+import { Badge, Button, Card, Dialog, DialogClose, Empty, Field, Input, Meter, Skeleton, Stagger, StaggerItem, TabPanel, Tabs, toast } from '@pah/ui';
 import { checkAssistantName } from '@pah/core/names';
 import { PhoneInput, formatPhone } from '@pah/ui/phone';
-import { CreditCard, Download, ExternalLink, ShieldCheck, Trash2, Volume2 } from 'lucide-react';
+import { CreditCard, Download, ExternalLink, FileText, ShieldCheck, Trash2, Upload, Volume2 } from 'lucide-react';
 import { PageHeader } from '../Shell.tsx';
 import { useRouter } from '../router.tsx';
-import { PLANS, data, keys, useAction, useBilling, useMe, type Plan } from '../data/index.ts';
+import { Load } from '../components.tsx';
+import { PLANS, data, keys, useAction, useBilling, useFiles, useMe, type Me, type PhoneStep, type Plan, type StoredFile } from '../data/index.ts';
 import { fmtDate } from '../util.ts';
 
 export default function Account() {
@@ -15,9 +17,10 @@ export default function Account() {
     <div className="page">
       <PageHeader title="Account & billing" lead="Your details, plan, usage and how we reach you." />
       <Tabs label="Account sections" value={tab} onChange={(v) => go(`/app/account?tab=${v}`, { replace: true })}
-        items={[{ value: 'profile', label: 'Profile' }, { value: 'billing', label: 'Plan & billing' }, { value: 'reach', label: 'How we reach you' }, { value: 'data', label: 'Your data' }]}>
+        items={[{ value: 'profile', label: 'Profile' }, { value: 'files', label: 'Files' }, { value: 'billing', label: 'Plan & billing' }, { value: 'reach', label: 'How we reach you' }, { value: 'data', label: 'Your data' }]}>
         <div style={{ paddingTop: 24 }}>
           <TabPanel value="profile"><Profile /></TabPanel>
+          <TabPanel value="files"><Files /></TabPanel>
           <TabPanel value="billing"><BillingTab /></TabPanel>
           <TabPanel value="reach"><Reach /></TabPanel>
           <TabPanel value="data"><DataTab /></TabPanel>
@@ -27,15 +30,14 @@ export default function Account() {
   );
 }
 
+const TwoCards = () => <div className="two-col"><Skeleton h={240} /><Skeleton h={240} /></div>;
+
 function Profile() {
-  const { data: me } = useMe();
+  const meQ = useMe();
+  const me = meQ.data;
   const save = useAction((p: { name: string; email: string }) => data.updateMe(p), [keys.me], () => 'Saved');
   const [verify, setVerify] = useState(false);
-  const [number, setNumber] = useState<string | null>(null);
-  const [numberError, setNumberError] = useState('');
-  const openPhone = (open: boolean) => { setNumber(me?.phone || null); setNumberError(''); setVerify(open); };
-  const setPhone = useAction((phone: string) => data.updateMe({ phone }), [keys.me], () => 'Number saved. Approval calls go here now.');
-  if (!me) return <Skeleton h={240} />;
+  if (!me) return <Load q={meQ} what="your account" skeleton={<TwoCards />}>{() => null}</Load>;
   return (
     <div className="two-col">
       <Card as="section" className="stack" aria-labelledby="pf-h">
@@ -50,16 +52,89 @@ function Profile() {
         <h2 className="h4" id="ph-h">Your phone</h2>
         <div className="row-between"><span className="mono" style={{ color: 'var(--ink)', fontSize: 16 }}>{me.phone ? formatPhone(me.phone) : 'Not set'}</span>{me.phoneVerified && <Badge tone="ok"><ShieldCheck /> Verified</Badge>}</div>
         <p className="caption">Approval messages, calls and codes only ever go to this number.{me.assistantNumber ? ` Save ${me.assistantNumber} in your contacts so calls aren't marked as spam.` : ''}</p>
-        <Button variant="secondary" style={{ justifySelf: 'start' }} onClick={() => openPhone(true)}>{me.phone ? 'Change number' : 'Add number'}</Button>
+        <Button variant="secondary" style={{ justifySelf: 'start' }} onClick={() => setVerify(true)}>{me.phone ? 'Change number' : 'Add number'}</Button>
       </Card>
       <AssistantName current={me.assistantName} />
-      <Dialog open={verify} onOpenChange={openPhone} title="Your phone number" description="kerr calls this number for approvals and sends codes and links to it on WhatsApp.">
-        <form className="stack" noValidate onSubmit={async (e) => { e.preventDefault(); if (!number) { setNumberError("That number isn't complete for the country you chose."); return; } await setPhone.mutateAsync([number]); setVerify(false); }}>
-          <Field label="Phone number" hint="Pick your country, then type your number." error={numberError}><PhoneInput defaultValue={me.phone} onChange={(v) => { setNumber(v); setNumberError(''); }} autoFocus /></Field>
-          <div className="row" style={{ justifyContent: 'flex-end' }}><DialogClose asChild><Button variant="secondary">Cancel</Button></DialogClose><Button variant="primary" type="submit" loading={setPhone.isPending}>Save number</Button></div>
-        </form>
-      </Dialog>
+      {verify && <ChangePhone me={me} onClose={() => setVerify(false)} />}
     </div>
+  );
+}
+
+/**
+ * Approvals and codes go to this number, so changing it takes two codes: one from the current phone (so someone who
+ * only reaches the dashboard can't take over), then one from the new phone (so a typo can't lock you out).
+ */
+function ChangePhone({ me, onClose }: { me: Me; onClose: () => void }) {
+  const [number, setNumber] = useState<string | null>(null);
+  const [sent, setSent] = useState<PhoneStep | null>(null);
+  const [error, setError] = useState('');
+  const [busy, setBusy] = useState(false);
+  const qc = useQueryClient();
+  const attempt = async (fn: () => Promise<void>) => { setBusy(true); setError(''); try { await fn(); } catch (e) { setError((e as Error).message); } setBusy(false); };
+  const start = (via: 'message' | 'call') => attempt(async () => { setSent(await data.startPhoneChange(number!, via)); });
+  const channel = me.reachVia === 'sms' ? 'text message' : 'WhatsApp';
+  return (
+    <Dialog open onOpenChange={(o) => !o && onClose()} title={!sent ? 'Your phone number' : sent.step === 'current' ? 'Code from your current phone' : 'Code from your new phone'}
+      description={!sent ? 'kerr calls this number for approvals and sends codes and links to it on WhatsApp.'
+        : sent.step === 'current' ? `We sent 6 digits to the number ending ${sent.ending}, so nobody else can change it.`
+        : `We're calling the number ending ${sent.ending} and will read out 6 digits.`}>
+      {!sent ? (
+        <form key="number" className="stack" noValidate onSubmit={(e) => { e.preventDefault(); if (!number) { setError("That number isn't complete for the country you chose."); return; } void start('message'); }}>
+          <Field label="Phone number" hint="Pick your country, then type your number." error={error}><PhoneInput defaultValue={me.phone} onChange={(v) => { setNumber(v); setError(''); }} autoFocus /></Field>
+          <div className="row" style={{ justifyContent: 'flex-end' }}><DialogClose asChild><Button variant="secondary">Cancel</Button></DialogClose><Button variant="primary" type="submit" loading={busy}>Continue</Button></div>
+        </form>
+      ) : (
+        <form key={sent.step} className="stack" noValidate onSubmit={(e) => {
+          e.preventDefault();
+          const code = String(new FormData(e.currentTarget).get('code')).replace(/\s/g, '');
+          if (!/^\d{6}$/.test(code)) { setError('Enter all 6 digits.'); return; }
+          void attempt(async () => {
+            const r = await data.confirmPhoneChange(code);
+            if (r !== 'done') { setSent(r); return; }
+            await qc.invalidateQueries({ queryKey: keys.me });
+            toast.success('Number changed. Approvals go here now.');
+            onClose();
+          });
+        }}>
+          <Field label="6-digit code" error={error} hint={sent.step === 'current' ? `Sent by ${channel}. It works for 10 minutes.` : "Didn't get the call? Close this and start again."}><Input name="code" inputMode="numeric" autoComplete="one-time-code" maxLength={7} autoFocus onChange={() => setError('')} /></Field>
+          <div className="row" style={{ justifyContent: 'flex-end' }}>
+            {sent.step === 'current' && <Button variant="ghost" type="button" disabled={busy} onClick={() => void start('call')}>Call me with the code</Button>}
+            <Button variant="primary" type="submit" loading={busy}>{sent.step === 'current' ? 'Continue' : 'Change number'}</Button>
+          </div>
+        </form>
+      )}
+    </Dialog>
+  );
+}
+
+const SOURCE: Record<StoredFile['source'], string> = { whatsapp: 'from WhatsApp', dashboard: 'added here', googledrive: 'from Google Drive' };
+const sizeOf = (n: number) => (n < 1024 * 1024 ? `${Math.max(1, Math.round(n / 1024))} KB` : `${(n / 1024 / 1024).toFixed(1)} MB`);
+
+/** Files kerr may attach to emails or upload in forms, always after a yes. */
+function Files() {
+  const q = useFiles();
+  const picker = useRef<HTMLInputElement>(null);
+  const add = useAction((f: File) => data.addFile(f), [keys.files], (f) => `${f.name} added`);
+  const remove = useAction((id: string) => data.deleteFile(id), [keys.files], () => 'File deleted');
+  const [removing, setRemoving] = useState<StoredFile | null>(null);
+  const pick = <Button variant="secondary" size="sm" loading={add.isPending} onClick={() => picker.current?.click()}><Upload /> Add a file</Button>;
+  return (
+    <Card as="section" className="stack" aria-labelledby="fl-h">
+      <div className="row-between"><h2 className="h4" id="fl-h">Your files</h2>{!!q.data?.length && pick}</div>
+      <p className="caption">Your resume, a cover letter, a contract. kerr can attach them to emails and forms, and tells you which file before you say yes.</p>
+      <input ref={picker} type="file" hidden accept=".pdf,.doc,.docx,.xls,.xlsx,.pptx,.rtf,.txt,.jpg,.jpeg,.png,.webp" onChange={(e) => {
+        const f = e.target.files?.[0]; e.target.value = '';
+        if (f && f.size > 5 * 1024 * 1024) toast.error('Files can be up to 5 MB.'); else if (f) add.mutate([f]);
+      }} />
+      <Load q={q} what="your files" skeleton={<><Skeleton h={44} /><Skeleton h={44} /></>}>{(files) => files.length ? (
+        <ul className="file-list">{files.map((f) => (
+          <li key={f.id}><FileText size={18} aria-hidden="true" /><span className="file-name"><span>{f.name}</span><span className="caption">{sizeOf(f.size)} · {SOURCE[f.source]} · {fmtDate(f.createdAt)}</span></span>
+            <Button icon size="sm" variant="ghost" aria-label={`Delete ${f.name}`} onClick={() => setRemoving(f)}><Trash2 /></Button></li>
+        ))}</ul>
+      ) : <Empty title="No files yet" action={pick}>Add one here, or send it to your assistant on WhatsApp.</Empty>}</Load>
+      <Dialog open={!!removing} onOpenChange={(o) => !o && setRemoving(null)} title={`Delete ${removing?.name ?? 'file'}?`} description="Requests waiting to send this file will fail."
+        actions={<><DialogClose asChild><Button variant="secondary">Keep</Button></DialogClose><Button variant="danger" onClick={() => { if (removing) remove.mutate([removing.id]); setRemoving(null); }}><Trash2 /> Delete</Button></>} />
+    </Card>
   );
 }
 
@@ -87,10 +162,11 @@ function AssistantName({ current }: { current: string }) {
 }
 
 function BillingTab() {
-  const { data: b } = useBilling();
+  const billingQ = useBilling();
+  const b = billingQ.data;
   const [choose, setChoose] = useState(false);
   const change = useAction((p: Plan['id']) => data.changePlan(p), [keys.billing], (r) => `You're on ${r.plan.name}`);
-  if (!b) return <Skeleton h={300} />;
+  if (!b) return <Load q={billingQ} what="your plan" skeleton={<TwoCards />}>{() => null}</Load>;
   const u = b.usage;
   const meters: Array<[string, number, number, string]> = [['Approval calls', u.calls, b.plan.calls, 'calls'], ['Call minutes', u.minutes, b.plan.calls / 2, 'min'], ['Tasks', u.tasks, 2000, 'tasks'], ['Texts (receipts, links)', u.sms, 1000, 'SMS']];
   return (
@@ -143,8 +219,9 @@ function BillingTab() {
 }
 
 function Reach() {
-  const { data: me } = useMe();
-  if (!me) return <Skeleton h={240} />;
+  const meQ = useMe();
+  const me = meQ.data;
+  if (!me) return <Load q={meQ} what="your settings" skeleton={<TwoCards />}>{() => null}</Load>;
   const whatsapp = me.reachVia === 'whatsapp';
   return (
     <div className="two-col">
@@ -155,13 +232,9 @@ function Reach() {
       </Card>
       {whatsapp && (
         <Card tone="warm" className="stack">
-          <h2 className="h4">Turn on WhatsApp messages</h2>
-          <ol className="steps-list">
-            <li>In the Twilio console, open Messaging, then Try it out, then Send a WhatsApp message.</li>
-            <li>From your phone, send the join message it shows to the sandbox number.</li>
-            <li>Repeat every 3 days while kerr uses the sandbox.</li>
-          </ol>
-          <p className="caption">This is a test setup until kerr has its own approved WhatsApp sender.</p>
+          <h2 className="h4">Start the chat on WhatsApp</h2>
+          <p>Send any message, like "hi", to <b className="mono">{me.assistantNumber || 'your assistant'}</b> from your phone.</p>
+          <p className="caption">WhatsApp only lets kerr write freely for 24 hours after your last message. After that you may get a short notice or an email instead; reply to it to see the rest.</p>
         </Card>
       )}
     </div>

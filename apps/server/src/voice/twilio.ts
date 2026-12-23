@@ -27,6 +27,12 @@ export function validTwilioSignature(signature: string | undefined, path: string
   return twilio.validateRequest(config.TWILIO_AUTH_TOKEN, signature, publicUrl(path), params);
 }
 
+/** Sends an approved WhatsApp template, the only thing that arrives once the 24-hour window has closed. */
+export async function sendTemplate(to: string, contentSid: string, variables: Record<string, string>, statusCallback?: string) {
+  const m = await twilioClient().messages.create({ to: `whatsapp:${to}`, from: `whatsapp:${config.TWILIO_WHATSAPP_FROM}`, contentSid, contentVariables: JSON.stringify(variables), statusCallback });
+  return m.sid;
+}
+
 /** Sends a WhatsApp message or SMS from the configured Twilio sender. Twilio reports delivery to `statusCallback`. */
 export async function sendMessage(to: string, body: string, channel: 'whatsapp' | 'sms', statusCallback?: string) {
   const from = channel === 'whatsapp' ? `whatsapp:${config.TWILIO_WHATSAPP_FROM}` : config.TWILIO_PHONE_NUMBER!;

@@ -2,7 +2,7 @@
  * In-memory mock of the dashboard API with realistic latency and a small live simulator,
  * so every screen works before the backend exists. Swap for the HTTP source with VITE_DATA=http.
  */
-import type { ActivityEvent, Agent, AppInfo, Approval, Billing, Goal, Me, Page, Plan, Stats, Task } from './types.ts';
+import type { StoredFile, ActivityEvent, Agent, AppInfo, Approval, Billing, Goal, Me, Page, Plan, Stats, Task } from './types.ts';
 import type { DataSource, LiveEvent } from './source.ts';
 
 const wait = (ms = 250 + Math.random() * 350) => new Promise((r) => setTimeout(r, ms));
@@ -117,7 +117,8 @@ function resolve(apId: string, status: Approval['status'], via: string[], text: 
 
 /* In the demo there is no phone, so the unlock code shows up in the activity list. */
 const DEMO_CODE = '123456';
-let unlocked = false;
+let unlocked = false, newPhone = '', oldConfirmed = false;
+let demoFiles: StoredFile[] = [{ id: 'file_1', name: 'Sam Rivera resume.pdf', size: 184_320, source: 'whatsapp', createdAt: ago(60 * 30) }];
 const toastDemoCode = () => log('sms', `Demo code: ${DEMO_CODE}`, 'On a real account this goes to your phone');
 
 export const mockSource: DataSource = {
@@ -125,6 +126,16 @@ export const mockSource: DataSource = {
   subscribe(l) { listeners.add(l); startSimulator(); return () => listeners.delete(l); },
   async me() { await wait(); return { ...state.me }; },
   async updateMe(patch) { await wait(300); Object.assign(state.me, patch); return { ...state.me }; },
+  async startPhoneChange(phone) { await wait(400); newPhone = phone; const step = state.me.phone ? 'current' as const : 'new' as const; toastDemoCode(); return { step, ending: (step === 'new' ? phone : state.me.phone).slice(-4) }; },
+  async confirmPhoneChange(code) {
+    await wait(300);
+    if (code !== DEMO_CODE) throw new Error("That code doesn't match.");
+    if (state.me.phone && !oldConfirmed) { oldConfirmed = true; return { step: 'new', ending: newPhone.slice(-4) }; }
+    oldConfirmed = false; Object.assign(state.me, { phone: newPhone, phoneVerified: true }); return 'done';
+  },
+  async files() { await wait(); return [...demoFiles]; },
+  async addFile(file) { await wait(500); const f: StoredFile = { id: id('file'), name: file.name, size: file.size, source: 'dashboard', createdAt: new Date().toISOString() }; demoFiles.unshift(f); return f; },
+  async deleteFile(fileId) { await wait(300); demoFiles = demoFiles.filter((f) => f.id !== fileId); },
   async stats(): Promise<Stats> {
     await wait();
     return { waiting: state.approvals.filter((a) => ['pending', 'calling'].includes(a.status)).length, approvedToday: 9, callsToday: 7, avgDecisionSecs: 14,
@@ -194,6 +205,15 @@ export const mockSource: DataSource = {
   async updateAgent(agId, patch) { await wait(300); const ag = state.agents.find((a) => a.id === agId)!; Object.assign(ag, patch); return { ...ag }; },
   async revokeAgent(agId) { await wait(300); state.agents = state.agents.filter((a) => a.id !== agId); },
   async goals() { await wait(); return state.goals.map((g) => ({ ...g })); },
+  async goal(goalId) {
+    await wait(300);
+    const g = state.goals.find((x) => x.id === goalId)!;
+    return {
+      stopWhen: 'You accept an offer', notes: g.notes, approvals: state.approvals.filter((a) => ['pending', 'calling'].includes(a.status)).slice(0, g.waiting),
+      answers: g.needs.map((n, i) => ({ question: n.question, answer: n.answered ? ['Resume.pdf', 'Backend engineer, remote in Europe'][i] : undefined })),
+      runs: Array.from({ length: g.runs }, (_, i) => ({ id: `run_${i}`, status: 'done' as const, at: ago(60 * (10 + 24 * i)), result: ['Two strong matches; emails are ready for your yes.', 'Nothing new since yesterday.'][i % 2] })),
+    };
+  },
   async createGoal(request) {
     await wait(900);
     const g: Goal = { id: id('goal'), title: request.slice(0, 40), request, status: 'setting_up', cadence: 'daily', runs: 0, createdAt: new Date().toISOString(), apps: [], eachRun: 'Planned from your request.', needs: [{ question: 'A few details first (sent to your WhatsApp).', answered: false }], notes: [], waiting: 0, watching: [] };

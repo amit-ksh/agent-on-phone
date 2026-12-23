@@ -16,6 +16,13 @@
 - The user never hears or reads raw fields (ids, columns, links, tool names), on calls or in messages. Every description of an action comes from `orchestrator/summary.ts`, written from the action itself, never from an agent's `summary`. The full message is read or shown only when they ask ("read it", SHOW).
 - Connected-app tools (`tool_call`) are low risk only when the slug verb is a read AND the provider says readOnlyHint; executors claim the row so an action runs at most once.
 - treg lookups (`agent/lookups.ts`) run only from the hand-checked list in `LOOKUPS`: pure reads, no people or contact data, with a per-call and daily spending cap. treg's own labels are not trusted (its browser agent is labelled "data"). Anything that acts on a website or person must become an approval instead.
+- Files (`files/store.ts`): only WhatsApp, dashboard and the user's Drive can add one. Actions refer to a file by id; the server fills in name, size and sha256, so the exact contents are part of what is approved, and every summary names the file.
+- Website forms (`forms/`): labels, options and the button come from the live page, never from an agent. `submitForm` checks it is the same form, reads the answers back and presses the button once; an unclear outcome is reported as unconfirmed, never as success. kerr never signs in, solves "are you human" checks, or fills in passwords, cards or identity numbers. The browser only reaches public addresses.
+- The phone number changes only through `approvals/phone.ts`: a code from the current phone, then one spoken to the new phone.
+- Calls to a business (`voice/business.ts`) always open by saying it's an AI and for whom, know only the approved goal and `may_share`, and never pay or agree to costs.
+- After 24 hours without a WhatsApp message from the user, only the approved templates may be sent (`notify/whatsapp.ts`); the real message is held. The first reply only opens the chat: it never counts as a yes.
+- Quiet hours (`core/quiet.ts`) hold everything that can wait. Only something the user called urgent may ring then.
+- A task may ask the user one question (`ask_user`); their next message answers it and is never read as an approval.
 - Expired approvals are never executed. `audit_log` is append-only.
 - Every query is scoped by `user_id`.
 
@@ -25,6 +32,6 @@
 - Tests must not need the internet: `pnpm test`. Keep `pnpm typecheck` green.
 - Web: shared UI lives in `packages/ui` (`@pah/ui`); values come from `packages/ui/src/tokens.css`; no raw hex in components; status never by colour alone.
 - Interactive components are built on Radix (`radix-ui`) so they work by keyboard; animate with Motion (`motion/react`) inside `MotionProvider`, which honours reduced motion.
-- Dashboard screens read data only through the `DataSource` in `apps/web/src/app/data` (mock today, HTTP later); never call `fetch` from a page.
+- Dashboard screens read data only through the `DataSource` in `apps/web/src/app/data` (mock today, HTTP later); never call `fetch` from a page. Show query results through `Load` (`components.tsx`), which handles loading and errors.
 - Docs live in `docs/`; update the plan status in `docs/07_Implementation_Plan.md` when finishing an item.
 - No secrets in git (`.env` is ignored; update `.env.example` when adding variables).

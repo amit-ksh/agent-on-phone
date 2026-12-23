@@ -16,7 +16,7 @@ export const queryClient = new QueryClient({ defaultOptions: { queries: { staleT
 
 export const keys = {
   me: ['me'] as const, stats: ['stats'] as const, approvals: (f?: object) => ['approvals', f ?? {}] as const, tasks: ['tasks'] as const,
-  activity: (k?: EventKind) => ['activity', k ?? 'all'] as const, apps: ['apps'] as const, agents: ['agents'] as const, billing: ['billing'] as const, goals: ['goals'] as const,
+  activity: (k?: EventKind) => ['activity', k ?? 'all'] as const, apps: ['apps'] as const, agents: ['agents'] as const, billing: ['billing'] as const, goals: ['goals'] as const, files: ['files'] as const,
 };
 
 export const useMe = () => useQuery({ queryKey: keys.me, queryFn: () => data.me() });
@@ -26,6 +26,8 @@ export const useTasks = () => useQuery({ queryKey: keys.tasks, queryFn: () => da
 export const useApps = () => useQuery({ queryKey: keys.apps, queryFn: () => data.apps() });
 export const useAgents = () => useQuery({ queryKey: keys.agents, queryFn: () => data.agents() });
 export const useGoals = () => useQuery({ queryKey: keys.goals, queryFn: () => data.goals() });
+export const useGoal = (id: string) => useQuery({ queryKey: [...keys.goals, id], queryFn: () => data.goal(id) });
+export const useFiles = () => useQuery({ queryKey: keys.files, queryFn: () => data.files() });
 export const useBilling = () => useQuery({ queryKey: keys.billing, queryFn: () => data.billing() });
 export const useActivity = (kind?: EventKind) => useInfiniteQuery({
   queryKey: keys.activity(kind), queryFn: ({ pageParam }) => data.activity(pageParam, kind), initialPageParam: undefined as string | undefined, getNextPageParam: (p) => p.next,

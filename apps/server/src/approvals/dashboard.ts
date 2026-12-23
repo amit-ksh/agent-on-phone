@@ -3,6 +3,7 @@ import { Action } from '@pah/core';
 import { config } from '../config.ts';
 import { ApiError } from '../core/errors.ts';
 import { getUser } from '../core/users.ts';
+import { withValues } from '../forms/index.ts';
 import { audit, now, one, run } from '../db/index.ts';
 import { codeToPhone } from '../notify/index.ts';
 import { applyEdit, decide, effectiveAction, getApproval, type ApprovalRow } from './engine.ts';
@@ -41,7 +42,7 @@ export async function sendUnlockCode(userId: string, send: typeof codeToPhone = 
   const code = String(randomInt(0, 1_000_000)).padStart(6, '0');
   write(codeKey(userId), { hash: hashCode(userId, code), expires: t + CODE_TTL_MS, tries: 0, sent: [...sent, t] } satisfies Code);
   try {
-    await send(userId, `kerr dashboard code: ${code}. Enter it only in your own dashboard to approve there for 10 minutes. If you didn't ask for this, ignore it: nothing happens without it.`);
+    await send(userId, `kerr dashboard code: ${code}. Enter it only in your own dashboard to approve there for 10 minutes. If you didn't ask for this, ignore it: nothing happens without it.`, code);
   } catch {
     throw new ApiError(502, 'not_sent', 'The code couldn\'t be sent to your phone. Use "Call me now" instead.');
   }
@@ -93,6 +94,13 @@ export async function approveInDashboard(userId: string, id: string, hash: unkno
 export async function editInDashboard(userId: string, id: string, hash: unknown, fields: Record<string, unknown>) {
   const a = open(userId, id, hash);
   const action = effectiveAction(a);
+  if (action.type === 'submit_form') {
+    const values = new Map(Object.entries(fields).map(([k, v]) => [k, String(v)]));
+    if ([...values.keys()].some((k) => !action.payload.fields.some((f) => f.key === k && !f.file))) throw new ApiError(422, 'invalid_edit', "That part of the form can't be changed here.");
+    let payload;
+    try { payload = withValues(action.payload, values); } catch (e) { throw new ApiError(422, 'invalid_edit', `${(e as Error).message}.`); }
+    return applyEdit(a.id, { ...action, payload }, 'dashboard');
+  }
   const target: Record<string, unknown> = { ...(action.type === 'tool_call' ? action.payload.arguments : action.payload) };
   for (const [k, v] of Object.entries(fields)) {
     if (typeof v !== 'string' || !Object.hasOwn(target, k)) throw new ApiError(422, 'invalid_edit', `"${k}" can't be changed here.`);

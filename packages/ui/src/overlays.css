@@ -12,6 +12,7 @@
   background: var(--surface); border-radius: var(--r-lg); box-shadow: var(--shadow-3); padding: var(--s-6);
   display: grid; gap: var(--s-4); animation: content-in var(--t-slow) var(--ease-out);
 }
+.dialog.wide { width: min(760px, calc(100vw - 32px)); }
 .dialog:focus { outline: none; }
 .dialog .close { position: absolute; right: var(--s-3); top: var(--s-3); }
 .dialog .actions { display: flex; justify-content: flex-end; gap: var(--s-2); flex-wrap: wrap; }

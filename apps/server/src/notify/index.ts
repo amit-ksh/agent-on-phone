@@ -3,7 +3,8 @@ import { config, publicUrl } from '../config.ts';
 import { run } from '../db/index.ts';
 import { getUser } from '../core/users.ts';
 import { agentmail } from '../executors/email.ts';
-import { sendMessage, twilioClient } from '../voice/twilio.ts';
+import { sendMessage, sendTemplate, twilioClient } from '../voice/twilio.ts';
+import { claimNudge, holdMessage, mustNudge, whatsAppOpen } from './whatsapp.ts';
 
 /** What to call the message channel in speech and copy ("I've sent it to your WhatsApp"). */
 export const channelName = () => (config.MESSAGE_CHANNEL === 'whatsapp' ? 'WhatsApp' : 'text messages');
@@ -19,15 +20,28 @@ export async function messageUser(userId: string, text: string, opts: { subject?
   // Messages are written as "kerr: …"; the user sees the name they chose.
   if (user.assistant_name !== DEFAULT_ASSISTANT_NAME) text = text.replace(/^kerr(?=[:,])/, user.assistant_name);
   if (user.phone) {
-    const report = config.PUBLIC_BASE_URL ? publicUrl(`/sms/status?user=${encodeURIComponent(userId)}`) : undefined;
+    const report = statusUrl(userId);
+    if (mustNudge(userId) && await nudge(userId, 'update')) { holdMessage(userId, text); return 'whatsapp'; }
     try { await sendMessage(user.phone, text, config.MESSAGE_CHANNEL, report); return config.MESSAGE_CHANNEL; }
     catch (e) { console.warn(`[notify] ${config.MESSAGE_CHANNEL} to user ${userId} failed: ${(e as Error).message}`); }
   }
   return (await emailUser(userId, opts.subject ?? 'A message from kerr', text)) ? 'email' : 'none';
 }
 
+const statusUrl = (userId: string) => (config.PUBLIC_BASE_URL ? publicUrl(`/sms/status?user=${encodeURIComponent(userId)}`) : undefined);
+
+/** Tells the user there is something to see, without saying what, when free-form messages can't be sent. */
+export async function nudge(userId: string, about: 'ask' | 'update'): Promise<boolean> {
+  const user = getUser(userId)!;
+  if (!claimNudge(userId)) return true; // they already have one
+  const template = (about === 'ask' ? config.TWILIO_TEMPLATE_ASK : undefined) ?? config.TWILIO_TEMPLATE_UPDATE!;
+  try { await sendTemplate(user.phone!, template, { 1: user.name === 'there' ? 'there' : user.name.split(' ')[0]!, 2: user.assistant_name }, statusUrl(userId)); return true; }
+  catch (e) { console.warn(`[notify] template to user ${userId} failed: ${(e as Error).message}`); run('DELETE FROM kv WHERE key = ?', `wa-nudge:${userId}`); return false; }
+}
+
 /** A code for the user's phone only: no email fallback, because an agent may be able to read the user's email. */
-export async function codeToPhone(userId: string, text: string): Promise<void> {
+export async function codeToPhone(userId: string, text: string, code?: string): Promise<void> {
+  if (code && config.MESSAGE_CHANNEL === 'whatsapp' && config.TWILIO_TEMPLATE_CODE && !whatsAppOpen(userId)) { await sendTemplate(getUser(userId)!.phone!, config.TWILIO_TEMPLATE_CODE, { 1: code }); return; }
   await sendMessage(getUser(userId)!.phone!, text, config.MESSAGE_CHANNEL);
 }
 

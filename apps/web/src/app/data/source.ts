@@ -1,5 +1,5 @@
 /** The one interface every screen talks to. Mock today; HTTP (same shape) when the backend lands. */
-import type { ActivityEvent, Agent, AppInfo, Approval, Billing, EventKind, Goal, GoalAction, Me, Page, Plan, Stats, Task } from './types.ts';
+import type { ActivityEvent, Agent, AppInfo, Approval, Billing, EventKind, Goal, GoalAction, GoalDetail, Me, Page, PhoneStep, Plan, Stats, StoredFile, Task } from './types.ts';
 import type { Tier } from '@pah/ui';
 
 export type LiveEvent =
@@ -15,6 +15,12 @@ export interface DataSource {
   subscribe(listener: (e: LiveEvent) => void): () => void;
   me(): Promise<Me>;
   updateMe(patch: Partial<Me>): Promise<Me>;
+  /** Changing the number takes a code from the current phone, then one from the new phone. */
+  startPhoneChange(phone: string, via: 'message' | 'call'): Promise<PhoneStep>;
+  confirmPhoneChange(code: string): Promise<PhoneStep | 'done'>;
+  files(): Promise<StoredFile[]>;
+  addFile(file: File): Promise<StoredFile>;
+  deleteFile(id: string): Promise<void>;
   stats(): Promise<Stats>;
   approvals(filter?: { status?: 'waiting' | 'decided' | 'all'; q?: string; tier?: Tier }): Promise<Approval[]>;
   callMe(approvalId: string): Promise<void>;
@@ -39,6 +45,7 @@ export interface DataSource {
   updateAgent(id: string, patch: Partial<Agent>): Promise<Agent>;
   revokeAgent(id: string): Promise<void>;
   goals(): Promise<Goal[]>;
+  goal(id: string): Promise<GoalDetail>;
   createGoal(request: string): Promise<{ id: string }>;
   goalAction(id: string, action: GoalAction): Promise<void>;
   billing(): Promise<Billing>;

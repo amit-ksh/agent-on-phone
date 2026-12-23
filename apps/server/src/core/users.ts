@@ -14,6 +14,7 @@ export interface User {
   paused_until: string | null;
   sms_only: number;
   always_call: number;
+  quiet_hours_json: string | null;
   inbox_id: string | null;
 }
 

@@ -15,6 +15,8 @@ SQLite (`apps/server/src/db/schema.sql`), WAL mode, foreign keys on. IDs are pre
 | `messages` | `channel` (sms/email), `direction`, `provider_message_id`, `provider_thread_id`, `counterparty`, `subject`, `body` | Outbound email rows also drive "known recipients" for risk |
 | `jobs` | `kind`, `payload_json`, `run_at`, `attempts`, `max_attempts`, `locked_until`, `last_error`, `done_at` | Durable queue |
 | `audit_log` | `approval_id`, `action_hash`, `event`, `actor`, `channel`, `detail_json` | **Append-only**: UPDATE/DELETE triggers abort |
+| `files` | `name`, `mime`, `size`, `sha256`, `text`, `bytes`, `source` | The user's own files, to attach to emails and forms |
+| `held_messages` | `text` | WhatsApp messages kept until the user writes again (24-hour rule) |
 | `kv` | `key`, `value` | Receipt signing keys |
 
 ## Approval state machine (`packages/core/src/status.ts`)

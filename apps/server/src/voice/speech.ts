@@ -1,4 +1,4 @@
-import { DEFAULT_ASSISTANT_NAME, type Action } from '@pah/core';
+import { DEFAULT_ASSISTANT_NAME, type Action, type Attachment } from '@pah/core';
 import { appName } from '../integrations/apps.ts';
 
 /**
@@ -8,10 +8,15 @@ import { appName } from '../integrations/apps.ts';
 export const clip = (s: string, n: number) => (s.length > n ? s.slice(0, n).replace(/\s+\S*$/, '') + '…' : s);
 const money = (cents: number, cur: string) => `${(cents / 100).toFixed(2)} ${cur.toUpperCase()}`;
 
+/** ' with resume.pdf attached': files are always mentioned, they leave the user's hands. */
+export const attached = (files?: Attachment[]) => (files?.length ? ` with ${files.map((f) => clip(f.name, 60)).join(' and ')} attached` : '');
+
 export function describeAction(action: Action): string {
   switch (action.type) {
     case 'send_email':
-      return `send an email to ${action.payload.to.join(' and ')}${action.payload.cc?.length ? `, copying ${action.payload.cc.join(' and ')},` : ''} with the subject "${clip(action.payload.subject, 80)}"`;
+      return `send an email to ${action.payload.to.join(' and ')}${action.payload.cc?.length ? `, copying ${action.payload.cc.join(' and ')},` : ''} with the subject "${clip(action.payload.subject, 80)}"${attached(action.payload.attachments)}`;
+    case 'submit_form': return `send the "${clip(action.payload.title, 60)}" form on ${action.payload.site}${attached(action.payload.fields.flatMap((f) => (f.file ? [f.file] : [])))}`;
+    case 'phone_call': return `phone ${clip(action.payload.name, 60)} at ${action.payload.to}`;
     case 'payment':
       return `pay ${money(action.payload.amount_cents, action.payload.currency)} to ${clip(action.payload.payee, 60)}`;
     case 'delete_data': return 'delete data';
@@ -31,11 +36,11 @@ const when = (a: Args) => str(a.start_datetime ?? a.start_time ?? a.start_date ?
 
 /** Spoken templates for the most common tools. Every value is clipped; free text is never read in full here. */
 const TOOL_TEMPLATES: Record<string, (a: Args) => string> = {
-  GMAIL_SEND_EMAIL: (a) => `send an email from your Gmail to ${str(a.recipient_email)} with the subject "${str(a.subject, 80)}"`,
+  GMAIL_SEND_EMAIL: (a) => `send an email from your Gmail to ${str(a.recipient_email)} with the subject "${str(a.subject, 80)}"${a.attachment ? ' with a file attached' : ''}`,
   GMAIL_REPLY_TO_THREAD: (a) => `reply from your Gmail to ${str(a.recipient_email) || 'an email thread'}`,
   GMAIL_CREATE_EMAIL_DRAFT: (a) => `save a Gmail draft to ${str(a.recipient_email)} with the subject "${str(a.subject, 80)}"`,
   GMAIL_MOVE_TO_TRASH: () => 'move an email in your Gmail to the trash',
-  OUTLOOK_SEND_EMAIL: (a) => `send an email from your Outlook to ${str(a.to)} with the subject "${str(a.subject, 80)}"`,
+  OUTLOOK_SEND_EMAIL: (a) => `send an email from your Outlook to ${str(a.to)} with the subject "${str(a.subject, 80)}"${a.attachment ? ' with a file attached' : ''}`,
   SLACK_SEND_MESSAGE: (a) => `post a Slack message in ${str(a.channel, 40)}`,
   SLACK_CHAT_POST_MESSAGE: (a) => `post a Slack message in ${str(a.channel, 40)}`,
   DISCORDBOT_CREATE_MESSAGE: () => 'post a message in a Discord channel',
@@ -73,14 +78,16 @@ export function describeTool(toolkit: string, tool: string, args: Args): string 
 }
 
 /** 'send an email to sam@acme.com', without the subject: for when a summary follows. */
-export const emailTo = (p: { to: string[]; cc?: string[] }) => `send an email to ${p.to.join(' and ')}${p.cc?.length ? `, copying ${p.cc.join(' and ')}` : ''}`;
+export const emailTo = (p: { to: string[]; cc?: string[]; attachments?: Attachment[] }) => `send an email to ${p.to.join(' and ')}${p.cc?.length ? `, copying ${p.cc.join(' and ')}` : ''}${attached(p.attachments)}`;
 
 /** The free text an action would send (an email body, a chat message, an issue), or nothing for other actions. */
 export function messageText(action: Action): string | undefined {
+  if (action.type === 'submit_form') return action.payload.fields.filter((f) => !f.file).map((f) => `${f.label}: ${f.value}`).join('; ').replace(/\s+/g, ' ') || undefined;
+  if (action.type === 'phone_call') return `${action.payload.goal}${action.payload.may_share.length ? ` I may tell them: ${action.payload.may_share.join('; ')}.` : ''}`;
   const args: Args = action.payload;
   const v = action.type === 'send_email' ? action.payload.body
     : action.type === 'tool_call' ? ['body', 'message_body', 'markdown_text', 'text', 'content'].map((k) => (action.payload.arguments as Args)[k]).find((x) => typeof x === 'string')
-    : args.body ?? args.text;
+    : args.body ?? args.text ?? args.command;
   if (typeof v !== 'string') return undefined;
   return v.replace(/<(style|script)[\s\S]*?<\/\1>/gi, ' ').replace(/<[a-z/][^>]*>/gi, ' ').replace(/\s+/g, ' ').trim() || undefined;
 }
@@ -102,6 +109,8 @@ export function callTopic(action: Action): string {
   switch (action.type) {
     case 'send_email': return 'an email that needs your okay';
     case 'payment': return 'a payment that needs your okay';
+    case 'submit_form': return 'a form that needs your okay';
+    case 'phone_call': return 'a call I can make for you';
     case 'tool_call': return `something in ${appName(action.payload.toolkit)} that needs your okay`;
     default: return 'a request that needs your okay';
   }

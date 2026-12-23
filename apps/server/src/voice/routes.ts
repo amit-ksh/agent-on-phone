@@ -6,8 +6,10 @@ import { getCall, getCallBySid, issueRelayPass, recordCall, updateCall, type Cal
 import { callTopic, greeting } from './speech.ts';
 import { conversationRelayTwiml, sayTwiml, validTwilioSignature } from './twilio.ts';
 import { messageFailed, messageUser } from '../notify/index.ts';
+import { heardOnWhatsApp, isJustOpening, takeHeld, whatsAppOpen } from '../notify/whatsapp.ts';
+import { businessGreeting, finishBusinessCall } from './business.ts';
 import { handleUserMessage, MAX_FILES, readTwilioMedia } from '../goals/inbound.ts';
-import { afterMissedCall, heardOnWhatsApp, waitingApprovals } from '../orchestrator/index.ts';
+import { afterMissedCall, showAgain, waitingApprovals } from '../orchestrator/index.ts';
 import type { InboundFile } from '../agent/files.ts';
 
 type TwilioReq = FastifyRequest<{ Body: Record<string, string>; Querystring: Record<string, string> }>;
@@ -17,7 +19,8 @@ function verified(req: TwilioReq) {
 }
 
 /** An unanswered call becomes a message; kerr doesn't keep ringing. */
-function missed(call: CallRow) {
+function missed(call: CallRow, why: string) {
+  if (call.purpose === 'business') return void finishBusinessCall(call.id, why);
   if (!call.user_id || call.direction !== 'outbound') return;
   if (call.purpose === 'approval' || call.purpose === 'review') afterMissedCall(call.user_id, call.approval_id);
   if (call.purpose === 'report' && call.task_id) enqueue('report.message', { taskId: call.task_id });
@@ -49,8 +52,14 @@ export async function voiceRoutes(app: FastifyInstance) {
     updateCall(call.id, { answered_by: answeredBy, status: 'answered' });
     if (answeredBy.startsWith('machine') || answeredBy === 'fax') {
       updateCall(call.id, { outcome: 'voicemail' });
-      missed(call);
-      return xml(reply, sayTwiml(greeting.voicemail));
+      missed(call, 'voicemail');
+      return xml(reply, call.purpose === 'business' ? '<?xml version="1.0" encoding="UTF-8"?><Response><Hangup/></Response>' : sayTwiml(greeting.voicemail));
+    }
+    if (call.purpose === 'business') {
+      const a = getApproval(call.approval_id ?? '');
+      const action = a && effectiveAction(a);
+      if (action?.type !== 'phone_call') return xml(reply, sayTwiml('Goodbye.'));
+      return xml(reply, conversationRelayTwiml({ greeting: businessGreeting(call.user_id!, action.payload.name), assistant: 'kerr', params: { pass: issueRelayPass(call.id) } }));
     }
     const { name, assistant_name: as } = getUser(call.user_id!)!;
     const g = call.purpose === 'review' ? greeting.review(name, as, waitingApprovals(call.user_id ?? '').length)
@@ -67,7 +76,8 @@ export async function voiceRoutes(app: FastifyInstance) {
     if (call) {
       const status = req.body.CallStatus ?? 'unknown';
       updateCall(call.id, { status, ...(req.body.CallDuration ? { duration_s: Number(req.body.CallDuration) } : {}) });
-      if (['no-answer', 'busy', 'failed', 'canceled'].includes(status)) missed(call);
+      if (['no-answer', 'busy', 'failed', 'canceled'].includes(status)) missed(call, status);
+      else if (status === 'completed' && call.purpose === 'business') setTimeout(() => void finishBusinessCall(call.id), 3000).unref(); // normally the relay has already reported
     }
     return reply.code(204).send();
   });
@@ -90,11 +100,19 @@ export async function voiceRoutes(app: FastifyInstance) {
     const from = req.body.From ?? '';
     const user = userByPhone(from.replace(/^whatsapp:/, ''));
     if (user) {
-      if (from.startsWith('whatsapp:')) heardOnWhatsApp(user.id);
+      if (from.startsWith('whatsapp:')) {
+        // They are back after a while: first what was kept for them. A bare "yes" answers the notice, not something unseen.
+        const wasQuiet = !whatsAppOpen(user.id);
+        heardOnWhatsApp(user.id);
+        const held = takeHeld(user.id);
+        if (held.length) await messageUser(user.id, held.join('\n\n').slice(0, 1500)).catch(() => {});
+        if (wasQuiet && showAgain(user.id, req.body.Body ?? '')) return xml(reply, '<?xml version="1.0" encoding="UTF-8"?><Response/>');
+        if (held.length && isJustOpening(req.body.Body ?? '')) return xml(reply, '<?xml version="1.0" encoding="UTF-8"?><Response/>');
+      }
       const files: InboundFile[] = [];
       for (let i = 0; i < Math.min(Number(req.body.NumMedia ?? 0), MAX_FILES); i++) {
         const f = await readTwilioMedia(req.body[`MediaUrl${i}`] ?? '', req.body[`MediaContentType${i}`] ?? '', `attachment ${i + 1}`).catch(() => null);
-        if (f?.text) files.push(f);
+        if (f) files.push(f);
       }
       const answer = await handleUserMessage(user.id, (req.body.Body ?? '').trim(), files, from.startsWith('whatsapp:') ? 'whatsapp' : 'sms');
       if (answer) await messageUser(user.id, answer).catch(() => {});

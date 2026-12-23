@@ -7,26 +7,27 @@
  *  - results are grouped too (outbox.ts), and every line is a plain summary (summary.ts).
  * Which channel to use is decided by the fixed rules in `chooseRoute`; AI only judges how urgent a request is (triage.ts).
  */
-import { config } from '../config.ts';
 import { all, now, one, run } from '../db/index.ts';
 import { editByInstruction } from '../approvals/edit.ts';
 import { decide, effectiveAction, getApproval, setStatus, type ApprovalRow } from '../approvals/engine.ts';
 import { getUser, type User } from '../core/users.ts';
 import { enqueue, enqueueOnce, registerJob } from '../jobs/queue.ts';
-import { messageUser } from '../notify/index.ts';
+import { messageUser, nudge } from '../notify/index.ts';
+import { holdMessage, isJustOpening, mustNudge, whatsAppOpen } from '../notify/whatsapp.ts';
+import { holdFor } from '../core/quiet.ts';
 import { placeCall } from '../voice/calls.ts';
 import { messageText } from '../voice/speech.ts';
-import { registerOutboxJobs } from './outbox.ts';
+import { registerOutboxJobs, tell } from './outbox.ts';
 import { parseReply, soundsLikeAnswer } from './replies.ts';
 import { explain, oneLine, whatChanged } from './summary.ts';
+
+export { heardOnWhatsApp } from '../notify/whatsapp.ts';
 
 const MAX_ITEMS = 8;
 const HOUR = 3600_000;
 /** Calls kerr makes on its own accord, not counting urgent, high-risk or requested ones. */
 const CALLS_PER_DAY = 3;
 const CALL_GAP_MS = 2 * HOUR;
-/** WhatsApp lets us write freely for 24 hours after the user's last message. */
-const WHATSAPP_WINDOW_MS = 23.5 * HOUR;
 
 /* ── What is waiting ────────────────────────────────────── */
 
@@ -34,21 +35,13 @@ export const waitingApprovals = (userId: string) => all<ApprovalRow>(
   "SELECT * FROM approvals WHERE user_id = ? AND status = 'pending' AND expires_at > ? ORDER BY created_at", userId, now());
 
 const isGoalItem = (a: ApprovalRow) => !!one("SELECT 1 FROM goal_links WHERE kind = 'approval' AND ref_id = ?", a.id);
-const isUrgent = (a: ApprovalRow) => Date.parse(a.expires_at) - Date.parse(a.created_at) <= 15 * 60_000
-  || !!one('SELECT 1 FROM tasks WHERE id = ? AND urgent = 1', a.task_id);
+/** The user said it can't wait. */
+const userUrgent = (a: ApprovalRow) => !!one('SELECT 1 FROM tasks WHERE id = ? AND urgent = 1', a.task_id);
+const isUrgent = (a: ApprovalRow) => Date.parse(a.expires_at) - Date.parse(a.created_at) <= 15 * 60_000 || userUrgent(a);
 
 /** "I'll handle this one myself": it stays in the dashboard, but kerr doesn't ask or call about it again. */
 export const hold = (approvalId: string) => run('INSERT OR IGNORE INTO kv (key, value) VALUES (?, ?)', `held:${approvalId}`, now());
 const toAsk = (userId: string) => waitingApprovals(userId).filter((a) => !one('SELECT 1 FROM kv WHERE key = ?', `held:${a.id}`));
-
-/** Remembers that the user wrote on WhatsApp just now, which opens the window for free-form messages. */
-export const heardOnWhatsApp = (userId: string) => run('INSERT INTO kv (key, value) VALUES (?, ?) ON CONFLICT (key) DO UPDATE SET value = excluded.value', `wa-in:${userId}`, now());
-function whatsAppOpen(userId: string) {
-  if (config.MESSAGE_CHANNEL !== 'whatsapp') return false;
-  const last = one<{ value: string }>('SELECT value FROM kv WHERE key = ?', `wa-in:${userId}`)?.value
-    ?? one<{ at: string | null }>("SELECT MAX(created_at) at FROM tasks WHERE user_id = ? AND source = 'whatsapp'", userId)?.at;
-  return !!last && Date.parse(last) > Date.now() - WHATSAPP_WINDOW_MS;
-}
 
 /* ── Which channel ──────────────────────────────────────── */
 
@@ -73,7 +66,7 @@ const autoCalls = (userId: string) => (JSON.parse(one<{ value: string }>('SELECT
 const autoCallsLeft = (userId: string) => { const c = autoCalls(userId); return c.length < CALLS_PER_DAY && (c.at(-1) ?? 0) < Date.now() - CALL_GAP_MS; };
 
 function onACall(userId: string) {
-  return !!one("SELECT 1 FROM calls WHERE user_id = ? AND created_at > ? AND status IN ('initiated','queued','ringing','answered','in-progress')", userId, new Date(Date.now() - 10 * 60_000).toISOString());
+  return !!one("SELECT 1 FROM calls WHERE user_id = ? AND created_at > ? AND purpose != 'business' AND status IN ('initiated','queued','ringing','answered','in-progress')", userId, new Date(Date.now() - 10 * 60_000).toISOString());
 }
 
 /* ── Asking by message ──────────────────────────────────── */
@@ -120,17 +113,31 @@ export async function reachOut(userId: string, o: { lead?: string; by?: 'message
   const fresh = toAsk(userId).filter((a) => o.again || !has(asked, a));
   if (!fresh.length) { if (o.lead) await messageUser(userId, `kerr: ${o.lead}`.slice(0, 1200)); return; }
 
-  const route = o.by ?? chooseRoute({
-    mode: callMode(user), canCall: canCall(user), canAnswerByMessage: whatsAppOpen(userId),
+  // Quiet hours: what can wait does. Only something the user called urgent may ring; short-lived requests are messaged.
+  const quiet = holdFor(user);
+  if (quiet && !o.again && !fresh.some(isUrgent)) {
+    if (o.lead) tell(userId, o.lead);
+    enqueueOnce('reach.ask', { userId, by: 'message' }, { delaySeconds: quiet });
+    return;
+  }
+  const by = o.by ?? (quiet && !fresh.some(userUrgent) ? 'message' : undefined);
+
+  const route = by ?? chooseRoute({
+    mode: callMode(user), canCall: canCall(user), canAnswerByMessage: whatsAppOpen(userId) || mustNudge(userId),
     urgent: fresh.some(isUrgent), highRisk: fresh.some((a) => a.tier === 'high'), onlyGoals: fresh.every(isGoalItem), autoCallsLeft: autoCallsLeft(userId),
   });
   if (route === 'call') {
     if (o.lead) await messageUser(userId, `kerr: ${o.lead}`.slice(0, 1200)).catch(() => {});
     if (await ring(userId)) return;
   }
-  const text = await composeAsk(userId, o.lead);
-  if (!text) return;
-  await messageUser(userId, text.slice(0, 1550), { subject: 'Your yes is needed' });
+  // After a day without a message from the user, WhatsApp only delivers a notice; the list follows when they reply.
+  if (mustNudge(userId) && await nudge(userId, 'ask')) {
+    if (o.lead) holdMessage(userId, `kerr: ${o.lead}`.slice(0, 1200));
+  } else {
+    const text = await composeAsk(userId, o.lead);
+    if (!text) return;
+    await messageUser(userId, text.slice(0, 1550), { subject: 'Your yes is needed' });
+  }
 
   // If a one-off request gets no answer, one call later on is worth it. Goals just wait for the next message.
   const direct = fresh.filter((a) => !isGoalItem(a));
@@ -138,6 +145,17 @@ export async function reachOut(userId: string, o: { lead?: string; by?: 'message
     const lifetime = Math.min(...direct.map((a) => Date.parse(a.expires_at) - Date.now()));
     enqueueOnce('reach.escalate', { userId }, { delaySeconds: Math.round(Math.max(120_000, Math.min(lifetime / 2, 3 * HOUR)) / 1000) });
   }
+}
+
+/**
+ * The user wrote for the first time in a day: show them what is waiting. Returns true if their message was only an
+ * answer to the notice ("yes", "show me"), which must not count as a yes to something they haven't seen.
+ */
+export function showAgain(userId: string, text: string): boolean {
+  if (!toAsk(userId).length) return false;
+  run("UPDATE asks SET status = 'closed' WHERE user_id = ? AND status = 'open'", userId);
+  enqueueOnce('reach.ask', { userId, by: 'message', again: true });
+  return isJustOpening(text) || !!parseReply(text, MAX_ITEMS);
 }
 
 /* ── Calling ────────────────────────────────────────────── */
@@ -244,7 +262,8 @@ function current(i: AskItem, cancelling = false): ApprovalRow | string {
 async function show(i: AskItem) {
   const a = getApproval(i.id)!;
   const action = effectiveAction(a);
-  const text = action.type === 'send_email' ? `To: ${[...action.payload.to, ...(action.payload.cc ?? [])].join(', ')}\nSubject: ${action.payload.subject}\n\n${action.payload.body}` : messageText(action);
+  const text = action.type === 'send_email' ? `To: ${[...action.payload.to, ...(action.payload.cc ?? [])].join(', ')}\nSubject: ${action.payload.subject}${action.payload.attachments ? `\nAttached: ${action.payload.attachments.map((f) => f.name).join(', ')}` : ''}\n\n${action.payload.body}`
+    : action.type === 'submit_form' ? `${action.payload.title}\n${action.payload.url}\n\n${action.payload.fields.map((f) => `${f.label}: ${f.value}`).join('\n')}` : messageText(action);
   if (!text) return explain(action);
   return text.length > 1300 ? `${text.slice(0, 1300)}…\n\nThe rest is in your dashboard.` : text;
 }
@@ -258,6 +277,8 @@ export function registerOrchestratorJobs() {
   registerJob('reach.escalate', async ({ userId }) => {
     const user = getUser(userId)!;
     const direct = toAsk(userId).filter((a) => !isGoalItem(a));
+    const quiet = holdFor(user);
+    if (quiet && !direct.some(userUrgent)) { enqueueOnce('reach.escalate', { userId }, { delaySeconds: quiet }); return; }
     if (direct.length && callMode(user) !== 'never' && canCall(user) && autoCallsLeft(userId)) await ring(userId);
   });
   // Jobs booked before the orchestrator existed.

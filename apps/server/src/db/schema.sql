@@ -172,6 +172,27 @@ CREATE TABLE IF NOT EXISTS outbox ( -- results waiting to go out together in one
   created_at TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ','now'))
 );
 
+CREATE TABLE IF NOT EXISTS held_messages ( -- WhatsApp messages waiting for the user to write first (notify/whatsapp.ts)
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  user_id TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+  text TEXT NOT NULL,
+  created_at TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ','now'))
+);
+
+CREATE TABLE IF NOT EXISTS files (   -- the user's own files, to attach to emails and forms (files/store.ts)
+  id TEXT PRIMARY KEY,
+  user_id TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+  name TEXT NOT NULL,
+  mime TEXT NOT NULL,
+  size INTEGER NOT NULL,
+  sha256 TEXT NOT NULL,
+  text TEXT NOT NULL DEFAULT '',     -- what it says, for the worker to read
+  bytes BLOB NOT NULL,
+  source TEXT NOT NULL CHECK (source IN ('whatsapp','dashboard','googledrive')),
+  created_at TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ','now')),
+  UNIQUE (user_id, sha256)
+);
+
 CREATE TABLE IF NOT EXISTS kv (key TEXT PRIMARY KEY, value TEXT NOT NULL);
 
 CREATE TABLE IF NOT EXISTS connect_links (   -- one-use sign-in links sent to the user's phone

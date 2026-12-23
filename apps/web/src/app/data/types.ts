@@ -12,8 +12,8 @@ export interface Approval {
 
 export interface EditableField { key: string; label: string; value: string; long: boolean }
 
-export type TaskStatus = 'queued' | 'running' | 'waiting_approval' | 'waiting_connection' | 'done' | 'failed' | 'cancelled';
-export interface Task { id: string; prompt: string; status: TaskStatus; source: 'web' | 'call' | 'sms' | 'agent'; steps: string[]; reply?: string; createdAt: string; approvalId?: string }
+export type TaskStatus = 'queued' | 'running' | 'waiting_approval' | 'waiting_connection' | 'waiting_answer' | 'done' | 'failed' | 'cancelled';
+export interface Task { id: string; prompt: string; status: TaskStatus; source: 'web' | 'call' | 'sms' | 'whatsapp' | 'email' | 'agent'; steps: string[]; reply?: string; createdAt: string; approvalId?: string }
 
 export type EventKind = 'approval' | 'call' | 'executed' | 'failed' | 'task' | 'app' | 'sms';
 export interface ActivityEvent { id: string; kind: EventKind; title: string; detail?: string; at: string; agent?: string }
@@ -28,6 +28,11 @@ export interface Me {
   preset: Preset; pausedUntil?: string; /** When kerr may phone: only if it matters, for every approval, or never. */
   calls: 'smart' | 'always' | 'never'; quietHours?: { from: string; to: string }; receipts: boolean;
 }
+
+/** One of the user's own files, for emails and forms. */
+export interface StoredFile { id: string; name: string; size: number; source: 'whatsapp' | 'dashboard' | 'googledrive'; createdAt: string }
+/** Where the code for a number change went: the current number first, then the new one. */
+export interface PhoneStep { step: 'current' | 'new'; ending: string }
 
 export interface Plan { id: 'free' | 'pro' | 'team'; name: string; price: string; calls: number; apps: number | 'all' }
 export interface Billing {
@@ -47,5 +52,10 @@ export interface Goal {
   needs: Array<{ question: string; answered: boolean }>; notes: string[]; waiting: number;
   /** Pages or searches kerr keeps an eye on; a change starts a run early. */
   watching: string[];
+}
+/** Everything about one goal, for its dialog. */
+export interface GoalDetail {
+  stopWhen?: string; answers: Array<{ question: string; answer?: string }>; notes: string[]; approvals: Approval[];
+  runs: Array<{ id: string; status: TaskStatus; at: string; result?: string }>;
 }
 export type GoalAction = 'pause' | 'resume' | 'stop' | 'run';

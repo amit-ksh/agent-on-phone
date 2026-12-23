@@ -5,7 +5,7 @@ import { bus } from '../events.ts';
 import { getUser } from '../core/users.ts';
 import { twilioClient } from './twilio.ts';
 
-export type CallPurpose = 'intake' | 'approval' | 'test' | 'report' | 'review';
+export type CallPurpose = 'intake' | 'approval' | 'test' | 'report' | 'review' | 'business';
 
 export interface CallRow { id: string; user_id: string | null; direction: string; call_sid: string | null; approval_id: string | null; task_id: string | null; purpose: CallPurpose; status: string; attempt: number; transcript_json: string }
 

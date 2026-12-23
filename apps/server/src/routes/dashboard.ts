@@ -8,7 +8,11 @@ import { OWNER_ID, getUser } from '../core/users.ts';
 import { createAgentWithKey, revokeAgent } from '../core/apikeys.ts';
 import { approvalView, cancelApproval, getApproval } from '../approvals/engine.ts';
 import { approveInDashboard, editInDashboard, sendUnlockCode, unlock } from '../approvals/dashboard.ts';
+import { confirmPhoneChange, startPhoneChange } from '../approvals/phone.ts';
 import { ApiError } from '../core/errors.ts';
+import { validQuietHours, validTimeZone } from '../core/quiet.ts';
+import { fileKind, MAX_FILE_BYTES, readFileText } from '../agent/files.ts';
+import { deleteFile, listFiles, saveFile } from '../files/store.ts';
 import { createTask } from '../agent/tasks.ts';
 import { placeCall } from '../voice/calls.ts';
 import { APP_CATALOGUE, apps } from '../integrations/apps.ts';
@@ -35,7 +39,7 @@ export async function dashboardRoutes(app: FastifyInstance) {
       return { ...u, assistant_number: config.TWILIO_PHONE_NUMBER, inbox: u.inbox_id, public_url: config.PUBLIC_BASE_URL ?? null, message_channel: config.MESSAGE_CHANNEL, whatsapp_from: config.TWILIO_WHATSAPP_FROM };
     });
 
-    api.patch<{ Body: { name?: string; assistant_name?: string; email?: string; phone?: string; safety_preset?: string; sms_only?: boolean; always_call?: boolean; paused_minutes?: number } }>('/me', async (req, reply) => {
+    api.patch<{ Body: { name?: string; assistant_name?: string; email?: string; phone?: string; safety_preset?: string; sms_only?: boolean; always_call?: boolean; paused_minutes?: number; timezone?: string; quiet_hours?: { from: string; to: string } | null } }>('/me', async (req, reply) => {
       const b = req.body ?? {};
       if (b.assistant_name !== undefined) {
         const c = checkAssistantName(String(b.assistant_name));
@@ -47,10 +51,12 @@ export async function dashboardRoutes(app: FastifyInstance) {
         if (b.email && !/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(b.email)) return reply.code(400).send({ error: 'invalid email' });
         run('UPDATE users SET email = ? WHERE id = ?', b.email || null, OWNER_ID);
       }
-      // Single-owner draft: the dashboard is token-protected, so the owner's number counts as verified.
-      if (b.phone !== undefined) {
-        if (!/^\+[1-9]\d{6,14}$/.test(b.phone)) return reply.code(400).send({ error: 'phone must be in +E.164 format' });
-        run('UPDATE users SET phone = ?, phone_verified_at = ? WHERE id = ?', b.phone, new Date().toISOString(), OWNER_ID);
+      // Approvals and codes go to this number, so it only changes with codes (approvals/phone.ts).
+      if (b.phone !== undefined) return reply.code(403).send({ error: 'Changing your number needs a code from your phone.', code: 'code_required' });
+      if (b.timezone && validTimeZone(b.timezone)) run('UPDATE users SET timezone = ? WHERE id = ?', b.timezone, OWNER_ID);
+      if (b.quiet_hours !== undefined) {
+        if (b.quiet_hours && !validQuietHours(b.quiet_hours)) return reply.code(400).send({ error: 'Pick a start and end time.' });
+        run('UPDATE users SET quiet_hours_json = ? WHERE id = ?', b.quiet_hours ? JSON.stringify({ from: b.quiet_hours.from, to: b.quiet_hours.to }) : null, OWNER_ID);
       }
       if (b.safety_preset && ['cautious', 'balanced', 'custom'].includes(b.safety_preset)) run('UPDATE users SET safety_preset = ? WHERE id = ?', b.safety_preset, OWNER_ID);
       if (b.sms_only !== undefined) run('UPDATE users SET sms_only = ? WHERE id = ?', b.sms_only ? 1 : 0, OWNER_ID);
@@ -134,6 +140,22 @@ export async function dashboardRoutes(app: FastifyInstance) {
         throw e;
       }
     };
+    api.post<{ Body: { phone?: string; via?: string } }>('/me/phone', async (req, reply) => answer(reply, () => startPhoneChange(OWNER_ID, String(req.body?.phone ?? ''), req.body?.via === 'call' ? 'call' : 'message')));
+    api.post<{ Body: { code?: string } }>('/me/phone/confirm', async (req, reply) => answer(reply, () => confirmPhoneChange(OWNER_ID, String(req.body?.code ?? ''))));
+
+    /** The user's own files, to attach to emails and forms. */
+    const fileView = (f: ReturnType<typeof listFiles>[number]) => ({ id: f.id, name: f.name, size: f.size, source: f.source, created_at: f.created_at });
+    api.get('/files', async () => listFiles(OWNER_ID).map(fileView));
+    api.post<{ Body: { name?: string; type?: string; data?: string } }>('/files', { bodyLimit: Math.ceil(MAX_FILE_BYTES * 1.4) }, async (req, reply) => answer(reply, async () => {
+      const bytes = new Uint8Array(Buffer.from(String(req.body?.data ?? ''), 'base64'));
+      const kind = fileKind(String(req.body?.name ?? ''), String(req.body?.type ?? ''));
+      if (!kind) throw new ApiError(415, 'bad_type', 'kerr can keep PDF, Word, Excel, PowerPoint, text files and photos.');
+      if (!bytes.byteLength || bytes.byteLength > MAX_FILE_BYTES) throw new ApiError(413, 'too_large', 'Files can be up to 5 MB.');
+      const text = await readFileText(bytes, kind.name, kind.mime).then((f) => f?.text ?? '', () => '');
+      return fileView(saveFile({ userId: OWNER_ID, name: kind.name, mime: kind.mime, bytes, text, source: 'dashboard' }));
+    }));
+    api.delete<{ Params: { id: string } }>('/files/:id', async (req, reply) => (deleteFile(OWNER_ID, req.params.id) ? { ok: true } : reply.code(404).send({ error: 'That file no longer exists.' })));
+
     api.post('/approvals/unlock/code', async (_req, reply) => answer(reply, () => sendUnlockCode(OWNER_ID)));
     api.post<{ Body: { code?: string } }>('/approvals/unlock', async (req, reply) => answer(reply, () => unlock(OWNER_ID, String(req.body?.code ?? ''))));
     api.post<{ Params: { id: string }; Body: { hash?: string } }>('/approvals/:id/approve', async (req, reply) =>
@@ -202,6 +224,21 @@ export async function dashboardRoutes(app: FastifyInstance) {
         watching: plan.watch.map((w) => w.url ?? w.search!),
       };
     }));
+    /** One goal with its answers, runs and everything it asked for. */
+    api.get<{ Params: { id: string } }>('/goals/:id', async (req, reply) => {
+      const g = one<GoalRow>('SELECT * FROM goals WHERE id = ? AND user_id = ?', req.params.id, OWNER_ID);
+      if (!g) return reply.code(404).send({ error: 'That goal no longer exists.' });
+      const plan = planOf(g), answers = answersOf(g);
+      const linked = (kind: 'run' | 'approval', limit: number) => all<{ ref_id: string }>('SELECT ref_id FROM goal_links WHERE goal_id = ? AND kind = ? ORDER BY created_at DESC, rowid DESC LIMIT ?', g.id, kind, limit).map((l) => l.ref_id);
+      const assistant = getUser(OWNER_ID)!.assistant_name;
+      return {
+        stop_when: plan.stop_when ?? null, notes: memoryOf(g).slice(-50).reverse(),
+        answers: plan.needs.map((n) => ({ question: n.question, answer: answers[n.key]?.replace(/^\[([^\]\n]+)\]\n[\s\S]*$/, 'File: $1').slice(0, 400) })),
+        approvals: linked('approval', 30).map((id) => getApproval(id)).filter((a) => !!a).map((a) => ({ ...approvalView(a), agent: assistant })),
+        runs: linked('run', 20).map((id) => one<{ id: string; status: string; created_at: string; result_json: string | null }>('SELECT id, status, created_at, result_json FROM tasks WHERE id = ?', id)).filter((t) => !!t)
+          .map(({ result_json, ...t }) => ({ ...t, result: result_json ? (JSON.parse(result_json) as { spoken?: string }).spoken ?? null : null })),
+      };
+    });
     api.post<{ Body: { request: string } }>('/goals', async (req, reply) => {
       const request = String(req.body?.request ?? '').trim().slice(0, 4000);
       if (request.length < 8) return reply.code(400).send({ error: 'Describe the goal in a sentence or two' });
@@ -242,6 +279,8 @@ const EVENT_TEXT: Record<string, { kind: string; verb: string }> = {
   'approval.expired': { kind: 'approval', verb: 'Expired, not run' },
   'action.executed': { kind: 'executed', verb: 'Done' },
   'action.failed': { kind: 'failed', verb: 'Failed' },
+  'phone.changed': { kind: 'app', verb: 'Your phone number was changed' },
+  'phone.code_wrong': { kind: 'failed', verb: 'Wrong code while changing your number' },
 };
 function describeEvent(r: { event: string; channel: string | null; summary: string | null }) {
   const t = EVENT_TEXT[r.event] ?? { kind: r.event.startsWith('call') ? 'call' : r.event.startsWith('key') || r.event.startsWith('app') ? 'app' : 'approval', verb: r.event.replace(/[._]/g, ' ') };

@@ -1,6 +1,6 @@
-import { useEffect, useState, type ReactNode } from 'react';
-import { AppLogo, ApprovalCard, Button, Card, Field, Input, Menu, Orb, Sheet, Status, Textarea, TierBadge, Typing, Waveform, motion, toast, type ApprovalView } from '@pah/ui';
-import { AlertTriangle, Check, CheckCircle2, Copy, Link2, MessageSquare, MoreHorizontal, Pencil, Phone, PhoneCall, Plug, Sparkles, XCircle } from 'lucide-react';
+import { Component, useEffect, useId, useState, type ReactNode } from 'react';
+import { AppLogo, ApprovalCard, Button, Card, Empty, Field, Input, Menu, Orb, Sheet, Status, Textarea, TierBadge, Typing, Waveform, motion, toast, type ApprovalView } from '@pah/ui';
+import { AlertTriangle, Check, CheckCircle2, ChevronDown, Copy, ExternalLink, FileText, Link2, MessageSquare, MoreHorizontal, Pencil, Phone, PhoneCall, Plug, RotateCw, Sparkles, XCircle } from 'lucide-react';
 import { data, keys, useAction, useApprovals, useMe, type ActivityEvent, type Approval, type Task } from './data/index.ts';
 import { timeAgo } from './util.ts';
 
@@ -8,6 +8,41 @@ export const toView = (a: Approval): ApprovalView => ({
   id: a.id, summary: a.summary, tier: a.tier, status: a.status, agent: a.agent, app: a.app?.name, fields: a.fields, body: a.body,
   hash: a.hash, reasons: a.reasons, via: a.via, when: timeAgo(a.createdAt), result: a.result,
 });
+/** What a page shows when something couldn't be loaded: what, why, and a way to try again. */
+export function LoadError({ what, error, retrying, onRetry }: { what: string; error: unknown; retrying?: boolean; onRetry: () => void }) {
+  return (
+    <div role="alert">
+      <Empty icon={<AlertTriangle size={26} aria-hidden="true" />} title={`Couldn't load ${what}`} action={<Button size="sm" variant="secondary" loading={retrying} onClick={onRetry}><RotateCw /> Try again</Button>}>
+        {(error as Error | null)?.message ?? 'Something went wrong.'}
+      </Empty>
+    </div>
+  );
+}
+
+interface Query<T> { data: T | undefined; error: unknown; isFetching: boolean; refetch: () => unknown }
+/** Shows a query's result, a placeholder while it loads, or an error. Data already on screen stays there if a refresh fails. */
+export function Load<T>({ q, what, skeleton, children }: { q: Query<T>; what: string; skeleton: ReactNode; children: (data: T) => ReactNode }) {
+  if (q.data !== undefined) return <>{children(q.data)}</>;
+  if (q.error) return <LoadError what={what} error={q.error} retrying={q.isFetching} onRetry={() => void q.refetch()} />;
+  return <div className="stack" role="status" aria-label={`Loading ${what}`}>{skeleton}</div>;
+}
+
+/** Catches a page that crashes or whose code can't be downloaded, so the rest of the dashboard keeps working. */
+export class PageBoundary extends Component<{ children: ReactNode }, { error: Error | null }> {
+  state = { error: null as Error | null };
+  static getDerivedStateFromError(error: Error) { return { error }; }
+  render() {
+    if (!this.state.error) return this.props.children;
+    return (
+      <div className="page" role="alert">
+        <Empty icon={<AlertTriangle size={26} aria-hidden="true" />} title="This page stopped working" action={<Button size="sm" variant="secondary" onClick={() => window.location.reload()}><RotateCw /> Reload</Button>}>
+          Nothing was lost. Reload the page to continue.
+        </Empty>
+      </div>
+    );
+  }
+}
+
 export const isOpen = (a: Approval) => a.status === 'pending' || a.status === 'calling';
 
 export function useApprovalActions() {
@@ -22,7 +57,7 @@ export function ApprovalRow({ a, onOpen }: { a: Approval; onOpen: (a: Approval) 
   return (
     <motion.li layout initial={{ opacity: 0, y: 8 }} animate={{ opacity: 1, y: 0 }} exit={{ opacity: 0, scale: 0.98 }} transition={{ duration: 0.35 }} className={`ap-row ${a.status === 'calling' ? 'is-calling' : ''}`}>
       <button className="ap-main" onClick={() => onOpen(a)} aria-label={`${a.summary}. ${a.tier} risk. Open details`}>
-        {a.app ? <AppLogo slug={a.app.slug} name={a.app.name} size={36} /> : <span className="app-mark"><Sparkles size={16} /></span>}
+        {a.app?.slug === 'form' ? <span className="app-mark"><FileText size={16} /></span> : a.app?.slug === 'phone' ? <span className="app-mark"><Phone size={16} /></span> : a.app ? <AppLogo slug={a.app.slug} name={a.app.name} size={36} /> : <span className="app-mark"><Sparkles size={16} /></span>}
         <span className="ap-text">
           <span className="ap-title">{a.summary}</span>
           <span className="caption">{a.agent}{a.app ? ` · ${a.app.name}` : ''} · {timeAgo(a.createdAt)}</span>
@@ -157,20 +192,41 @@ export function LiveCall({ a, phone }: { a: Approval; phone?: string }) {
   );
 }
 
+const STATE_TEXT: Partial<Record<Task['status'], string>> = {
+  queued: 'Starting…', running: 'Working on it…', waiting_approval: 'Waiting for your yes.',
+  waiting_connection: 'Waiting for you to connect an app.', waiting_answer: 'Waiting for your answer on WhatsApp.', failed: "This didn't work.", cancelled: 'Cancelled. Nothing was done.', done: 'Done.',
+};
+const VIA: Record<Task['source'], string> = { web: 'dashboard', call: 'call', sms: 'text message', whatsapp: 'WhatsApp', email: 'email', agent: 'agent' };
+
+/** Text with its web addresses shown as short links. */
+function WithLinks({ text }: { text: string }) {
+  return <>{text.split(/(https?:\/\/[^\s<>"]+[^\s<>".,;:!?)])/).map((part, i) => {
+    if (i % 2 === 0) return part;
+    let host = part;
+    try { host = new URL(part).hostname.replace(/^www\./, ''); } catch { /* shown as written */ }
+    return <a key={i} className="link" href={part} target="_blank" rel="noreferrer">{host} <ExternalLink size={13} aria-hidden="true" style={{ display: 'inline', verticalAlign: '-1px' }} /><span className="sr-only"> (opens in a new tab)</span></a>;
+  })}</>;
+}
+
+/** A task shows what came of it in a line or two. The steps stay hidden until asked for. */
 export function TaskThread({ t }: { t: Task }) {
   const working = t.status === 'queued' || t.status === 'running';
+  const [showSteps, setShowSteps] = useState(false);
+  const stepsId = useId();
   return (
     <motion.article layout initial={{ opacity: 0, y: 10 }} animate={{ opacity: 1, y: 0 }} className="task" aria-label={`Task: ${t.prompt}`}>
       <div className="task-prompt">{t.prompt}</div>
       <div className="task-reply">
-        <div className="row" style={{ ['--gap' as string]: '8px' }}><Orb size="xs" live={working} /><Status value={t.status} /><span className="caption">· {timeAgo(t.createdAt)} · via {t.source}</span></div>
-        {t.steps.length > 0 && (
-          <ol className="task-steps">
-            {t.steps.map((s, i) => <motion.li key={i} initial={{ opacity: 0, x: -6 }} animate={{ opacity: 1, x: 0 }} transition={{ delay: i * 0.05 }}><span className="cite">{i + 1}</span>{s}</motion.li>)}
+        <div className="row" style={{ ['--gap' as string]: '8px' }}><Orb size="xs" live={working} /><Status value={t.status} /><span className="caption">· {timeAgo(t.createdAt)} · via {VIA[t.source]}</span></div>
+        <p className="task-answer" aria-live="polite"><WithLinks text={t.reply ?? STATE_TEXT[t.status] ?? ''} /></p>
+        {t.status === 'waiting_answer' && t.reply && <p className="caption">Reply on WhatsApp and I'll carry on.</p>}
+        {t.steps.length > 0 && <>
+          <button type="button" className="task-toggle" aria-expanded={showSteps} aria-controls={stepsId} onClick={() => setShowSteps(!showSteps)}><ChevronDown size={14} aria-hidden="true" />{showSteps ? 'Hide steps' : 'Show steps'}</button>
+          <ol className="task-steps" id={stepsId} hidden={!showSteps}>
+            {t.steps.map((s, i) => <li key={i}><span className="cite">{i + 1}</span>{s}</li>)}
             {working && <li><span className="cite"><Typing /></span><span className="muted">Working…</span></li>}
           </ol>
-        )}
-        {t.reply && <p className="task-answer">{t.reply}</p>}
+        </>}
       </div>
     </motion.article>
   );

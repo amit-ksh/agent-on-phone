@@ -46,6 +46,15 @@ export function classifyRisk(action: Action, ctx: RiskContext): { tier: RiskTier
       const r = classifyTool({ toolkit: action.payload.toolkit, tool: action.payload.tool, tags: ctx.toolTags, preset: ctx.preset });
       return { tier: r.tier, reasons: r.reasons };
     }
+    case 'submit_form': {
+      const said = `${action.payload.button} ${action.payload.title}`;
+      if (/\b(pay|buy|purchase|order|checkout|subscribe|donate|transfer|bid|delete|close my|cancel|unsubscribe|terminate)\b/i.test(said)) return { tier: 'high', reasons: [`may cost money or be hard to undo: "${action.payload.button}"`] };
+      reasons.push(`sends a form to ${action.payload.site}`);
+      if (action.payload.fields.some((f) => f.file)) reasons.push('includes a file');
+      return { tier: ctx.preset === 'cautious' ? 'high' : 'medium', reasons };
+    }
+    case 'phone_call':
+      return { tier: ctx.preset === 'cautious' ? 'high' : 'medium', reasons: [`phones ${action.payload.to} for you`] };
     case 'custom':
       // Unknown action types are never low: we cannot reason about their side effects.
       return { tier: ctx.preset === 'cautious' ? 'high' : 'medium', reasons: ['custom action with unknown side effects'] };
