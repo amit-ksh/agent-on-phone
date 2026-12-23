@@ -1,3 +1,4 @@
+import { randomBytes } from 'node:crypto';
 import { config, publicUrl } from '../config.ts';
 import { newId, now, one, run } from '../db/index.ts';
 import { bus } from '../events.ts';
@@ -34,6 +35,28 @@ export function appendTranscript(id: string, role: 'user' | 'assistant', text: s
   t.push({ role, text, at: now() });
   run('UPDATE calls SET transcript_json = ? WHERE id = ?', JSON.stringify(t), id);
   bus.emit({ type: 'call.transcript', callId: id, role, text });
+}
+
+const PASS_TTL_MS = 5 * 60_000;
+
+/**
+ * A one-use pass for the voice relay. It goes only into the TwiML we return to a signed Twilio request,
+ * so knowing a call id is not enough to open the relay and speak for the user.
+ */
+export function issueRelayPass(callId: string): string {
+  run("DELETE FROM kv WHERE key LIKE 'relay:%' AND json_extract(value, '$.expires') < ?", Date.now());
+  const pass = randomBytes(24).toString('base64url');
+  run('INSERT INTO kv (key, value) VALUES (?, ?)', `relay:${pass}`, JSON.stringify({ callId, expires: Date.now() + PASS_TTL_MS }));
+  return pass;
+}
+
+/** Uses up a pass and returns its call, or nothing if it's unknown, expired or already used. */
+export function redeemRelayPass(pass: unknown): CallRow | undefined {
+  if (typeof pass !== 'string' || !pass) return undefined;
+  const row = one<{ value: string }>('DELETE FROM kv WHERE key = ? RETURNING value', `relay:${pass}`);
+  if (!row) return undefined;
+  const { callId, expires } = JSON.parse(row.value) as { callId: string; expires: number };
+  return expires >= Date.now() ? getCall(callId) : undefined;
 }
 
 /**

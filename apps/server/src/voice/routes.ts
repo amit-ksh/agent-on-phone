@@ -2,7 +2,7 @@ import type { FastifyInstance, FastifyRequest } from 'fastify';
 import { getApproval } from '../approvals/engine.ts';
 import { userByPhone, getUser } from '../core/users.ts';
 import { enqueue } from '../jobs/queue.ts';
-import { getCall, getCallBySid, recordCall, updateCall } from './calls.ts';
+import { getCall, getCallBySid, issueRelayPass, recordCall, updateCall } from './calls.ts';
 import { greeting } from './speech.ts';
 import { conversationRelayTwiml, sayTwiml, validTwilioSignature } from './twilio.ts';
 import { messageUser } from '../notify/index.ts';
@@ -30,7 +30,7 @@ export async function voiceRoutes(app: FastifyInstance) {
     const user = userByPhone((req.body.From ?? '').replace(/^whatsapp:/, ''));
     if (!user) return xml(reply, sayTwiml(greeting.stranger));
     const callId = recordCall({ direction: 'inbound', purpose: 'intake', userId: user.id, callSid: req.body.CallSid });
-    return xml(reply, conversationRelayTwiml({ greeting: greeting.intake(user.name), params: { callId } }));
+    return xml(reply, conversationRelayTwiml({ greeting: greeting.intake(user.name), params: { pass: issueRelayPass(callId) } }));
   });
 
   /** TwiML for calls we placed. Machines get a neutral message with no details (docs/06). */
@@ -51,7 +51,7 @@ export async function voiceRoutes(app: FastifyInstance) {
       : call.purpose === 'intake' ? greeting.intake(name)
       : call.purpose === 'report' ? greeting.report(name, 'your task')
       : greeting.approval(name, topicOf(call.approval_id));
-    return xml(reply, conversationRelayTwiml({ greeting: g, params: { callId: call.id } }));
+    return xml(reply, conversationRelayTwiml({ greeting: g, params: { pass: issueRelayPass(call.id) } }));
   });
 
   app.post('/voice/status', async (req: TwilioReq, reply) => {

@@ -26,6 +26,8 @@ export async function webhookRoutes(app: FastifyInstance) {
     scope.addContentTypeParser('application/json', { parseAs: 'string' }, (_req, body, done) => done(null, body));
     scope.post('/webhooks/agentmail', async (req, reply) => {
       const raw = req.body as string;
+      // Without the secret we can't tell AgentMail from anyone else, so nothing is accepted.
+      if (!config.AGENTMAIL_WEBHOOK_SECRET && config.NODE_ENV !== 'test') return reply.code(503).send({ error: 'AGENTMAIL_WEBHOOK_SECRET is not set (pnpm agentmail:setup)' });
       let evt: any;
       try {
         evt = config.AGENTMAIL_WEBHOOK_SECRET

@@ -6,6 +6,7 @@
 - Long-running goals (`goals/`): the agent plans them; each run is an ordinary task, so every risky action still needs a yes on a call. A goal's approvals are created with `deferCall` and read out together on one review call. Message commands (STOP, PAUSE, RESUME, STATUS, LATER, CALL ME) control goals and calls but never approve anything.
 - If an action needs an app that isn't connected, it's refused before any call and the user gets a one-use sign-in link (`integrations/connect.ts`); the waiting task resumes when the app connects.
 - Only `approvals/engine.ts → decide()` can approve, and only the voice relay calls it. The LLM never decides consent.
+- The voice relay only accepts a call's one-use pass (`issueRelayPass`), which is handed out only in reply to a signed Twilio request. Never accept a call id there.
 - High-risk actions need voice approval plus the SMS code.
 - An approval is bound to the action hash; any edit makes a new hash. Executors re-verify the receipt against the hash.
 - Risk tiers are computed by the server, never accepted from an agent.

@@ -6,7 +6,7 @@ import { applyEdit, checkSmsCode, decide, effectiveAction, getApproval, sendAppr
 import { getUser, type User } from '../core/users.ts';
 import { one } from '../db/index.ts';
 import { enqueue } from '../jobs/queue.ts';
-import { appendTranscript, getCall, updateCall, type CallRow } from './calls.ts';
+import { appendTranscript, getCall, redeemRelayPass, updateCall, type CallRow } from './calls.ts';
 import { actionDetails, spokenSummary } from './speech.ts';
 import { channelName } from '../notify/index.ts';
 import { offerConnect } from '../integrations/connect.ts';
@@ -236,10 +236,12 @@ When you set task, "say" must confirm it and tell them you'll call back so they 
   ws.on('message', async (raw) => {
     let m: any;
     try { m = JSON.parse(String(raw)); } catch { return; }
+    if (!call && m.type !== 'setup') return;
     try {
       if (m.type === 'setup') {
-        call = getCall(m.customParameters?.callId);
-        if (!call) return end('unknown_call');
+        if (call) return;
+        call = redeemRelayPass(m.customParameters?.pass);
+        if (!call) return ws.close(1008, 'invalid pass');
         user = call.user_id ? getUser(call.user_id) : undefined;
         updateCall(call.id, { status: 'in-progress' });
         state = call.purpose === 'intake' ? 'intake' : call.purpose === 'test' ? 'test' : call.purpose === 'report' ? 'report' : 'confirm_time';
