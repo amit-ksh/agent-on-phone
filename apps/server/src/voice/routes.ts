@@ -30,7 +30,7 @@ export async function voiceRoutes(app: FastifyInstance) {
     const user = userByPhone((req.body.From ?? '').replace(/^whatsapp:/, ''));
     if (!user) return xml(reply, sayTwiml(greeting.stranger));
     const callId = recordCall({ direction: 'inbound', purpose: 'intake', userId: user.id, callSid: req.body.CallSid });
-    return xml(reply, conversationRelayTwiml({ greeting: greeting.intake(user.name), params: { pass: issueRelayPass(callId) } }));
+    return xml(reply, conversationRelayTwiml({ greeting: greeting.intake(user.name, user.assistant_name), assistant: user.assistant_name, params: { pass: issueRelayPass(callId) } }));
   });
 
   /** TwiML for calls we placed. Machines get a neutral message with no details (docs/06). */
@@ -45,13 +45,13 @@ export async function voiceRoutes(app: FastifyInstance) {
       if (call.approval_id) enqueue('approval.retry', { approvalId: call.approval_id, attempt: call.attempt });
       return xml(reply, sayTwiml(greeting.voicemail));
     }
-    const name = getUser(call.user_id!)?.name ?? 'there';
-    const g = call.purpose === 'review' ? greeting.review(name, pendingReviews(call.user_id ?? '').length)
-      : call.purpose === 'test' ? greeting.test(name)
-      : call.purpose === 'intake' ? greeting.intake(name)
-      : call.purpose === 'report' ? greeting.report(name, 'your task')
-      : greeting.approval(name, topicOf(call.approval_id));
-    return xml(reply, conversationRelayTwiml({ greeting: g, params: { pass: issueRelayPass(call.id) } }));
+    const { name, assistant_name: as } = getUser(call.user_id!)!;
+    const g = call.purpose === 'review' ? greeting.review(name, as, pendingReviews(call.user_id ?? '').length)
+      : call.purpose === 'test' ? greeting.test(name, as)
+      : call.purpose === 'intake' ? greeting.intake(name, as)
+      : call.purpose === 'report' ? greeting.report(name, as, 'your task')
+      : greeting.approval(name, as, topicOf(call.approval_id));
+    return xml(reply, conversationRelayTwiml({ greeting: g, assistant: as, params: { pass: issueRelayPass(call.id) } }));
   });
 
   app.post('/voice/status', async (req: TwilioReq, reply) => {

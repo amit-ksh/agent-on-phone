@@ -11,6 +11,7 @@
     "test": "echo \"(no web tests yet)\""
   },
   "dependencies": {
+    "@pah/core": "workspace:*",
     "@pah/ui": "workspace:*",
     "@tanstack/react-query": "^5.108.9",
     "@tanstack/react-virtual": "^3.15.4",

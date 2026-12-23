@@ -42,7 +42,7 @@ The Devpost page returned 403 to our fetcher, so **verify judging criteria by ha
 - **Twilio usage depth**: ConversationRelay (voice agent), Programmable Voice (outbound calls, AMD, status callbacks), Messaging (SMS codes, recaps, SMS intake). Optional: Verify for phone verification.
 - **Working voice agent** that a judge can dial (the account is a full, upgraded account, so unverified numbers can be called and can call in).
 - **Real problem, clear demo**: show a live call in the first 15 seconds (script in [10](10_Testing_and_Demo.md)).
-- **Safety story**: consent cannot be produced by the model; approvals are bound to a hash and only happen on outbound calls.
+- **Safety story**: consent cannot be produced by the model; approvals are bound to a hash and only happen on outbound calls, or in the dashboard with a code sent to the user's phone.
 
 ## Success metrics for the demo
 - End of user speech → start of assistant reply under 1.5 s on the approval call (deterministic replies are instant; LLM classification ~0.4-1.3 s on Nebius today).

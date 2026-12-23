@@ -21,6 +21,8 @@ function openDb(url: string): DatabaseSync {
  * SQLite can't change a CHECK constraint, so the table is rebuilt with its rows (the standard 12-step recipe).
  */
 function migrate(db: DatabaseSync) {
+  const userColumns = (db.prepare('PRAGMA table_info(users)').all() as { name: string }[]).map((c) => c.name);
+  if (!userColumns.includes('assistant_name')) db.exec("ALTER TABLE users ADD COLUMN assistant_name TEXT NOT NULL DEFAULT 'kerr'");
   const tasksSql = (db.prepare("SELECT sql FROM sqlite_master WHERE type = 'table' AND name = 'tasks'").get() as { sql: string } | undefined)?.sql ?? '';
   if (tasksSql && !tasksSql.includes("'goal'")) {
     const fresh = readFileSync(new URL('./schema.sql', import.meta.url), 'utf8').match(/CREATE TABLE IF NOT EXISTS tasks \(([\s\S]*?)\n\);/)![1];

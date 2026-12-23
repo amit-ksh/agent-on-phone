@@ -308,7 +308,7 @@ export function DesignSystem() {
             <Button onClick={() => setCmd(true)}>Command palette <Kbd>Ctrl K</Kbd></Button>
           </div>
           <Accordion items={[
-            { q: 'Can an agent approve its own action?', a: 'No. Only a phone call to your verified number can approve, and the language model never decides consent.' },
+            { q: 'Can an agent approve its own action?', a: 'No. Only you can approve: on a call to your verified number, or in the dashboard with a code sent to that phone. The language model never decides consent.' },
             { q: 'What if I miss the call?', a: 'The approval waits until it expires, then it is never run. You can call back or approve from a new call.' },
           ]} />
         </Section>
@@ -330,7 +330,7 @@ export function DesignSystem() {
           </div>
           <div className="grid" style={{ ['--min' as string]: '300px' }}>
             <Card><p className="caption">Approvals by week</p><BarsChart label="Approvals by week" data={[{ label: 'W1', value: 12 }, { label: 'W2', value: 19 }, { label: 'W3', value: 31 }, { label: 'W4', value: 48, hot: true }]} /></Card>
-            <Empty icon={<Inbox size={28} aria-hidden="true" />} title="Nothing waiting" action={<Button size="sm" variant="primary" arrow>Give a task</Button>}>Approvals only ever happen on a call to your verified phone.</Empty>
+            <Empty icon={<Inbox size={28} aria-hidden="true" />} title="Nothing waiting" action={<Button size="sm" variant="primary" arrow>Give a task</Button>}>When an agent needs your yes, it shows up here and your phone rings.</Empty>
             <Card className="stack"><Skeleton w="40%" h={14} /><Skeleton h={12} /><Skeleton w="85%" h={12} /><Skeleton w="60%" h={12} /></Card>
           </div>
           <div className="row"><ProgressDots count={4} active={step} /><Button size="sm" variant="ghost" onClick={() => setStep((s) => (s + 1) % 4)}>Next step</Button></div>

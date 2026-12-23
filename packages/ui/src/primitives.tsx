@@ -42,7 +42,7 @@ export const Badge = ({ tone, outline, className, ...p }: HTMLAttributes<HTMLSpa
   <span className={cx('badge', tone, outline && 'outline', className)} {...p} />;
 
 export type Tier = 'low' | 'medium' | 'high';
-const TIER_TEXT: Record<Tier, string> = { low: 'Low risk', medium: 'Needs a call', high: 'Call + SMS code' };
+const TIER_TEXT: Record<Tier, string> = { low: 'Low risk', medium: 'Needs your yes', high: 'Call + SMS code' };
 /** Risk tier: words + bar icon, never colour alone. */
 export const TierBadge = ({ tier, short }: { tier: Tier; short?: boolean }) => (
   <span className={cx('tier', tier)}>
@@ -52,7 +52,7 @@ export const TierBadge = ({ tier, short }: { tier: Tier; short?: boolean }) => (
 );
 
 const STATUS: Record<string, { label: string; tone: string; icon: ReactNode }> = {
-  pending: { label: 'Waiting to call', tone: 'warn', icon: <Clock /> },
+  pending: { label: 'Waiting for you', tone: 'warn', icon: <Clock /> },
   calling: { label: 'Calling you now', tone: 'live', icon: <PhoneCall /> },
   approved: { label: 'Approved', tone: 'ok', icon: <Check /> },
   edited: { label: 'Approved with edits', tone: 'ok', icon: <Check /> },

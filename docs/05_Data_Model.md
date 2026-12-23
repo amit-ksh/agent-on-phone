@@ -40,7 +40,7 @@ stateDiagram-v2
 Transitions outside this table throw `409`. Terminal states never move.
 
 ## Invariants (enforced in code, covered by tests)
-1. An approval reaches `approved`/`edited` only through `engine.decide()`, called only from the outbound call relay.
+1. An approval reaches `approved`/`edited` only through `engine.decide()`, called only from the outbound call relay and from `approvals/dashboard.ts` (after a code sent to the user's phone).
 2. `decide('approve')` on a `high` tier requires `'sms'` in `via` (verified code).
 3. Every edit recomputes `action_hash` and clears any pending SMS code; consent given before the edit does not carry over.
 4. The executor runs only if `approval.action_hash` equals the hash in the job and the receipt verifies against it.

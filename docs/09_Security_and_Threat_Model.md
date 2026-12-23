@@ -6,7 +6,8 @@ The user's consent; their phone number; the agent inbox's sending reputation; AP
 ## Core controls
 | Control | Where |
 |---|---|
-| **Outbound-only approvals**: consent is taken only on calls we place to the verified number. Inbound calls/SMS/email can create tasks, never approve | `voice/relay.ts`, `voice/routes.ts` |
+| **Outbound-only approvals**: consent is taken on calls we place to the verified number. Inbound calls/SMS/email can create tasks, never approve | `voice/relay.ts`, `voice/routes.ts` |
+| **Dashboard approvals need the phone**: a 6-digit code (5 minutes, 3 tries, 6 per hour, never by email) unlocks approving for 10 minutes in one browser tab, bound to the action hash on screen. High-risk actions stay on calls. Known gap: changing the phone number in the dashboard isn't verified by code yet | `approvals/dashboard.ts` |
 | **Deterministic consent**: the LLM classifies speech; it cannot call `decide()` itself; "approve" must be explicit | `voice/relay.ts` |
 | **Hash binding**: approval applies to `sha256(canonical action)`; edits produce a new hash; executor re-verifies the receipt against the hash | `packages/core/hash.ts`, `approvals/engine.ts`, `jobs/handlers.ts` |
 | **Server-side risk**: tier from action type/amount/recipient, never from the agent | `packages/core/risk.ts` |

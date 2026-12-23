@@ -1,5 +1,5 @@
 import type { WebSocket } from 'ws';
-import { Action } from '@pah/core';
+import { Action, withoutName } from '@pah/core';
 import { chatJson, type Msg } from '../llm/index.ts';
 import { createTask, getTask } from '../agent/tasks.ts';
 import { applyEdit, checkSmsCode, decide, effectiveAction, getApproval, sendApprovalCode, setStatus, type ApprovalRow } from '../approvals/engine.ts';
@@ -120,6 +120,8 @@ Return JSON {"intent": one of yes|no|not_now|approve|edit|cancel|details|questio
 
   async function onPrompt(text: string) {
     if (call) appendTranscript(call.id, 'user', text);
+    // "Aria, approve" means "approve". A bare leading name is only dropped where an answer is expected, not in a new task.
+    if (user) text = withoutName(text, user.assistant_name, state !== 'intake');
     if (state === 'intake') return intakeTurn(text);
     const i = await classify(text);
     return route(i);
@@ -231,7 +233,7 @@ Return JSON {"intent": one of yes|no|not_now|approve|edit|cancel|details|questio
   async function intakeTurn(text: string) {
     history.push({ role: 'user', content: text });
     const r = await chatJson<{ say: string; connect?: string | null; task?: { prompt: string; deliver?: 'call' | 'sms' | 'email' } | null }>('fast', [
-      { role: 'system', content: `You are kerr, an AI phone assistant taking a task from ${user?.name ?? 'the user'}. You already said you are an AI.
+      { role: 'system', content: `You are ${user && user.assistant_name !== 'kerr' ? `${user.assistant_name}, the kerr AI phone assistant,` : 'kerr, an AI phone assistant'} taking a task from ${user?.name ?? 'the user'}. You already said you are an AI.
 Goal: understand the task in at most two short questions, then confirm it in one sentence.
 Reply JSON {"say": what to speak (1-2 short sentences, no lists or markdown), "connect": null, "task": null until the task is clear, then {"prompt": a complete self-contained task description, "deliver": "call"}}.
 If they ask to connect or sign in to an app, set "connect" to its id from: ${APP_IDS.join(', ')} and leave "task" null.

@@ -1,3 +1,4 @@
+import { DEFAULT_ASSISTANT_NAME } from '@pah/core';
 import { config, publicUrl } from '../config.ts';
 import { run } from '../db/index.ts';
 import { getUser } from '../core/users.ts';
@@ -15,12 +16,19 @@ export const channelName = () => (config.MESSAGE_CHANNEL === 'whatsapp' ? 'Whats
 export async function messageUser(userId: string, text: string, opts: { subject?: string } = {}): Promise<'whatsapp' | 'sms' | 'email' | 'none'> {
   const user = getUser(userId);
   if (!user) return 'none';
+  // Messages are written as "kerr: …"; the user sees the name they chose.
+  if (user.assistant_name !== DEFAULT_ASSISTANT_NAME) text = text.replace(/^kerr(?=[:,])/, user.assistant_name);
   if (user.phone) {
     const report = config.PUBLIC_BASE_URL ? publicUrl(`/sms/status?user=${encodeURIComponent(userId)}`) : undefined;
     try { await sendMessage(user.phone, text, config.MESSAGE_CHANNEL, report); return config.MESSAGE_CHANNEL; }
     catch (e) { console.warn(`[notify] ${config.MESSAGE_CHANNEL} to user ${userId} failed: ${(e as Error).message}`); }
   }
   return (await emailUser(userId, opts.subject ?? 'A message from kerr', text)) ? 'email' : 'none';
+}
+
+/** A code for the user's phone only: no email fallback, because an agent may be able to read the user's email. */
+export async function codeToPhone(userId: string, text: string): Promise<void> {
+  await sendMessage(getUser(userId)!.phone!, text, config.MESSAGE_CHANNEL);
 }
 
 const io = { body: async (sid: string) => (await twilioClient().messages(sid).fetch()).body, email: emailUser };

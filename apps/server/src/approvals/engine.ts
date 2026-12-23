@@ -113,10 +113,10 @@ export function setStatus(id: string, to: ApprovalStatus) {
 const TIER_RANK: Record<RiskTier, number> = { low: 0, medium: 1, high: 2 };
 
 /**
- * Replace the action after a voice edit. The new canonical action gets a new hash; any earlier consent no longer applies.
+ * Replace the action after an edit by voice or in the dashboard. The new canonical action gets a new hash; any earlier consent no longer applies.
  * Risk is re-computed and can only go up (an edit adding a new recipient or a destructive argument raises it).
  */
-export async function applyEdit(id: string, newAction: Action) {
+export async function applyEdit(id: string, newAction: Action, channel: 'voice' | 'dashboard' = 'voice') {
   const a = getApproval(id)!;
   const parsed = Action.parse(newAction);
   const current = effectiveAction(a);
@@ -129,7 +129,7 @@ export async function applyEdit(id: string, newAction: Action) {
   const reasons = tier === a.tier ? JSON.parse(a.risk_reasons_json) : risk.reasons;
   const hash = actionHash(parsed);
   run('UPDATE approvals SET edited_action_json = ?, action_hash = ?, tier = ?, risk_reasons_json = ?, sms_code_hash = NULL WHERE id = ?', JSON.stringify(parsed), hash, tier, JSON.stringify(reasons), id);
-  audit({ userId: a.user_id, approvalId: id, actionHash: hash, event: 'approval.edited', actor: 'user', channel: 'voice', detail: { previous_hash: a.action_hash, tier } });
+  audit({ userId: a.user_id, approvalId: id, actionHash: hash, event: 'approval.edited', actor: 'user', channel, detail: { previous_hash: a.action_hash, tier } });
   return getApproval(id)!;
 }
 
@@ -153,7 +153,7 @@ export function checkSmsCode(id: string, code: string): 'ok' | 'wrong' | 'expire
   return ok ? 'ok' : a.sms_code_attempts + 1 >= 3 ? 'locked' : 'wrong';
 }
 
-/** The only place an approval becomes approved/edited/cancelled. Called from the outbound call (never inbound). */
+/** The only place an approval becomes approved. Called from the outbound call and from approvals/dashboard.ts (after a phone code). */
 export async function decide(id: string, decision: 'approve' | 'cancel', via: string[]) {
   const a = getApproval(id)!;
   if (decision === 'cancel') return cancelApproval(id, via);

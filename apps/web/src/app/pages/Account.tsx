@@ -1,7 +1,8 @@
 import { useState } from 'react';
 import { Badge, Button, Card, Dialog, DialogClose, Field, Input, Meter, Skeleton, Stagger, StaggerItem, TabPanel, Tabs, toast } from '@pah/ui';
+import { checkAssistantName } from '@pah/core/names';
 import { PhoneInput, formatPhone } from '@pah/ui/phone';
-import { CreditCard, Download, ExternalLink, ShieldCheck, Trash2 } from 'lucide-react';
+import { CreditCard, Download, ExternalLink, ShieldCheck, Trash2, Volume2 } from 'lucide-react';
 import { PageHeader } from '../Shell.tsx';
 import { useRouter } from '../router.tsx';
 import { PLANS, data, keys, useAction, useBilling, useMe, type Plan } from '../data/index.ts';
@@ -48,9 +49,10 @@ function Profile() {
       <Card as="section" className="stack" aria-labelledby="ph-h">
         <h2 className="h4" id="ph-h">Your phone</h2>
         <div className="row-between"><span className="mono" style={{ color: 'var(--ink)', fontSize: 16 }}>{me.phone ? formatPhone(me.phone) : 'Not set'}</span>{me.phoneVerified && <Badge tone="ok"><ShieldCheck /> Verified</Badge>}</div>
-        <p className="caption">Approvals are only ever placed as calls to this number.{me.assistantNumber ? ` Save ${me.assistantNumber} in your contacts so calls aren't marked as spam.` : ''}</p>
+        <p className="caption">Approval calls and codes only ever go to this number.{me.assistantNumber ? ` Save ${me.assistantNumber} in your contacts so calls aren't marked as spam.` : ''}</p>
         <Button variant="secondary" style={{ justifySelf: 'start' }} onClick={() => openPhone(true)}>{me.phone ? 'Change number' : 'Add number'}</Button>
       </Card>
+      <AssistantName current={me.assistantName} />
       <Dialog open={verify} onOpenChange={openPhone} title="Your phone number" description="kerr calls this number for approvals and sends codes and links to it on WhatsApp.">
         <form className="stack" noValidate onSubmit={async (e) => { e.preventDefault(); if (!number) { setNumberError("That number isn't complete for the country you chose."); return; } await setPhone.mutateAsync([number]); setVerify(false); }}>
           <Field label="Phone number" hint="Pick your country, then type your number." error={numberError}><PhoneInput defaultValue={me.phone} onChange={(v) => { setNumber(v); setNumberError(''); }} autoFocus /></Field>
@@ -58,6 +60,29 @@ function Profile() {
         </form>
       </Dialog>
     </div>
+  );
+}
+
+/** What the user calls their assistant. Only names that can be said and heard on a call are accepted. */
+function AssistantName({ current }: { current: string }) {
+  const [value, setValue] = useState(current);
+  const [error, setError] = useState('');
+  const save = useAction((assistantName: string) => data.updateMe({ assistantName }), [keys.me], (m) => `Your assistant is now called ${m.assistantName}`);
+  const check = checkAssistantName(value);
+  const spoken = check.ok ? check.name : current;
+  const hear = () => { window.speechSynthesis.cancel(); window.speechSynthesis.speak(Object.assign(new SpeechSynthesisUtterance(`Hi, this is ${spoken}.`), { lang: 'en-US' })); };
+  return (
+    <Card as="section" className="stack" aria-labelledby="as-h">
+      <h2 className="h4" id="as-h">Your assistant's name</h2>
+      <form className="stack" noValidate onSubmit={(e) => { e.preventDefault(); if (!check.ok) { setError(check.problem); return; } save.mutate([check.name]); setValue(check.name); }}>
+        <Field label="Name" hint="One or two words you can say out loud, like Aria." error={error}><Input value={value} maxLength={40} autoComplete="off" onChange={(e) => { setValue(e.target.value); setError(''); }} /></Field>
+        <p className="caption">On calls: "Hi, this is {spoken}." You can say "Hey {spoken}, approve", or message "{spoken}, status".</p>
+        <div className="row">
+          <Button variant="primary" type="submit" loading={save.isPending}>Save name</Button>
+          {'speechSynthesis' in window && <Button variant="secondary" type="button" disabled={!check.ok} onClick={hear}><Volume2 /> Hear it</Button>}
+        </div>
+      </form>
+    </Card>
   );
 }
 

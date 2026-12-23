@@ -26,8 +26,10 @@ const CATALOGUE: Array<[string, string, string]> = [
 ];
 
 const state = {
-  me: { name: 'Sam Rivera', email: 'sam@example.com', phone: '+1 415 555 0134', phoneVerified: true, assistantNumber: '+1 740 555 0199', reachVia: 'sms', preset: 'balanced', smsOnly: false, receipts: true, quietHours: { from: '22:00', to: '07:30' } } as Me,
+  me: { name: 'Sam Rivera', assistantName: 'kerr', email: 'sam@example.com', phone: '+1 415 555 0134', phoneVerified: true, assistantNumber: '+1 740 555 0199', reachVia: 'sms', preset: 'balanced', smsOnly: false, receipts: true, quietHours: { from: '22:00', to: '07:30' } } as Me,
   approvals: [
+    { id: 'ap_0', summary: 'Email Lee to move Friday\'s meeting', tier: 'medium', status: 'pending', agent: 'kerr', app: { slug: 'gmail', name: 'Email' }, tool: 'send_email',
+      fields: [['To', 'lee@northwind.co'], ['Subject', 'Friday\'s meeting']], body: 'Hi Lee,\n\nCould we move Friday\'s meeting to Tuesday at 3 PM? I\'m travelling on Friday.\n\nBest,\nSam', hash: hash(), reasons: ['sends an email'], via: [], createdAt: ago(2), expiresAt: ahead(240) },
     { id: 'ap_1', summary: 'Email Priya the Q3 report', tier: 'medium', status: 'calling', agent: 'Research agent', app: { slug: 'gmail', name: 'Gmail' }, tool: 'GMAIL_SEND_EMAIL',
       fields: [['To', 'priya@northwind.co'], ['Subject', 'Q3 report']], body: 'Hi Priya,\n\nAttached is the Q3 report. Revenue is up 18% on last quarter.\n\nBest,\nSam', hash: hash(), reasons: ['sends email outside your account'], via: [], createdAt: ago(1), expiresAt: ahead(9) },
     { id: 'ap_2', summary: 'Merge pull request #212 into main', tier: 'high', status: 'pending', agent: 'Coding agent', app: { slug: 'github', name: 'GitHub' }, tool: 'GITHUB_MERGE_A_PULL_REQUEST',
@@ -113,6 +115,11 @@ function resolve(apId: string, status: Approval['status'], via: string[], text: 
   if (t) { t.status = 'done'; t.steps.push('You approved by voice', 'Done'); t.reply = 'Done. ' + text; emit({ type: 'task', task: t }); }
 }
 
+/* In the demo there is no phone, so the unlock code shows up in the activity list. */
+const DEMO_CODE = '123456';
+let unlocked = false;
+const toastDemoCode = () => log('sms', `Demo code: ${DEMO_CODE}`, 'On a real account this goes to your phone');
+
 export const mockSource: DataSource = {
   kind: 'mock',
   subscribe(l) { listeners.add(l); startSimulator(); return () => listeners.delete(l); },
@@ -129,11 +136,26 @@ export const mockSource: DataSource = {
     let list = state.approvals.filter((a) => filter?.status === 'waiting' ? open(a) : filter?.status === 'decided' ? !open(a) : true);
     if (filter?.q) { const q = filter.q.toLowerCase(); list = list.filter((a) => `${a.summary} ${a.agent} ${a.app?.name ?? ''}`.toLowerCase().includes(q)); }
     if (filter?.tier) list = list.filter((a) => a.tier === filter.tier);
-    return list.map((a) => ({ ...a }));
+    return list.map((a) => ({ ...a, editable: [...a.fields.map(([label, value]) => ({ key: label, label, value, long: false })), ...(a.body ? [{ key: 'body', label: 'Message', value: a.body, long: true }] : [])] }));
   },
   async callMe(apId) { await wait(400); const a = state.approvals.find((x) => x.id === apId); if (a) { a.status = 'calling'; emit({ type: 'approval', approval: a }); log('call', `Calling you: ${a.summary}`); } },
   async ringMe() { await wait(400); },
   async cancelApproval(apId) { await wait(300); const a = state.approvals.find((x) => x.id === apId); if (a) { a.status = 'cancelled'; emit({ type: 'approval', approval: a }); log('approval', `Cancelled: ${a.summary}`); } },
+  async approve(apId) {
+    await wait(300);
+    if (!unlocked) return 'code_needed';
+    resolve(apId, 'approved', ['dashboard', 'SMS code'], 'Done (demo: nothing was sent)');
+    return 'approved';
+  },
+  async sendUnlockCode() { await wait(300); toastDemoCode(); },
+  async unlock(code) { await wait(200); if (code !== DEMO_CODE) throw new Error("That code doesn't match."); unlocked = true; },
+  async editApproval(apId, _hash, changed) {
+    await wait(300);
+    const a = state.approvals.find((x) => x.id === apId)!;
+    a.fields = a.fields.map(([k, v]) => [k, changed[k] ?? v]);
+    if (changed.body !== undefined) a.body = changed.body;
+    a.hash = hash(); emit({ type: 'approval', approval: a });
+  },
   async tasks() { await wait(); return state.tasks.map((t) => ({ ...t, steps: [...t.steps] })); },
   async createTask(prompt) {
     await wait(350);

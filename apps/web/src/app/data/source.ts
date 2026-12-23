@@ -21,6 +21,13 @@ export interface DataSource {
   /** Rings the user now: 'intake' to give a task by voice, 'test' to check the line. */
   ringMe(purpose: 'intake' | 'test'): Promise<void>;
   cancelApproval(approvalId: string): Promise<void>;
+  /** Approves exactly the version with this hash. 'code_needed' means a phone code has to unlock approving first. */
+  approve(approvalId: string, hash: string): Promise<'approved' | 'code_needed'>;
+  /** Sends the unlock code to the user's phone. */
+  sendUnlockCode(): Promise<void>;
+  /** Unlocks approving in this tab for a few minutes. */
+  unlock(code: string): Promise<void>;
+  editApproval(approvalId: string, hash: string, fields: Record<string, string>): Promise<void>;
   tasks(): Promise<Task[]>;
   createTask(prompt: string): Promise<Task>;
   activity(cursor?: string, kind?: EventKind): Promise<Page<ActivityEvent>>;

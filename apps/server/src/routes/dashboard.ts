@@ -1,4 +1,5 @@
-import type { FastifyInstance } from 'fastify';
+import type { FastifyInstance, FastifyReply } from 'fastify';
+import { checkAssistantName } from '@pah/core';
 import { timingSafeEqual } from 'node:crypto';
 import { config } from '../config.ts';
 import { all, one, run } from '../db/index.ts';
@@ -6,6 +7,8 @@ import { bus } from '../events.ts';
 import { OWNER_ID, getUser } from '../core/users.ts';
 import { createAgentWithKey, revokeAgent } from '../core/apikeys.ts';
 import { approvalView, cancelApproval, getApproval } from '../approvals/engine.ts';
+import { approveInDashboard, editInDashboard, sendUnlockCode, unlock } from '../approvals/dashboard.ts';
+import { ApiError } from '../core/errors.ts';
 import { createTask } from '../agent/tasks.ts';
 import { placeCall } from '../voice/calls.ts';
 import { APP_CATALOGUE, apps } from '../integrations/apps.ts';
@@ -32,8 +35,13 @@ export async function dashboardRoutes(app: FastifyInstance) {
       return { ...u, assistant_number: config.TWILIO_PHONE_NUMBER, inbox: u.inbox_id, public_url: config.PUBLIC_BASE_URL ?? null, message_channel: config.MESSAGE_CHANNEL, whatsapp_from: config.TWILIO_WHATSAPP_FROM };
     });
 
-    api.patch<{ Body: { name?: string; email?: string; phone?: string; safety_preset?: string; sms_only?: boolean; paused_minutes?: number } }>('/me', async (req, reply) => {
+    api.patch<{ Body: { name?: string; assistant_name?: string; email?: string; phone?: string; safety_preset?: string; sms_only?: boolean; paused_minutes?: number } }>('/me', async (req, reply) => {
       const b = req.body ?? {};
+      if (b.assistant_name !== undefined) {
+        const c = checkAssistantName(String(b.assistant_name));
+        if (!c.ok) return reply.code(400).send({ error: c.problem });
+        run('UPDATE users SET assistant_name = ? WHERE id = ?', c.name, OWNER_ID);
+      }
       if (b.name) run('UPDATE users SET name = ? WHERE id = ?', b.name.slice(0, 80), OWNER_ID);
       if (b.email !== undefined) {
         if (b.email && !/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(b.email)) return reply.code(400).send({ error: 'invalid email' });
@@ -107,8 +115,9 @@ export async function dashboardRoutes(app: FastifyInstance) {
     api.get<{ Querystring: { status?: 'waiting' | 'decided' | 'all' } }>('/approvals', async (req) => {
       const f = req.query.status ?? 'all';
       const where = f === 'waiting' ? "AND a.status IN ('pending','calling')" : f === 'decided' ? "AND a.status NOT IN ('pending','calling')" : '';
+      const assistant = getUser(OWNER_ID)!.assistant_name;
       return all<{ id: string; agent_name: string | null }>(`SELECT a.id, g.name agent_name FROM approvals a LEFT JOIN agents g ON g.id = a.agent_id WHERE a.user_id = ? ${where} ORDER BY a.created_at DESC LIMIT 100`, OWNER_ID)
-        .map((r) => ({ ...approvalView(getApproval(r.id)!), agent: r.agent_name ?? 'kerr assistant' }));
+        .map((r) => ({ ...approvalView(getApproval(r.id)!), agent: r.agent_name ?? assistant }));
     });
     /** "Call me now" about one waiting approval. */
     api.post<{ Params: { id: string } }>('/approvals/:id/call', async (req, reply) => {
@@ -117,7 +126,21 @@ export async function dashboardRoutes(app: FastifyInstance) {
       enqueue('approval.call', { approvalId: a.id, attempt: 1 });
       return { ok: true };
     });
-    /** Saying no from the dashboard. Approving always needs a call. */
+    /** Approving or changing here (approvals/dashboard.ts): approving needs a code from the user's phone first. */
+    const answer = async (reply: FastifyReply, fn: () => unknown) => {
+      try { return (await fn()) ?? { ok: true }; } catch (e) {
+        if (e instanceof ApiError) return reply.code(e.status).send({ error: e.message, code: e.code });
+        throw e;
+      }
+    };
+    api.post('/approvals/unlock/code', async (_req, reply) => answer(reply, () => sendUnlockCode(OWNER_ID)));
+    api.post<{ Body: { code?: string } }>('/approvals/unlock', async (req, reply) => answer(reply, () => unlock(OWNER_ID, String(req.body?.code ?? ''))));
+    api.post<{ Params: { id: string }; Body: { hash?: string } }>('/approvals/:id/approve', async (req, reply) =>
+      answer(reply, async () => approvalView(await approveInDashboard(OWNER_ID, req.params.id, req.body?.hash, req.headers['x-approval-unlock']))));
+    api.post<{ Params: { id: string }; Body: { hash?: string; fields?: Record<string, unknown> } }>('/approvals/:id/edit', async (req, reply) =>
+      answer(reply, async () => approvalView(await editInDashboard(OWNER_ID, req.params.id, req.body?.hash, req.body?.fields ?? {}))));
+
+    /** Saying no from the dashboard. */
     api.post<{ Params: { id: string } }>('/approvals/:id/cancel', async (req, reply) => {
       const a = getApproval(req.params.id);
       if (!a || a.user_id !== OWNER_ID || !['pending', 'calling'].includes(a.status)) return reply.code(409).send({ error: 'not waiting' });

@@ -1,7 +1,7 @@
 import { useEffect, useState, type ReactNode } from 'react';
-import { AppLogo, ApprovalCard, Button, Card, Menu, Orb, Sheet, Status, TierBadge, Typing, Waveform, motion, toast, type ApprovalView } from '@pah/ui';
-import { AlertTriangle, CheckCircle2, Copy, Link2, MessageSquare, MoreHorizontal, Phone, PhoneCall, Plug, Sparkles, XCircle } from 'lucide-react';
-import { data, keys, useAction, type ActivityEvent, type Approval, type Task } from './data/index.ts';
+import { AppLogo, ApprovalCard, Button, Card, Field, Input, Menu, Orb, Sheet, Status, Textarea, TierBadge, Typing, Waveform, motion, toast, type ApprovalView } from '@pah/ui';
+import { AlertTriangle, Check, CheckCircle2, Copy, Link2, MessageSquare, MoreHorizontal, Pencil, Phone, PhoneCall, Plug, Sparkles, XCircle } from 'lucide-react';
+import { data, keys, useAction, useApprovals, useMe, type ActivityEvent, type Approval, type Task } from './data/index.ts';
 import { timeAgo } from './util.ts';
 
 export const toView = (a: Approval): ApprovalView => ({
@@ -41,8 +41,10 @@ export function ApprovalRow({ a, onOpen }: { a: Approval; onOpen: (a: Approval) 
   );
 }
 
-export function ApprovalSheet({ a, onClose }: { a: Approval | null; onClose: () => void }) {
-  const { callMe, cancel } = useApprovalActions();
+export function ApprovalSheet({ a: opened, onClose }: { a: Approval | null; onClose: () => void }) {
+  // Follow the live version: an edit here or on a call changes the action and its hash.
+  const { data: list } = useApprovals({ status: 'all' });
+  const a = opened && (list?.find((x) => x.id === opened.id) ?? opened);
   return (
     <Sheet title="Approval details" open={!!a} onOpenChange={(o) => !o && onClose()}>
       {a && <>
@@ -52,15 +54,85 @@ export function ApprovalSheet({ a, onClose }: { a: Approval | null; onClose: () 
           <dt>Requested</dt><dd>{new Date(a.createdAt).toLocaleString()}</dd>
           <dt>{isOpen(a) ? 'Expires' : 'Expired'}</dt><dd>{timeAgo(a.expiresAt)}</dd>
         </dl>
-        <p className="caption">Approvals only happen on a call to your verified phone. Changing anything by voice creates a new approval with a new hash.</p>
-        {isOpen(a) && (
-          <div className="row">
-            <Button variant="primary" loading={callMe.isPending} onClick={() => callMe.mutate([a.id])}><Phone /> Call me now</Button>
-            <Button variant="danger" loading={cancel.isPending} onClick={() => { cancel.mutate([a.id]); onClose(); }}>Cancel request</Button>
-          </div>
-        )}
+        {isOpen(a) && <Decide key={a.id} a={a} onClose={onClose} />}
       </>}
     </Sheet>
+  );
+}
+
+/**
+ * Decide without a call: approve, change or cancel. Approving needs a code from the user's phone once every
+ * few minutes, so a program that can reach the dashboard still can't approve its own request.
+ */
+function Decide({ a, onClose }: { a: Approval; onClose: () => void }) {
+  const { callMe, cancel } = useApprovalActions();
+  const { data: me } = useMe();
+  const fields = a.editable ?? [];
+  const [mode, setMode] = useState<'choose' | 'code' | 'edit'>('choose');
+  const [codeError, setCodeError] = useState('');
+  const channel = me?.reachVia === 'sms' ? 'text message' : 'WhatsApp';
+  const refresh = [['approvals'], keys.stats, keys.tasks];
+  const sendCode = useAction(() => data.sendUnlockCode(), [], () => `Code sent by ${channel}`);
+  const approve = useAction(() => data.approve(a.id, a.hash), refresh, (r) => (r === 'approved' ? 'Approved. Doing it now.' : undefined));
+  const edit = useAction((f: Record<string, string>) => data.editApproval(a.id, a.hash, f), refresh, () => 'Changed. Check it, then approve.');
+
+  const onApprove = async () => {
+    const r = await approve.mutateAsync([]).catch(() => null);
+    if (r === 'approved') onClose();
+    if (r === 'code_needed') { setCodeError(''); setMode('code'); sendCode.mutate([]); }
+  };
+  const onCode = async (code: string) => {
+    if (!/^\d{6}$/.test(code)) { setCodeError('Enter all 6 digits.'); return; }
+    try { await data.unlock(code); } catch (e) { setCodeError((e as Error).message); return; }
+    setMode('choose');
+    await onApprove();
+  };
+
+  if (a.status === 'calling') return <p className="caption" role="status">You're on a call about this. Answer there, or hang up to decide here.</p>;
+
+  if (mode === 'code') return (
+    <form className="stack" noValidate onSubmit={(e) => { e.preventDefault(); void onCode(String(new FormData(e.currentTarget).get('code')).replace(/\s/g, '')); }}>
+      <Field label="Code from your phone" error={codeError} hint={`We sent 6 digits by ${channel}. One code lets you approve here for 10 minutes.${me?.reachVia === 'whatsapp' ? ' Nothing arrived? Send your assistant a WhatsApp message first, then ask for a new code.' : ''}`}>
+        <Input name="code" inputMode="numeric" autoComplete="one-time-code" maxLength={7} autoFocus onChange={() => setCodeError('')} />
+      </Field>
+      <div className="row">
+        <Button variant="primary" type="submit" loading={approve.isPending}>Approve</Button>
+        <Button variant="secondary" type="button" loading={sendCode.isPending} onClick={() => sendCode.mutate([])}>New code</Button>
+        <Button variant="ghost" type="button" onClick={() => setMode('choose')}>Back</Button>
+      </div>
+    </form>
+  );
+
+  if (mode === 'edit') return (
+    <form className="stack" onSubmit={async (e) => {
+      e.preventDefault();
+      const f = new FormData(e.currentTarget);
+      const changed = Object.fromEntries(fields.map((x) => [x.key, String(f.get(x.key) ?? '')] as const).filter(([k, v]) => v !== fields.find((x) => x.key === k)!.value));
+      if (Object.keys(changed).length && !(await edit.mutateAsync([changed]).then(() => true, () => false))) return;
+      setMode('choose');
+    }}>
+      {fields.map((x, i) => (
+        <Field key={x.key} label={x.label}>
+          {x.long ? <Textarea name={x.key} defaultValue={x.value} rows={Math.min(14, Math.max(3, Math.ceil(x.value.length / 60)))} autoFocus={i === 0} /> : <Input name={x.key} defaultValue={x.value} autoFocus={i === 0} />}
+        </Field>
+      ))}
+      <div className="row">
+        <Button variant="primary" type="submit" loading={edit.isPending}>Save changes</Button>
+        <Button variant="ghost" type="button" onClick={() => setMode('choose')}>Back</Button>
+      </div>
+    </form>
+  );
+
+  return (
+    <div className="stack">
+      <div className="row">
+        {a.tier !== 'high' && <Button variant="primary" loading={approve.isPending} onClick={() => void onApprove()}><Check /> Approve</Button>}
+        <Button variant={a.tier === 'high' ? 'primary' : 'secondary'} loading={callMe.isPending} onClick={() => callMe.mutate([a.id])}><Phone /> Call me now</Button>
+        {fields.length > 0 && <Button variant="secondary" onClick={() => setMode('edit')}><Pencil /> Edit</Button>}
+        <Button variant="danger" loading={cancel.isPending} onClick={() => { cancel.mutate([a.id]); onClose(); }}>Cancel request</Button>
+      </div>
+      <p className="caption">{a.tier === 'high' ? 'High-risk actions are approved on a call, with a code.' : 'You approve exactly what is shown above. Any change needs a new yes.'}</p>
+    </div>
   );
 }
 

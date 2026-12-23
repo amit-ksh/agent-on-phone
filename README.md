@@ -7,7 +7,7 @@
 Built for the [Twilio Voice AI Hackathon](https://twilio.devpost.com/), Track 1: The Voice AI Agent.
 
 - **Voice**: Twilio ConversationRelay (inbound intake, outbound approval calls with barge-in and keypad fallback), Programmable Voice (AMD, retries), Messaging (SMS codes, recaps)
-- **Safety**: server-side risk tiers, approvals bound to a SHA-256 action hash, signed ES256 receipts, approvals only on outbound calls, append-only audit log
+- **Safety**: server-side risk tiers, approvals bound to a SHA-256 action hash, signed ES256 receipts, approvals only on outbound calls or with a code from the user's phone, append-only audit log
 - **Work**: background worker on context.dev (search, read, extract); email via AgentMail after approval
 - **Integrations**: remote MCP server, REST API, signed webhooks
 

@@ -6,7 +6,11 @@ export interface Approval {
   id: string; summary: string; tier: Tier; status: ApprovalStatus; agent: string; app?: { slug: string; name: string };
   tool?: string; fields: Array<[string, string]>; body?: string; args?: Record<string, unknown>; hash: string; reasons: string[];
   via: string[]; createdAt: string; expiresAt: string; result?: { ok: boolean; text: string };
+  /** Plain text fields that can be changed here. Anything nested is changed by voice. */
+  editable?: EditableField[];
 }
+
+export interface EditableField { key: string; label: string; value: string; long: boolean }
 
 export type TaskStatus = 'queued' | 'running' | 'waiting_approval' | 'waiting_connection' | 'done' | 'failed' | 'cancelled';
 export interface Task { id: string; prompt: string; status: TaskStatus; source: 'web' | 'call' | 'sms' | 'agent'; steps: string[]; reply?: string; createdAt: string; approvalId?: string }
@@ -20,7 +24,7 @@ export interface Agent { id: string; name: string; kind: 'mcp' | 'rest' | 'built
 
 export type Preset = 'cautious' | 'balanced' | 'custom';
 export interface Me {
-  name: string; email: string; phone: string; phoneVerified: boolean; assistantNumber: string; reachVia: 'sms' | 'whatsapp';
+  name: string; assistantName: string; email: string; phone: string; phoneVerified: boolean; assistantNumber: string; reachVia: 'sms' | 'whatsapp';
   preset: Preset; pausedUntil?: string; smsOnly: boolean; quietHours?: { from: string; to: string }; receipts: boolean;
 }
 

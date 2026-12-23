@@ -12,10 +12,10 @@ const esc = (s: string) => s.replace(/[<>&"']/g, (c) => ({ '<': '&lt;', '>': '&g
  * TwiML that hands the call to ConversationRelay. Twilio does STT/TTS; our /relay WebSocket only sees text.
  * Custom parameters arrive in the "setup" message so the relay knows if this is intake or an approval.
  */
-export function conversationRelayTwiml(p: { greeting: string; params: Record<string, string> }) {
+export function conversationRelayTwiml(p: { greeting: string; assistant: string; params: Record<string, string> }) {
   const voice = config.TTS_VOICE ? ` voice="${esc(config.TTS_VOICE)}"` : '';
   const params = Object.entries(p.params).map(([k, v]) => `<Parameter name="${esc(k)}" value="${esc(v)}"/>`).join('');
-  return `<?xml version="1.0" encoding="UTF-8"?><Response><Connect action="${esc(publicUrl('/voice/connect-action'))}"><ConversationRelay url="${esc(relayUrl())}" welcomeGreeting="${esc(p.greeting)}" ttsProvider="${esc(config.TTS_PROVIDER)}"${voice} dtmfDetection="true" interruptible="any" reportInputDuringAgentSpeech="speech" hints="approve,cancel,edit,not now">${params}</ConversationRelay></Connect></Response>`;
+  return `<?xml version="1.0" encoding="UTF-8"?><Response><Connect action="${esc(publicUrl('/voice/connect-action'))}"><ConversationRelay url="${esc(relayUrl())}" welcomeGreeting="${esc(p.greeting)}" ttsProvider="${esc(config.TTS_PROVIDER)}"${voice} dtmfDetection="true" interruptible="any" reportInputDuringAgentSpeech="speech" hints="${esc(`approve,cancel,edit,not now,${p.assistant}`)}">${params}</ConversationRelay></Connect></Response>`;
 }
 
 export const sayTwiml = (text: string) => `<?xml version="1.0" encoding="UTF-8"?><Response><Say>${esc(text)}</Say><Hangup/></Response>`;

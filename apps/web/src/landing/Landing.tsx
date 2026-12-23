@@ -331,7 +331,7 @@ function Faq() {
     <section id="faq" className="container section faq" aria-labelledby="faq-h">
       <Reveal><h2 className="h1" id="faq-h">Questions</h2></Reveal>
       <Accordion items={[
-        { q: 'Can an agent approve its own action?', a: 'No. Only a call to your verified phone number can approve, and the AI on the call never decides for you. It only reads the action and records your words.' },
+        { q: 'Can an agent approve its own action?', a: 'No. Only you can approve: on a call to your verified number, or in your dashboard with a code sent to that phone. The AI on the call never decides for you. It only reads the action and records your words.' },
         { q: 'What happens if I miss the call?', a: 'The approval waits, then expires after its time limit and is never run. You can call back, or give a new yes on the next call.' },
         { q: 'Which agents work with it?', a: 'Anything that can call a tool: Claude Desktop and Claude Code via MCP, Cursor, or your own agent through one REST call.' },
         { q: 'Can I connect an app during a call?', a: 'Yes. Say "connect my Gmail" and we text a one-time sign-in link to your phone. Once you sign in, the waiting task carries on.' },

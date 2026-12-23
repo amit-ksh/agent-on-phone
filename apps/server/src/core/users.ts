@@ -4,6 +4,7 @@ import { one, run } from '../db/index.ts';
 export interface User {
   id: string;
   name: string;
+  assistant_name: string;
   email: string | null;
   phone: string | null;
   phone_verified_at: string | null;

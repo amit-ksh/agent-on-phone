@@ -38,7 +38,8 @@ export default function Settings() {
       <Card tone="lilac" className="stack">
         <h2 className="h4">Always true, whatever you choose</h2>
         <ul className="square-list">
-          <li>Approvals only happen on a call to your verified number</li>
+          <li>Only you can approve: on a call to your verified number, or here with a code from your phone</li>
+          <li>High-risk actions always need a call and a code</li>
           <li>The AI on the call never decides for you</li>
           <li>Each yes covers one exact action; any change needs a new yes</li>
           <li>An unanswered request expires and never runs</li>

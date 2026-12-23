@@ -8,7 +8,8 @@ export const TERMINAL_APPROVAL: ReadonlySet<ApprovalStatus> = new Set(['approved
 
 /** Allowed approval transitions. Anything else is a bug and is rejected by the engine. */
 export const APPROVAL_TRANSITIONS: Record<ApprovalStatus, readonly ApprovalStatus[]> = {
-  pending: ['calling', 'cancelled', 'expired', 'failed'],
+  // Straight from pending: approved in the dashboard with a code from the user's phone.
+  pending: ['calling', 'approved', 'edited', 'cancelled', 'expired', 'failed'],
   calling: ['pending', 'approved', 'edited', 'cancelled', 'expired', 'failed'],
   approved: [],
   edited: [],

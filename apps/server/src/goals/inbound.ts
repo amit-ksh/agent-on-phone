@@ -1,8 +1,10 @@
+import { DEFAULT_ASSISTANT_NAME, withoutName } from '@pah/core';
 import { config } from '../config.ts';
 import { one } from '../db/index.ts';
 import { MAX_FILE_BYTES, readFileText, type InboundFile } from '../agent/files.ts';
 import { createTask } from '../agent/tasks.ts';
 import { agentmail } from '../executors/email.ts';
+import { getUser } from '../core/users.ts';
 import { enqueue } from '../jobs/queue.ts';
 import { placeCall } from '../voice/calls.ts';
 import { answerSetup, goalCommand, pendingReviews } from './index.ts';
@@ -42,6 +44,7 @@ export async function readEmailFiles(inboxId: string, messageId: string, attachm
  * Returns the reply to send, or null when something else already replied.
  */
 export async function handleUserMessage(userId: string, text: string, files: InboundFile[], source: 'whatsapp' | 'sms' | 'email'): Promise<string | null> {
+  text = withoutName(text, getUser(userId)?.assistant_name ?? DEFAULT_ASSISTANT_NAME);
   const command = goalCommand(userId, text);
   if (command) return command;
 

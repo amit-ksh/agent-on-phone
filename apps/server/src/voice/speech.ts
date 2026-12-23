@@ -1,4 +1,4 @@
-import type { Action } from '@pah/core';
+import { DEFAULT_ASSISTANT_NAME, type Action } from '@pah/core';
 import { channelName } from '../notify/index.ts';
 import type { ApprovalRow } from '../approvals/engine.ts';
 import { appName } from '../integrations/apps.ts';
@@ -166,12 +166,15 @@ export function callTopic(action: Action): string {
   }
 }
 
+/** "your AI assistant from kerr" always stays in: the caller must know it's an AI and who is calling. */
+const me = (assistant: string) => (assistant === DEFAULT_ASSISTANT_NAME ? 'your AI assistant from kerr' : `${assistant}, your AI assistant from kerr`);
+
 export const greeting = {
-  intake: (name: string) => `Hi ${name}, this is your AI assistant from kerr. What do you need?`,
-  approval: (name: string, topic: string) => `Hi ${name}, this is your AI assistant from kerr, calling about ${topic}. Is now okay for thirty seconds?`,
-  test: (name: string) => `Hi ${name}, this is your AI assistant from kerr. This is a test call. Say approve, or press 1.`,
-  report: (name: string, topic: string) => `Hi ${name}, this is your AI assistant from kerr with an update on ${topic}. Is now a good time?`,
-  review: (name: string, n: number) => `Hi ${name}, it's kerr. I have ${n} ${n === 1 ? 'item' : 'items'} from your goals ready for your yes. Is now a good time?`,
+  intake: (name: string, assistant: string) => `Hi ${name}, this is ${me(assistant)}. What do you need?`,
+  approval: (name: string, assistant: string, topic: string) => `Hi ${name}, this is ${me(assistant)}, calling about ${topic}. Is now okay for thirty seconds?`,
+  test: (name: string, assistant: string) => `Hi ${name}, this is ${me(assistant)}. This is a test call. Say approve, or press 1.`,
+  report: (name: string, assistant: string, topic: string) => `Hi ${name}, this is ${me(assistant)} with an update on ${topic}. Is now a good time?`,
+  review: (name: string, assistant: string, n: number) => `Hi ${name}, this is ${me(assistant)}. I have ${n} ${n === 1 ? 'item' : 'items'} from your goals ready for your yes. Is now a good time?`,
   stranger: 'Hi, this is an AI assistant from kerr. This line only takes tasks from verified numbers. Please sign up on the website to get started. Goodbye.',
   voicemail: 'Hi, this is an AI assistant from kerr with an update for you. Please check your messages. Goodbye.',
 };
