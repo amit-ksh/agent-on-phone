@@ -23,7 +23,7 @@ async function api<T>(path: string, init: { method?: string; json?: unknown; hea
 }
 
 /* ── Server shapes ── */
-interface ServerUser { name: string; assistant_name: string; email: string | null; phone: string | null; phone_verified_at: string | null; safety_preset: Me['preset']; paused_until: string | null; sms_only: number; always_call: number; quiet_hours_json?: string | null; assistant_number?: string; message_channel?: 'whatsapp' | 'sms' }
+interface ServerUser { name: string; assistant_name: string; email: string | null; phone: string | null; phone_verified_at: string | null; safety_preset: Me['preset']; paused_until: string | null; sms_only: number; always_call: number; quiet_hours_json?: string | null; language?: string; language_auto?: number; languages?: Me['languages']; assistant_number?: string; message_channel?: 'whatsapp' | 'sms' }
 interface ServerApproval {
   approval_id: string; status: Approval['status']; summary: string; tier: Approval['tier']; risk_reasons: string[]; agent: string;
   action: { type: string; payload: Record<string, any> }; edited_payload: Record<string, any> | null; action_hash: string;
@@ -35,6 +35,7 @@ interface ServerApps { configured: boolean; catalogue: Array<{ toolkit: string; 
 const toMe = (u: ServerUser): Me => ({
   name: u.name, assistantName: u.assistant_name, email: u.email ?? '', phone: u.phone ?? '', phoneVerified: !!u.phone_verified_at, assistantNumber: u.assistant_number ?? '',
   reachVia: u.message_channel ?? 'whatsapp', preset: u.safety_preset, pausedUntil: u.paused_until ?? undefined, calls: u.sms_only ? 'never' : u.always_call ? 'always' : 'smart', receipts: true,
+  language: u.language_auto === 0 ? u.language ?? 'en' : 'auto', languageNow: u.language ?? 'en', languages: u.languages ?? [],
   quietHours: u.quiet_hours_json ? JSON.parse(u.quiet_hours_json) as Me['quietHours'] : undefined,
 });
 
@@ -101,6 +102,7 @@ export const httpSource: DataSource = {
     if (patch.name !== undefined) body.name = patch.name;
     if (patch.assistantName !== undefined) body.assistant_name = patch.assistantName;
     if (patch.email !== undefined) body.email = patch.email;
+    if (patch.language !== undefined) body.language = patch.language;
     if ('quietHours' in patch) Object.assign(body, { quiet_hours: patch.quietHours ?? null, timezone: Intl.DateTimeFormat().resolvedOptions().timeZone });
     if (patch.preset !== undefined) body.safety_preset = patch.preset;
     if (patch.calls !== undefined) Object.assign(body, { sms_only: patch.calls === 'never', always_call: patch.calls === 'always' });

@@ -17,6 +17,7 @@ import { dashboardRoutes } from './routes/dashboard.ts';
 import { registerEmailJobs, webhookRoutes } from './routes/webhooks.ts';
 import { connectRoutes, registerConnectJobs } from './integrations/connect.ts';
 import { registerGoalJobs } from './goals/index.ts';
+import { registerVoiceNoteJobs } from './goals/inbound.ts';
 
 export async function buildApp() {
   const app = Fastify({ logger: { level: config.NODE_ENV === 'test' ? 'silent' : 'info' }, trustProxy: true });
@@ -53,7 +54,7 @@ if (process.env.NODE_ENV !== 'test') {
   const owner = ensureOwner();
   registerJobHandlers();
   registerConnectJobs();
-  registerGoalJobs();
+  registerGoalJobs(); registerVoiceNoteJobs();
   registerEmailJobs();
   startQueue();
   const app = await buildApp();

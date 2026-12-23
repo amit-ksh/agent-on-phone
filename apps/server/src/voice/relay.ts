@@ -3,6 +3,7 @@ import { withoutName } from '@pah/core';
 import { chatJson, type Msg } from '../llm/index.ts';
 import { createTask, getTask } from '../agent/tasks.ts';
 import { checkSmsCode, decide, effectiveAction, getApproval, sendApprovalCode, setStatus, type ApprovalRow } from '../approvals/engine.ts';
+import { callLanguage, LANGUAGES, localize } from '../core/language.ts';
 import { getUser, type User } from '../core/users.ts';
 import { one } from '../db/index.ts';
 import { enqueue } from '../jobs/queue.ts';
@@ -29,6 +30,8 @@ type Intent = { intent: 'yes' | 'no' | 'not_now' | 'approve' | 'edit' | 'cancel'
 
 const quick: [RegExp, Intent['intent']][] = [
   [/^\s*(approve|approved|i approve|yes,? approve|go ahead and approve)\b/i, 'approve'],
+  [/^\s*(अप्रूव|एप्रूव|अप्रूवड|मंज़ूर|मंजूर|அப்ரூவ்|అప్రూవ్)(?![\p{L}\p{M}])/iu, 'approve'],
+  [/^\s*(कैंसल|कैंसिल|रद्द|கேன்சல்|క్యాన్సిల్)(?![\p{L}\p{M}])/iu, 'cancel'],
   [/^\s*(cancel|don'?t|do not|stop|no,? cancel|skip|skip it)\b/i, 'cancel'],
   [/^\s*(not now|later|call me later|busy)\b/i, 'not_now'],
   [/^\s*((please )?read (it|the|all|everything)|keep (reading|going)|continue|go on)\b/i, 'read'],
@@ -46,17 +49,24 @@ export function handleRelaySocket(ws: WebSocket) {
   let readFrom = 0; // how far "read it" has got through the current message
   const history: Msg[] = [];
 
-  const say = (text: string, last = true) => {
+  let lang = 'en';
+  let line: Promise<void> = Promise.resolve();
+  const speak = (text: string, last: boolean) => {
     if (ws.readyState !== ws.OPEN) return;
     ws.send(JSON.stringify({ type: 'text', token: text, last }));
     if (call) appendTranscript(call.id, 'assistant', text);
+  };
+  /** Says a line in the user's language. Lines are translated one after another, so they stay in order. */
+  const say = (text: string, last = true) => {
+    if (lang === 'en') { speak(text, last); return; }
+    line = line.then(async () => speak(await localize(text, lang, { spoken: true, timeoutMs: 5000 }), last));
   };
   const end = (outcome: string, after?: string) => {
     if (after) say(after);
     state = 'done';
     if (call) updateCall(call.id, { outcome });
     // give TTS time to finish before ending the session
-    setTimeout(() => ws.readyState === ws.OPEN && ws.send(JSON.stringify({ type: 'end', handoffData: JSON.stringify({ outcome }) })), after ? 4500 : 200);
+    void line.then(() => setTimeout(() => ws.readyState === ws.OPEN && ws.send(JSON.stringify({ type: 'end', handoffData: JSON.stringify({ outcome }) })), after ? (lang === 'en' ? 4500 : 7000) : 200));
   };
 
   // Review calls (goals) go through several approvals in one call; `current` is the one being discussed.
@@ -123,7 +133,7 @@ export function handleRelaySocket(ws: WebSocket) {
       { role: 'system', content: `Classify what a caller said during a phone approval call. Current step: ${state}. ${ctx}
 Return JSON {"intent": one of yes|no|not_now|approve|edit|cancel|details|read|question|code|unclear, "code": six digits if they read a code, "edit_instruction": the requested change if intent is edit, "answer": a one-sentence spoken answer if intent is question, using only the structured action}.
 "details" when they want to know more; "read" only when they ask for the full message to be read out or continued.
-"approve" only when they clearly approve. If they ask to change something, intent is edit. Never invent consent.` },
+"approve" only when they clearly approve. If they ask to change something, intent is edit. Never invent consent. They may speak any language; write edit_instruction and answer in English.` },
       { role: 'user', content: text },
     ], 200);
   }
@@ -239,8 +249,9 @@ Return JSON {"intent": one of yes|no|not_now|approve|edit|cancel|details|read|qu
     history.push({ role: 'user', content: text });
     const r = await chatJson<{ say: string; connect?: string | null; task?: { prompt: string; deliver?: 'call' | 'sms' | 'email' } | null }>('fast', [
       { role: 'system', content: `You are ${user && user.assistant_name !== 'kerr' ? `${user.assistant_name}, the kerr AI phone assistant,` : 'kerr, an AI phone assistant'} taking a task from ${user?.name ?? 'the user'}. You already said you are an AI.
+${lang === 'en' ? '' : `They speak ${LANGUAGES[lang]!.name}, maybe mixed with English. `}Write "say" in English; it is translated for them.
 Goal: understand the task in at most two short questions, then confirm it in one sentence.
-Reply JSON {"say": what to speak (1-2 short sentences, no lists or markdown), "connect": null, "task": null until the task is clear, then {"prompt": a complete self-contained task description, "deliver": "message", or "call" only if they ask to be called back}}.
+Reply JSON {"say": what to speak (1-2 short sentences, no lists or markdown), "connect": null, "task": null until the task is clear, then {"prompt": a complete self-contained task description in English (names, addresses and quoted text as they said them), "deliver": "message", or "call" only if they ask to be called back}}.
 If they ask to connect or sign in to an app, set "connect" to its id from: ${APP_IDS.join(', ')} and leave "task" null.
 When you set task, "say" must confirm it and tell them you'll message them when it's ready (or call, if they asked for that), so they can hang up. Never promise to send, pay or delete without approval.` },
       ...history,
@@ -275,6 +286,7 @@ When you set task, "say" must confirm it and tell them you'll message them when 
           return handleBusinessCall(ws, call);
         }
         user = call.user_id ? getUser(call.user_id) : undefined;
+        if (user) lang = callLanguage(user);
         updateCall(call.id, { status: 'in-progress' });
         state = call.purpose === 'intake' ? 'intake' : call.purpose === 'test' ? 'test' : call.purpose === 'report' ? 'report' : 'confirm_time';
         if (call.purpose === 'review' && user) review = waitingApprovals(user.id).map((a) => a.id);

@@ -4,6 +4,7 @@ import { run } from '../db/index.ts';
 import { getUser } from '../core/users.ts';
 import { agentmail } from '../executors/email.ts';
 import { sendMessage, sendTemplate, twilioClient } from '../voice/twilio.ts';
+import { localize } from '../core/language.ts';
 import { claimNudge, holdMessage, mustNudge, whatsAppOpen } from './whatsapp.ts';
 
 /** What to call the message channel in speech and copy ("I've sent it to your WhatsApp"). */
@@ -18,7 +19,8 @@ export async function messageUser(userId: string, text: string, opts: { subject?
   const user = getUser(userId);
   if (!user) return 'none';
   // Messages are written as "kerr: …"; the user sees the name they chose.
-  if (user.assistant_name !== DEFAULT_ASSISTANT_NAME) text = text.replace(/^kerr(?=[:,])/, user.assistant_name);
+  const [, own = '', rest = text] = /^(kerr: ?)([\s\S]*)$/.exec(text) ?? [];
+  text = `${own.replace('kerr', user.assistant_name)}${await localize(rest, user.language)}`;
   if (user.phone) {
     const report = statusUrl(userId);
     if (mustNudge(userId) && await nudge(userId, 'update')) { holdMessage(userId, text); return 'whatsapp'; }

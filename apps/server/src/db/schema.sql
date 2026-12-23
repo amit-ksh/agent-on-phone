@@ -10,7 +10,8 @@ CREATE TABLE IF NOT EXISTS users (
   phone TEXT,                       -- verified E.164; the only number approvals go to
   phone_verified_at TEXT,
   timezone TEXT NOT NULL DEFAULT 'UTC',
-  language TEXT NOT NULL DEFAULT 'en-US',
+  language TEXT NOT NULL DEFAULT 'en-US',   -- what kerr writes and speaks (core/language.ts)
+  language_auto INTEGER NOT NULL DEFAULT 1, -- follow the language the user writes in
   safety_preset TEXT NOT NULL DEFAULT 'balanced' CHECK (safety_preset IN ('cautious','balanced','custom')),
   consent_json TEXT NOT NULL DEFAULT '{}',
   quiet_hours_json TEXT,

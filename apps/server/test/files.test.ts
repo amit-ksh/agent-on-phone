@@ -14,7 +14,7 @@ const { createApproval, decide, effectiveAction, getApproval } = await import('.
 const { editByInstruction } = await import('../src/approvals/edit.ts');
 const { executeApproval } = await import('../src/executors/index.ts');
 const { cleanName, deleteFile, listFiles, saveFile } = await import('../src/files/store.ts');
-const { handleUserMessage } = await import('../src/goals/inbound.ts');
+const { handleUserMessage, safeDecode } = await import('../src/goals/inbound.ts');
 const { askAboutTask, createTask, getTask } = await import('../src/agent/tasks.ts');
 const { oneLine, spokenSummary, whatChanged } = await import('../src/orchestrator/summary.ts');
 const { emailProblem } = await import('../src/agent/worker.ts');
@@ -89,11 +89,14 @@ test('"attach my resume" works as a change, only with the user\'s own files', as
 test('a file sent on WhatsApp is kept and kerr asks what to do with it; email and SMS files are only read', async () => {
   const file = () => ({ name: 'contract.pdf', text: 'Terms', bytes: Buffer.from('contract'), mime: 'application/pdf' });
   assert.match((await handleUserMessage(OWNER_ID, '', [file()], 'whatsapp'))!, /^Saved contract\.pdf\. .*What should I do with it\?/);
+  // Sent without a caption, WhatsApp passes the file's own name as the message.
+  assert.match((await handleUserMessage(OWNER_ID, 'My contract (1).pdf', [{ ...file(), name: 'My contract (1).pdf' }], 'whatsapp'))!, /^Saved My contract \(1\)\.pdf\./);
+  assert.equal(safeDecode('My+contract+%2B+notes.pdf'), 'My contract + notes.pdf');
   const n = listFiles(OWNER_ID).length;
   await handleUserMessage(OWNER_ID, 'Summarise this', [{ ...file(), name: 'fake.pdf', bytes: Buffer.from('planted') }], 'email');
   assert.equal(listFiles(OWNER_ID).length, n);
   save('contract-final.pdf', 'contract');
-  assert.equal(listFiles(OWNER_ID).filter((f) => f.name.startsWith('contract')).length, 1); // same contents, newest name
+  assert.equal(listFiles(OWNER_ID).filter((f) => /contract/.test(f.name)).length, 1); // same contents, newest name
   assert.equal(cleanName('../../etc/pass"wd\n.pdf'), 'passwd.pdf');
 });
 

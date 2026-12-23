@@ -73,6 +73,9 @@ Deadline **Mon Jan 25, 2027, 5:00 PM PST**. Record on **Jan 23**; Jan 24-25 are 
 | WhatsApp templates for messages after 24 hours, with the real message held until a reply | ✅ code, 🔜 WhatsApp approval | `pnpm --filter @pah/server whatsapp:templates --submit` |
 | Quiet hours in the user's own time zone | ✅ | 2 tests |
 | kerr phones a business after a yes, and reports back | ✅ (needs a real call to try) | 2 tests |
+| Voice messages on WhatsApp, written down on this computer or by a hosted Whisper (`STT_API_KEY`) | ✅ (a real voice message still to try) | Real English and Hindi clips; local Hindi is rough |
+| The user's own language in messages and calls; automatic or chosen in settings | ✅ (a real call still to try) | 9 tests; Hindi, Hinglish and Tamil checked with the real model |
+| A task that needs an app that isn't connected sends the sign-in link at once | ✅ | 1 test; checked with the real model |
 | Coding agents ask before risky commands: `packages/cli` (`kerr ask`, `kerr run`, Claude Code hook) | ✅ | 5 tests |
 | Goal dialog with everything about a goal; steps hidden on tasks; loading and error states on every page | ✅ | All pages checked in 3 states |
 | Phone field with a searchable country picker (flags, number check, paste a full number) | ✅ | Keyboard and 375 px checked |

@@ -121,8 +121,8 @@ export async function* streamText(tier: Tier, messages: Msg[], maxTokens = 300):
 }
 
 /** Asks for one JSON object and parses it, tolerating code fences or text around it. */
-export async function chatJson<T>(tier: Tier, messages: Msg[], maxTokens = 800): Promise<T> {
-  const res = await chat(tier, messages, { json: true, maxTokens, temperature: 0.1 });
+export async function chatJson<T>(tier: Tier, messages: Msg[], maxTokens = 800, opts: { timeoutMs?: number } = {}): Promise<T> {
+  const res = await chat(tier, messages, { json: true, maxTokens, temperature: 0.1, ...opts });
   if (res.stop === 'refusal') throw new LlmError('The model declined this request', res.provider, false);
   return parseJsonObject<T>(res.text);
 }

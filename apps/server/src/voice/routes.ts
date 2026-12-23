@@ -1,6 +1,7 @@
 import type { FastifyInstance, FastifyRequest } from 'fastify';
 import { effectiveAction, getApproval } from '../approvals/engine.ts';
-import { userByPhone, getUser } from '../core/users.ts';
+import { callLanguage, localize } from '../core/language.ts';
+import { userByPhone, getUser, type User } from '../core/users.ts';
 import { enqueue } from '../jobs/queue.ts';
 import { getCall, getCallBySid, issueRelayPass, recordCall, updateCall, type CallRow } from './calls.ts';
 import { callTopic, greeting } from './speech.ts';
@@ -31,6 +32,9 @@ const topicOf = (approvalId: string | null) => {
   return a ? callTopic(effectiveAction(a)) : 'your request';
 };
 
+/** Greets in the user's language; English if that would take too long. */
+const inTheirs = (user: User, text: string) => localize(text, callLanguage(user), { spoken: true, timeoutMs: 4000 });
+
 export async function voiceRoutes(app: FastifyInstance) {
   const xml = (reply: any, body: string) => reply.type('text/xml').send(body);
 
@@ -40,7 +44,7 @@ export async function voiceRoutes(app: FastifyInstance) {
     const user = userByPhone((req.body.From ?? '').replace(/^whatsapp:/, ''));
     if (!user) return xml(reply, sayTwiml(greeting.stranger));
     const callId = recordCall({ direction: 'inbound', purpose: 'intake', userId: user.id, callSid: req.body.CallSid });
-    return xml(reply, conversationRelayTwiml({ greeting: greeting.intake(user.name, user.assistant_name), assistant: user.assistant_name, params: { pass: issueRelayPass(callId) } }));
+    return xml(reply, conversationRelayTwiml({ greeting: await inTheirs(user, greeting.intake(user.name, user.assistant_name)), assistant: user.assistant_name, language: callLanguage(user), params: { pass: issueRelayPass(callId) } }));
   });
 
   /** TwiML for calls we placed. Machines get a neutral message with no details (docs/06). */
@@ -61,13 +65,14 @@ export async function voiceRoutes(app: FastifyInstance) {
       if (action?.type !== 'phone_call') return xml(reply, sayTwiml('Goodbye.'));
       return xml(reply, conversationRelayTwiml({ greeting: businessGreeting(call.user_id!, action.payload.name), assistant: 'kerr', params: { pass: issueRelayPass(call.id) } }));
     }
-    const { name, assistant_name: as } = getUser(call.user_id!)!;
+    const user = getUser(call.user_id!)!;
+    const { name, assistant_name: as } = user;
     const g = call.purpose === 'review' ? greeting.review(name, as, waitingApprovals(call.user_id ?? '').length)
       : call.purpose === 'test' ? greeting.test(name, as)
       : call.purpose === 'intake' ? greeting.intake(name, as)
       : call.purpose === 'report' ? greeting.report(name, as, 'your task')
       : greeting.approval(name, as, topicOf(call.approval_id));
-    return xml(reply, conversationRelayTwiml({ greeting: g, assistant: as, params: { pass: issueRelayPass(call.id) } }));
+    return xml(reply, conversationRelayTwiml({ greeting: await inTheirs(user, g), assistant: as, language: callLanguage(user), params: { pass: issueRelayPass(call.id) } }));
   });
 
   app.post('/voice/status', async (req: TwilioReq, reply) => {
@@ -108,6 +113,12 @@ export async function voiceRoutes(app: FastifyInstance) {
         if (held.length) await messageUser(user.id, held.join('\n\n').slice(0, 1500)).catch(() => {});
         if (wasQuiet && showAgain(user.id, req.body.Body ?? '')) return xml(reply, '<?xml version="1.0" encoding="UTF-8"?><Response/>');
         if (held.length && isJustOpening(req.body.Body ?? '')) return xml(reply, '<?xml version="1.0" encoding="UTF-8"?><Response/>');
+      }
+      // Voice messages take longer than Twilio waits, so they are handled in the background.
+      const type = req.body.MediaContentType0 ?? '';
+      if (from.startsWith('whatsapp:') && type.startsWith('audio/') && req.body.MediaUrl0) {
+        enqueue('voice.note', { userId: user.id, url: req.body.MediaUrl0, type, caption: (req.body.Body ?? '').trim() }, { maxAttempts: 1 });
+        return xml(reply, '<?xml version="1.0" encoding="UTF-8"?><Response/>');
       }
       const files: InboundFile[] = [];
       for (let i = 0; i < Math.min(Number(req.body.NumMedia ?? 0), MAX_FILES); i++) {

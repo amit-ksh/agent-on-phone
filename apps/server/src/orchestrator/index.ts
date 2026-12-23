@@ -15,6 +15,7 @@ import { enqueue, enqueueOnce, registerJob } from '../jobs/queue.ts';
 import { messageUser, nudge } from '../notify/index.ts';
 import { holdMessage, isJustOpening, mustNudge, whatsAppOpen } from '../notify/whatsapp.ts';
 import { holdFor } from '../core/quiet.ts';
+import { EXACT } from '../core/language.ts';
 import { placeCall } from '../voice/calls.ts';
 import { messageText } from '../voice/speech.ts';
 import { registerOutboxJobs, tell } from './outbox.ts';
@@ -198,7 +199,7 @@ const FRESH_LIST_MS = 15_000;
  * unlike SMS and email. Each yes covers only the exact version that was shown. High risk still needs a call.
  * Returns the reply, or null if the message isn't an answer.
  */
-export async function answerByMessage(userId: string, text: string, source: 'whatsapp' | 'sms' | 'email'): Promise<string | null> {
+export async function answerByMessage(userId: string, text: string, source: 'whatsapp' | 'voice_note' | 'sms' | 'email'): Promise<string | null> {
   const ask = openAsk(userId);
   const items = itemsOf(ask);
   const stillOpen = items.some((i) => { const a = getApproval(i.id); return a && ['pending', 'calling'].includes(a.status); });
@@ -208,7 +209,9 @@ export async function answerByMessage(userId: string, text: string, source: 'wha
   }
   const r = parseReply(text, items.length);
   if (!r) return soundsLikeAnswer(text) ? 'To be sure I get it right, please reply just YES or NO.' : null;
-  if (source !== 'whatsapp') return "I can't take a decision by text or email, because the sender can be faked. Answer on WhatsApp, in your dashboard, or reply CALL ME.";
+  // AI wrote down a voice message, and AI never decides consent. Saying no, or asking to see or change it, is safe.
+  if (source === 'voice_note' && r.kind === 'decide' && r.yes.length) return "To approve, please type YES. I can't take a yes from a voice message, in case I misheard.";
+  if (source !== 'whatsapp' && source !== 'voice_note') return "I can't take a decision by text or email, because the sender can be faked. Answer on WhatsApp, in your dashboard, or reply CALL ME.";
   if (r.kind === 'unclear') return r.problem;
 
   // The list changed moments ago: the user may be answering the one before it.
@@ -265,7 +268,8 @@ async function show(i: AskItem) {
   const text = action.type === 'send_email' ? `To: ${[...action.payload.to, ...(action.payload.cc ?? [])].join(', ')}\nSubject: ${action.payload.subject}${action.payload.attachments ? `\nAttached: ${action.payload.attachments.map((f) => f.name).join(', ')}` : ''}\n\n${action.payload.body}`
     : action.type === 'submit_form' ? `${action.payload.title}\n${action.payload.url}\n\n${action.payload.fields.map((f) => `${f.label}: ${f.value}`).join('\n')}` : messageText(action);
   if (!text) return explain(action);
-  return text.length > 1300 ? `${text.slice(0, 1300)}…\n\nThe rest is in your dashboard.` : text;
+  // Shown word for word, never translated: this is what will be sent.
+  return EXACT + (text.length > 1300 ? `${text.slice(0, 1300)}…\n\nThe rest is in your dashboard.` : text);
 }
 
 /* ── Jobs ───────────────────────────────────────────────── */

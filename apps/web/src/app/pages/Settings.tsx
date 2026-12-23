@@ -1,4 +1,4 @@
-import { Button, Card, Field, Input, Segmented, Skeleton, Stagger, StaggerItem, Switch, TierBadge } from '@pah/ui';
+import { Button, Card, Field, Input, Segmented, Select, Skeleton, Stagger, StaggerItem, Switch, TierBadge } from '@pah/ui';
 import { Phone } from 'lucide-react';
 import { useState } from 'react';
 import { PageHeader } from '../Shell.tsx';
@@ -16,6 +16,11 @@ const CALLS: Record<Me['calls'], string> = {
   always: 'Every request for your yes is a phone call. Several at once share one call.',
   never: 'Only messages. High-risk actions wait until you reply CALL ME.',
 };
+
+function languageHint(me: Me) {
+  const now = me.languages.find((l) => l.code === me.languageNow.split('-')[0] || l.code === me.languageNow);
+  return `${me.language === 'auto' && now ? `Now ${now.name}. ` : ''}${now && !now.calls ? `Calls are in English: ${now.name} isn't available on calls yet.` : ''}`;
+}
 
 /** Saves when a time field is left, not on every key. */
 function QuietTimes({ value, onSave }: { value: NonNullable<Me['quietHours']>; onSave: (v: NonNullable<Me['quietHours']>) => void }) {
@@ -61,6 +66,16 @@ export default function Settings() {
         <Switch label="Quiet hours" description="Nothing that can wait buzzes your phone. Only something you called urgent can still ring." checked={!!me.quietHours}
           onCheckedChange={(on) => save.mutate([{ quietHours: on ? { from: '22:00', to: '08:00' } : undefined }])} />
         {me.quietHours && <QuietTimes key={`${me.quietHours.from}${me.quietHours.to}`} value={me.quietHours} onSave={(quietHours) => save.mutate([{ quietHours }])} />}
+      </Card>
+      <Card className="stack">
+        <h2 className="h4">Your language</h2>
+        <Field label="Language for messages and calls" hint={languageHint(me)}>
+          <Select value={me.language} onChange={(e) => save.mutate([{ language: e.target.value }])}>
+            <option value="auto">Automatic: the language I write in</option>
+            {me.languages.map((l) => <option key={l.code} value={l.code}>{l.name}{l.calls ? '' : ' (messages only)'}</option>)}
+          </Select>
+        </Field>
+        <p className="caption" style={{ fontSize: 14 }}>Write, or send a voice message on WhatsApp, in your own language. To approve something, type YES: a voice message can't approve, in case it was misheard.</p>
       </Card>
       <Card tone="lilac" className="stack">
         <h2 className="h4">Always true, whatever you choose</h2>

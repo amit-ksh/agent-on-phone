@@ -10,6 +10,7 @@ export interface User {
   phone_verified_at: string | null;
   timezone: string;
   language: string;
+  language_auto: number;
   safety_preset: 'cautious' | 'balanced' | 'custom';
   paused_until: string | null;
   sms_only: number;

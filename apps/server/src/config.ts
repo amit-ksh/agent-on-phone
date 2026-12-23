@@ -43,6 +43,11 @@ const Env = z.object({
   TREG_MAX_CALL_USD: z.coerce.number().positive().default(0.05),
   TREG_DAILY_USD: z.coerce.number().nonnegative().default(1), // per user, resets at 00:00 UTC
 
+  // Voice messages: any OpenAI-compatible speech service. Without a key, a small model runs on this computer.
+  STT_BASE_URL: z.string().default('https://api.groq.com/openai/v1'),
+  STT_API_KEY: opt,
+  STT_MODEL: z.string().default('whisper-large-v3'),
+
   // Website forms use Chrome or Edge if installed; set a path to use another Chromium.
   BROWSER_PATH: opt,
 

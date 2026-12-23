@@ -10,6 +10,8 @@ import { approvalView, cancelApproval, getApproval } from '../approvals/engine.t
 import { approveInDashboard, editInDashboard, sendUnlockCode, unlock } from '../approvals/dashboard.ts';
 import { confirmPhoneChange, startPhoneChange } from '../approvals/phone.ts';
 import { ApiError } from '../core/errors.ts';
+import { LANGUAGES } from '../core/language.ts';
+import { speechService } from '../voice/transcribe.ts';
 import { validQuietHours, validTimeZone } from '../core/quiet.ts';
 import { fileKind, MAX_FILE_BYTES, readFileText } from '../agent/files.ts';
 import { deleteFile, listFiles, saveFile } from '../files/store.ts';
@@ -36,10 +38,10 @@ export async function dashboardRoutes(app: FastifyInstance) {
 
     api.get('/me', async () => {
       const u = getUser(OWNER_ID)!;
-      return { ...u, assistant_number: config.TWILIO_PHONE_NUMBER, inbox: u.inbox_id, public_url: config.PUBLIC_BASE_URL ?? null, message_channel: config.MESSAGE_CHANNEL, whatsapp_from: config.TWILIO_WHATSAPP_FROM };
+      return { ...u, assistant_number: config.TWILIO_PHONE_NUMBER, inbox: u.inbox_id, public_url: config.PUBLIC_BASE_URL ?? null, message_channel: config.MESSAGE_CHANNEL, whatsapp_from: config.TWILIO_WHATSAPP_FROM, languages: Object.entries(LANGUAGES).map(([code, l]) => ({ code, name: l.name, calls: !!l.call })), voice_messages: speechService() };
     });
 
-    api.patch<{ Body: { name?: string; assistant_name?: string; email?: string; phone?: string; safety_preset?: string; sms_only?: boolean; always_call?: boolean; paused_minutes?: number; timezone?: string; quiet_hours?: { from: string; to: string } | null } }>('/me', async (req, reply) => {
+    api.patch<{ Body: { name?: string; assistant_name?: string; email?: string; phone?: string; safety_preset?: string; sms_only?: boolean; always_call?: boolean; paused_minutes?: number; timezone?: string; language?: string; quiet_hours?: { from: string; to: string } | null } }>('/me', async (req, reply) => {
       const b = req.body ?? {};
       if (b.assistant_name !== undefined) {
         const c = checkAssistantName(String(b.assistant_name));
@@ -53,6 +55,11 @@ export async function dashboardRoutes(app: FastifyInstance) {
       }
       // Approvals and codes go to this number, so it only changes with codes (approvals/phone.ts).
       if (b.phone !== undefined) return reply.code(403).send({ error: 'Changing your number needs a code from your phone.', code: 'code_required' });
+      if (b.language !== undefined) {
+        if (b.language !== 'auto' && !Object.hasOwn(LANGUAGES, b.language)) return reply.code(400).send({ error: 'Pick a language from the list.' });
+        if (b.language === 'auto') run('UPDATE users SET language_auto = 1 WHERE id = ?', OWNER_ID);
+        else run('UPDATE users SET language = ?, language_auto = 0 WHERE id = ?', b.language, OWNER_ID);
+      }
       if (b.timezone && validTimeZone(b.timezone)) run('UPDATE users SET timezone = ? WHERE id = ?', b.timezone, OWNER_ID);
       if (b.quiet_hours !== undefined) {
         if (b.quiet_hours && !validQuietHours(b.quiet_hours)) return reply.code(400).send({ error: 'Pick a start and end time.' });

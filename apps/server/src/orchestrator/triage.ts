@@ -14,7 +14,7 @@ import { hold, waitingApprovals } from './index.ts';
  * There is no way to approve: if someone writes "send them all", they are asked for a plain YES.
  */
 export interface Control { do: 'stop_goal' | 'pause_goal' | 'resume_goal' | 'hold' | 'cancel' | 'never_call' | 'call_when_it_matters' | 'ask_again' | 'status'; n?: number }
-export interface Triage { controls: Control[]; task: string | null; goal: boolean; urgent: boolean; callMe: boolean }
+export interface Triage { controls: Control[]; task: string | null; goal: boolean; urgent: boolean; callMe: boolean; language?: string }
 
 const activeGoals = (userId: string) => all<GoalRow>("SELECT * FROM goals WHERE user_id = ? AND status != 'stopped' ORDER BY created_at DESC LIMIT 10", userId);
 const WITH_NUMBER = ['stop_goal', 'pause_goal', 'resume_goal', 'hold', 'cancel'];
@@ -30,7 +30,8 @@ export async function triage(userId: string, request: string): Promise<Triage> {
     { role: 'system', content: `You route requests for kerr, a personal assistant. Split what the user wrote into instructions about kerr itself and work to do.
 kerr's ongoing goals: ${goals.length ? goals.map((g, i) => `${i + 1}. ${g.title} (${g.status})`).join('; ') : 'none'}
 Requests waiting for the user's yes: ${waiting.length ? waiting.map((a, i) => `${i + 1}. ${describeAction(effectiveAction(a))}`).join('; ') : 'none'}
-Reply JSON {"controls": [...], "task": string|null, "ongoing": bool, "urgent": bool, "call_me": bool}.
+Reply JSON {"controls": [...], "task": string|null, "ongoing": bool, "urgent": bool, "call_me": bool, "language": code}.
+The user may write in any language, or a mix. "language": the one they wrote in, like "en", "hi", "ta", "es"; use "hi-Latn" for Hindi in English letters. Names, links and text to send don't count.
 "controls": instructions about kerr, each {"do": ..., "n": number from the lists above}:
  stop_goal / pause_goal / resume_goal (n = goal): "stop looking for jobs" stops that goal, it is not a to-do app task;
  hold (n = waiting request): the user will review or handle it themselves, or doesn't want to be called about it;
@@ -61,7 +62,9 @@ Examples (with a goal 1 "Find a job" and waiting requests 1 and 2):
   const task = controls.length ? left && [left, ...attached].join('\n\n[Attached ') : request;
   return {
     controls, task, goal: r.ongoing === true, urgent: r.urgent === true,
-    callMe: r.call_me === true && /\b(call|phone|ring)\s+me\b/i.test(text), // small models mix up who should be called
+    language: typeof r.language === 'string' ? r.language : undefined,
+    // In English the words must really be there:
+    callMe: r.call_me === true && (/\b(call|phone|ring)\s+me\b/i.test(text) || !/^en/i.test(String(r.language ?? 'en'))), // small models mix up who should be called
   };
 }
 

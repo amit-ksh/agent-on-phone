@@ -23,6 +23,8 @@
 - After 24 hours without a WhatsApp message from the user, only the approved templates may be sent (`notify/whatsapp.ts`); the real message is held. The first reply only opens the chat: it never counts as a yes.
 - Quiet hours (`core/quiet.ts`) hold everything that can wait. Only something the user called urgent may ring then.
 - A task may ask the user one question (`ask_user`); their next message answers it and is never read as an approval.
+- Language (`core/language.ts`): write everything in English; `messageUser` and the relay translate it. Never translate text that will be sent (mark it `EXACT`), and never let a translation carry facts. Yes and no in other languages come from the fixed list in `orchestrator/replies.ts`.
+- Voice messages (`voice/transcribe.ts`) are written down by AI, so they can give tasks, say no, SHOW and CHANGE, but never approve.
 - Expired approvals are never executed. `audit_log` is append-only.
 - Every query is scoped by `user_id`.
 

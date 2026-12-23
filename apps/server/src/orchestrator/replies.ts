@@ -8,6 +8,15 @@ export type Reply =
   | { kind: 'change'; item: number; text: string }
   | { kind: 'unclear'; problem: string };
 
+/** Plain yes and no in the languages kerr speaks. A fixed list, so consent never depends on a translation. */
+const WORDS: Record<'yes' | 'no', string> = {
+  yes: 'हाँ हां हा haan हो ஆம் ஆமாம் అవును হ্যাঁ હા ಹೌದು അതെ ਹਾਂ ہاں sí si oui ja sim sì',
+  no: 'नहीं नही nahi nahin नाही नको இல்லை வேண்டாம் కాదు వద్దు না નહીં ના ಇಲ್ಲ ಬೇಡ ഇല്ല വേണ്ട ਨਹੀਂ نہیں non nein não nao',
+};
+const OWN = new Map(Object.entries(WORDS).flatMap(([to, list]) => list.split(' ').map((w) => [w.normalize('NFC'), to] as const)));
+/** "हाँ 1, नहीं 2" → "yes 1, no 2". Other words are left alone, so a sentence still isn't an answer. */
+const inEnglish = (text: string) => text.normalize('NFC').replace(/[\p{L}\p{M}]+/gu, (w) => OWN.get(w.toLowerCase()) ?? w);
+
 const YES = 'yes|y|approve|approved';
 const NO = 'no|n|cancel|skip|reject';
 const LIST = '\\d{1,2}(?:\\s*(?:,|&|and)?\\s*\\d{1,2})*';
@@ -15,11 +24,11 @@ const CLAUSE = new RegExp(`^(${YES}|${NO})(?:\\s+(all|everything|both|${LIST}))?
 const isYes = (w: string) => new RegExp(`^(?:${YES})$`, 'i').test(w);
 
 /** Sounds like consent but isn't exact enough to act on. */
-export const soundsLikeAnswer = (text: string) => text.trim().split(/\s+/).length <= 8 && /^(yes|yep|yeah|ok|okay|sure|approved?|go ahead|no|nope|don'?t|👍|👎)(?![\w'])/iu.test(text.trim());
+export const soundsLikeAnswer = (raw: string) => { const text = inEnglish(raw); return text.trim().split(/\s+/).length <= 8 && /^(yes|yep|yeah|ok|okay|sure|approved?|go ahead|no|nope|don'?t|👍|👎)(?![\w'])/iu.test(text.trim()); };
 
 /** Returns null when the message isn't an answer at all. `count` is how many numbered items the user was shown. */
 export function parseReply(raw: string, count: number): Reply | null {
-  const text = raw.trim().replace(/[.!]+$/, '').replace(/\s+/g, ' ');
+  const text = inEnglish(raw).trim().replace(/[.!।]+$/, '').replace(/\s+/g, ' ');
   const range = (n: number): Reply | null => (n >= 1 && n <= count ? null : { kind: 'unclear', problem: count === 1 ? 'There is only one request waiting.' : `Pick a number from 1 to ${count}.` });
 
   const show = /^(?:show|read|details?)(?:\s+(?:me|it))?(?:\s+(\d{1,2}))?$/i.exec(text);

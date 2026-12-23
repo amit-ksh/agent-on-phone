@@ -7,19 +7,25 @@ import { saveFile } from '../files/store.ts';
 import { chatJson } from '../llm/index.ts';
 import { agentmail } from '../executors/email.ts';
 import { getUser } from '../core/users.ts';
-import { enqueue } from '../jobs/queue.ts';
+import { enqueue, registerJob } from '../jobs/queue.ts';
+import { messageUser } from '../notify/index.ts';
+import { transcribe } from '../voice/transcribe.ts';
 import { answerByMessage, postpone, waitingApprovals } from '../orchestrator/index.ts';
 import { placeCall } from '../voice/calls.ts';
 import { answerSetup, goalCommand } from './index.ts';
 
 export const MAX_FILES = 3;
 
-/** Downloads a WhatsApp/MMS attachment from Twilio with its text, or null if it isn't a kind of file kerr handles. */
-export async function readTwilioMedia(url: string, contentType: string, name: string): Promise<InboundFile | null> {
+async function twilioMedia(url: string) {
   if (!config.TWILIO_ACCOUNT_SID || !config.TWILIO_AUTH_TOKEN) return null;
   const auth = Buffer.from(`${config.TWILIO_ACCOUNT_SID}:${config.TWILIO_AUTH_TOKEN}`).toString('base64');
-  const res = await fetch(url, { headers: { authorization: `Basic ${auth}` }, signal: AbortSignal.timeout(20_000) });
-  if (!res.ok) return null;
+  return fetch(url, { headers: { authorization: `Basic ${auth}` }, signal: AbortSignal.timeout(20_000) });
+}
+
+/** Downloads a WhatsApp/MMS attachment from Twilio with its text, or null if it isn't a kind of file kerr handles. */
+export async function readTwilioMedia(url: string, contentType: string, name: string): Promise<InboundFile | null> {
+  const res = await twilioMedia(url);
+  if (!res?.ok) return null;
   const bytes = new Uint8Array(await res.arrayBuffer());
   if (!bytes.byteLength || bytes.byteLength > MAX_FILE_BYTES) return null;
   // WhatsApp documents keep their name here; photos have none.
@@ -30,7 +36,9 @@ export async function readTwilioMedia(url: string, contentType: string, name: st
   return { name: kind.name, text: read?.text ?? '', bytes, mime: kind.mime };
 }
 
-const safeDecode = (s: string) => { try { return decodeURIComponent(s); } catch { return s; } };
+/** File names arrive URL-encoded, with spaces as "+". */
+export const safeDecode = (s: string) => { const t = s.replace(/\+/g, ' '); try { return decodeURIComponent(t); } catch { return t; } };
+const sameName = (a: string, b: string) => a.replace(/[\s+]+/g, ' ').trim().toLowerCase() === b.replace(/[\s+]+/g, ' ').trim().toLowerCase();
 
 export interface EmailAttachment { attachment_id: string; filename?: string; content_type?: string; size?: number; content_disposition?: string }
 
@@ -50,6 +58,21 @@ export async function readEmailFiles(inboxId: string, messageId: string, attachm
   return files;
 }
 
+/** A WhatsApp voice message: written down in the background (it can take a few seconds), then handled like a typed one. */
+export function registerVoiceNoteJobs() {
+  registerJob('voice.note', async ({ userId, url, type, caption }: { userId: string; url: string; type: string; caption: string }) => {
+    let text = '';
+    const slow = setTimeout(() => void messageUser(userId, 'kerr: got your voice message, one moment.').catch(() => {}), ACK_AFTER_SECONDS * 1000);
+    try {
+      const res = await twilioMedia(url);
+      if (res?.ok) text = (await transcribe(new Uint8Array(await res.arrayBuffer()), type)).text;
+    } catch (e) { console.error('[voice note]', (e as Error).message); } finally { clearTimeout(slow); }
+    if (!/\p{L}{2}/u.test(text)) { await messageUser(userId, "kerr: I couldn't make out that voice message. Please try again, or type it."); return; }
+    const answer = await handleUserMessage(userId, [text, caption].filter(Boolean).join('\n'), [], 'whatsapp', true);
+    if (answer) await messageUser(userId, answer);
+  });
+}
+
 const ACK_AFTER_SECONDS = 10;
 
 /**
@@ -57,7 +80,10 @@ const ACK_AFTER_SECONDS = 10;
  * goal's setup questions, otherwise a new task. Only a WhatsApp answer to a list kerr sent can approve (orchestrator/).
  * Returns the reply to send, or null when something else replies.
  */
-export async function handleUserMessage(userId: string, text: string, files: InboundFile[], source: 'whatsapp' | 'sms' | 'email'): Promise<string | null> {
+export async function handleUserMessage(userId: string, text: string, files: InboundFile[], source: 'whatsapp' | 'sms' | 'email', spoken = false): Promise<string | null> {
+  // WhatsApp sends a document's name as the message when the user wrote nothing. That isn't a request.
+  const named = files.find((f) => sameName(f.name, text));
+  if (named) { named.name = text.trim(); text = ''; }
   // Only WhatsApp files are kept to send on: an email or SMS sender can be faked, so those are just read.
   const saved = source === 'whatsapp' ? files.flatMap((f) => (f.bytes ? [saveFile({ userId, name: f.name, mime: f.mime!, bytes: f.bytes, text: f.text, source })] : [])) : [];
   text = withoutName(text, getUser(userId)?.assistant_name ?? DEFAULT_ASSISTANT_NAME);
@@ -80,7 +106,7 @@ export async function handleUserMessage(userId: string, text: string, files: Inb
   const lastAsk = one<{ at: string | null }>("SELECT MAX(created_at) at FROM asks WHERE user_id = ? AND status = 'open'", userId)?.at;
   const asked = [settingUp?.updated_at, question?.updated_at].filter((x) => !!x).sort().at(-1);
   if (!files.length && (!asked || (lastAsk && lastAsk > asked))) {
-    const answer = await answerByMessage(userId, text, source);
+    const answer = await answerByMessage(userId, text, spoken ? 'voice_note' : source);
     if (answer) return answer;
   }
   const attached = files.map((f, i) => `\n\n[Attached ${f.name}${saved[i] ? `, file_id ${saved[i].id}` : ''}]\n${f.text.slice(0, 6000)}`).join('');
