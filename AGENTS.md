@@ -10,7 +10,7 @@
 - High-risk actions need voice approval plus the SMS code.
 - An approval is bound to the action hash; any edit makes a new hash. Executors re-verify the receipt against the hash.
 - Risk tiers are computed by the server, never accepted from an agent.
-- Spoken summaries are built from structured fields, not scraped or agent-written text.
+- Spoken summaries are built from the action itself, never from an agent's `summary`. Long messages get a one-sentence summary that kerr writes from the exact text to be sent, and the user can always say "read it" to hear all of it.
 - Connected-app tools (`tool_call`) are low risk only when the slug verb is a read AND the provider says readOnlyHint; executors claim the row so an action runs at most once.
 - treg lookups (`agent/lookups.ts`) run only from the hand-checked list in `LOOKUPS`: pure reads, no people or contact data, with a per-call and daily spending cap. treg's own labels are not trusted (its browser agent is labelled "data"). Anything that acts on a website or person must become an approval instead.
 - Expired approvals are never executed. `audit_log` is append-only.

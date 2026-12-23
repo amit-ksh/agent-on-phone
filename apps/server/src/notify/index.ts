@@ -1,7 +1,8 @@
-import { config } from '../config.ts';
+import { config, publicUrl } from '../config.ts';
+import { run } from '../db/index.ts';
 import { getUser } from '../core/users.ts';
 import { agentmail } from '../executors/email.ts';
-import { sendMessage } from '../voice/twilio.ts';
+import { sendMessage, twilioClient } from '../voice/twilio.ts';
 
 /** What to call the message channel in speech and copy ("I've sent it to your WhatsApp"). */
 export const channelName = () => (config.MESSAGE_CHANNEL === 'whatsapp' ? 'WhatsApp' : 'text messages');
@@ -9,15 +10,34 @@ export const channelName = () => (config.MESSAGE_CHANNEL === 'whatsapp' ? 'Whats
 /**
  * Short message to the user: codes, receipts, recaps and sign-in links.
  * WhatsApp (or SMS) to their verified phone; if that fails or there's no phone, email through AgentMail.
+ * Failures Twilio reports later arrive at /sms/status and are emailed by `messageFailed`.
  */
 export async function messageUser(userId: string, text: string, opts: { subject?: string } = {}): Promise<'whatsapp' | 'sms' | 'email' | 'none'> {
   const user = getUser(userId);
   if (!user) return 'none';
   if (user.phone) {
-    try { await sendMessage(user.phone, text, config.MESSAGE_CHANNEL); return config.MESSAGE_CHANNEL; }
+    const report = config.PUBLIC_BASE_URL ? publicUrl(`/sms/status?user=${encodeURIComponent(userId)}`) : undefined;
+    try { await sendMessage(user.phone, text, config.MESSAGE_CHANNEL, report); return config.MESSAGE_CHANNEL; }
     catch (e) { console.warn(`[notify] ${config.MESSAGE_CHANNEL} to user ${userId} failed: ${(e as Error).message}`); }
   }
   return (await emailUser(userId, opts.subject ?? 'A message from kerr', text)) ? 'email' : 'none';
+}
+
+const io = { body: async (sid: string) => (await twilioClient().messages(sid).fetch()).body, email: emailUser };
+
+/** Emails a message that never arrived. Twilio may report the same failure more than once, so each is sent once. */
+export async function messageFailed(userId: string, sid: string, use: typeof io = io): Promise<boolean> {
+  if (!sid || !getUser(userId)) return false;
+  if (run('INSERT OR IGNORE INTO kv (key, value) VALUES (?, ?)', `undelivered:${sid}`, userId).changes !== 1) return false;
+  try {
+    // The text is read back from Twilio, so codes and sign-in links are never stored here.
+    if (await use.email(userId, `kerr couldn't reach you on ${channelName()}`, await use.body(sid))) return true;
+    throw new Error('email not sent');
+  } catch (e) {
+    console.warn(`[notify] fallback email for user ${userId} failed: ${(e as Error).message}`);
+    run('DELETE FROM kv WHERE key = ?', `undelivered:${sid}`);
+    return false;
+  }
 }
 
 /** Email to the user themselves (reports, things kerr made for them) from kerr's AgentMail inbox. */

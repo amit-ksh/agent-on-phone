@@ -27,9 +27,9 @@ export function validTwilioSignature(signature: string | undefined, path: string
   return twilio.validateRequest(config.TWILIO_AUTH_TOKEN, signature, publicUrl(path), params);
 }
 
-/** Sends a WhatsApp message or SMS from the configured Twilio sender. */
-export async function sendMessage(to: string, body: string, channel: 'whatsapp' | 'sms') {
+/** Sends a WhatsApp message or SMS from the configured Twilio sender. Twilio reports delivery to `statusCallback`. */
+export async function sendMessage(to: string, body: string, channel: 'whatsapp' | 'sms', statusCallback?: string) {
   const from = channel === 'whatsapp' ? `whatsapp:${config.TWILIO_WHATSAPP_FROM}` : config.TWILIO_PHONE_NUMBER!;
-  const m = await twilioClient().messages.create({ to: channel === 'whatsapp' ? `whatsapp:${to}` : to, from, body });
+  const m = await twilioClient().messages.create({ to: channel === 'whatsapp' ? `whatsapp:${to}` : to, from, body, statusCallback });
   return m.sid;
 }

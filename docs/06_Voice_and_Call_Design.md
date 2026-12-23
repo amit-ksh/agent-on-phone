@@ -56,8 +56,8 @@ Fast model, JSON reply `{say, task|null}`; at most two clarifying questions; onc
 
 ## Scripts (from structured fields only, `voice/speech.ts`)
 - **Intake**: "Hi Sam, this is your AI assistant from kerr. What do you need?"
-- **Callback**: "Hi Sam, this is your AI assistant from kerr, calling about {summary}. Is now okay for thirty seconds?"
-- **Summary**: "{Agent} wants to send an email to support@acme.com with the subject "Cancel my trial". {summary ≤160 chars}. Say approve, edit or cancel, or press 1, 2 or 3. You can also ask for details."
+- **Callback**: "Hi Sam, this is your AI assistant from kerr, calling about an email that needs your okay. Is now okay for thirty seconds?"
+- **Summary**: "{Agent} wants to send an email to support@acme.com with the subject "Cancel my trial". In short, it asks them to cancel your trial before it renews. It's about 90 words. Say "read it" to hear the whole message. Say approve, edit or cancel, or press 1, 2 or 3." Messages of 40 words or fewer are read in full. kerr writes the summary from the exact text; the agent's own summary is never spoken.
 - **High risk**: "Thanks. I've sent a six-digit code by text. Please read it to me."
 - **Voicemail** (AMD): "Hi, this is an AI assistant from kerr with an update for you. Please check your messages." (no details)
 - **Test call**: "…This is a test call. Say approve, or press 1."

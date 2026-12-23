@@ -1,11 +1,11 @@
 import type { FastifyInstance, FastifyRequest } from 'fastify';
-import { getApproval } from '../approvals/engine.ts';
+import { effectiveAction, getApproval } from '../approvals/engine.ts';
 import { userByPhone, getUser } from '../core/users.ts';
 import { enqueue } from '../jobs/queue.ts';
 import { getCall, getCallBySid, issueRelayPass, recordCall, updateCall } from './calls.ts';
-import { greeting } from './speech.ts';
+import { callTopic, greeting } from './speech.ts';
 import { conversationRelayTwiml, sayTwiml, validTwilioSignature } from './twilio.ts';
-import { messageUser } from '../notify/index.ts';
+import { messageFailed, messageUser } from '../notify/index.ts';
 import { handleUserMessage, MAX_FILES, readTwilioMedia } from '../goals/inbound.ts';
 import { pendingReviews } from '../goals/index.ts';
 import type { InboundFile } from '../agent/files.ts';
@@ -18,7 +18,7 @@ function verified(req: TwilioReq) {
 
 const topicOf = (approvalId: string | null) => {
   const a = approvalId ? getApproval(approvalId) : undefined;
-  return a ? a.summary.split(/[.!?]/)[0]!.slice(0, 80).toLowerCase() : 'your request';
+  return a ? callTopic(effectiveAction(a)) : 'your request';
 };
 
 export async function voiceRoutes(app: FastifyInstance) {
@@ -68,6 +68,13 @@ export async function voiceRoutes(app: FastifyInstance) {
   app.post('/voice/connect-action', async (req: TwilioReq, reply) => {
     if (!verified(req)) return reply.code(403).send('bad signature');
     return xml(reply, '<?xml version="1.0" encoding="UTF-8"?><Response><Hangup/></Response>');
+  });
+
+  /** Delivery reports for messages kerr sent. Twilio accepts a message first and may only fail it a moment later. */
+  app.post('/sms/status', async (req: TwilioReq, reply) => {
+    if (!verified(req)) return reply.code(403).send('bad signature');
+    if (['failed', 'undelivered'].includes(req.body.MessageStatus ?? '')) await messageFailed(req.query.user ?? '', req.body.MessageSid ?? '');
+    return reply.code(204).send();
   });
 
   /** Inbound WhatsApp or SMS: commands, setup answers and tasks, never approvals (the sender can be spoofed). */

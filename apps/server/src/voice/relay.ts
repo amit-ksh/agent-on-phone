@@ -2,12 +2,12 @@ import type { WebSocket } from 'ws';
 import { Action } from '@pah/core';
 import { chatJson, type Msg } from '../llm/index.ts';
 import { createTask, getTask } from '../agent/tasks.ts';
-import { applyEdit, checkSmsCode, decide, effectiveAction, getApproval, sendApprovalCode, setStatus } from '../approvals/engine.ts';
+import { applyEdit, checkSmsCode, decide, effectiveAction, getApproval, sendApprovalCode, setStatus, type ApprovalRow } from '../approvals/engine.ts';
 import { getUser, type User } from '../core/users.ts';
 import { one } from '../db/index.ts';
 import { enqueue } from '../jobs/queue.ts';
 import { appendTranscript, getCall, redeemRelayPass, updateCall, type CallRow } from './calls.ts';
-import { actionDetails, spokenSummary } from './speech.ts';
+import { actionDetails, messageText, prepareSummary, readAloud, spokenSummary } from './speech.ts';
 import { channelName } from '../notify/index.ts';
 import { offerConnect } from '../integrations/connect.ts';
 import { APP_CATALOGUE, appName } from '../integrations/apps.ts';
@@ -18,7 +18,7 @@ import { pendingReviews } from '../goals/index.ts';
  * The approval flow is a deterministic state machine; the LLM only classifies what the caller said and rewrites edits.
  * That keeps consent out of the model's hands: only explicit "approve"/1 (+ SMS code for high risk) can approve.
  */
-type State = 'intake' | 'confirm_time' | 'decision' | 'edit_collect' | 'sms_code' | 'report' | 'test' | 'done';
+type State = 'intake' | 'confirm_time' | 'preparing' | 'decision' | 'edit_collect' | 'sms_code' | 'report' | 'test' | 'done';
 
 const APP_IDS = APP_CATALOGUE.map((a) => a.toolkit);
 
@@ -28,7 +28,7 @@ const quick: [RegExp, Intent['intent']][] = [
   [/^\s*(approve|approved|i approve|yes,? approve|go ahead and approve)\b/i, 'approve'],
   [/^\s*(cancel|don'?t|do not|stop|no,? cancel|skip|skip it)\b/i, 'cancel'],
   [/^\s*(not now|later|call me later|busy)\b/i, 'not_now'],
-  [/^\s*(details|more details|tell me more|read it)\b/i, 'details'],
+  [/^\s*(details|more details|tell me more|(please )?read (it|the|all|everything)|keep (reading|going)|continue|go on)\b/i, 'details'],
   [/^\s*(yes|yeah|yep|sure|okay|ok|go ahead)\W*$/i, 'yes'],
 ];
 
@@ -38,6 +38,7 @@ export function handleRelaySocket(ws: WebSocket) {
   let state: State = 'done';
   let unclear = 0;
   let digits = '';
+  let readFrom = 0; // how far "read it" has got through the current message
   const history: Msg[] = [];
 
   const say = (text: string, last = true) => {
@@ -60,7 +61,7 @@ export function handleRelaySocket(ws: WebSocket) {
   const approval = () => (current ? getApproval(current) : call?.approval_id ? getApproval(call.approval_id) : undefined);
 
   /** Reads the next item of a review call, or wraps up when there are none left. */
-  function presentNext(): void {
+  async function presentNext(): Promise<void> {
     current = review?.shift();
     const a = current ? getApproval(current) : undefined;
     if (!a || !['pending', 'calling'].includes(a.status)) {
@@ -68,9 +69,30 @@ export function handleRelaySocket(ws: WebSocket) {
       return end('review_done', `That's everything: ${reviewed.approved} approved, ${reviewed.skipped} skipped. I'll send you a recap. Goodbye!`);
     }
     setStatus(a.id, 'calling');
-    state = 'decision';
+    const after = review?.[0] ? getApproval(review[0]) : undefined;
+    if (after) prepareSummary(effectiveAction(after));
+    return present(a);
+  }
+
+  /** Reads out one approval. Nothing said before the summary is ready can count as a decision about it. */
+  async function present(a: ApprovalRow, before = ''): Promise<void> {
+    state = 'preparing';
     unclear = 0;
-    say(spokenSummary(a, effectiveAction(a), agentName(a.agent_id)));
+    readFrom = 0;
+    const text = await spokenSummary(a, effectiveAction(a), agentName(a.agent_id));
+    state = 'decision';
+    say(before + text);
+  }
+
+  /** "Read it" reads the whole message in parts; other actions list their key fields. */
+  function details(a: ApprovalRow) {
+    const action = effectiveAction(a);
+    const text = messageText(action);
+    if (!text) return say(`${actionDetails(action)} Say approve, edit or cancel.`);
+    const { part, next } = readAloud(text, readFrom);
+    const lead = readFrom ? '' : 'The message says: ';
+    readFrom = next ?? 0;
+    return say(`${lead}${part} ${next === null ? "That's the whole message. Say approve, edit or cancel." : 'Say "keep reading" for more, or say approve, edit or cancel.'}`);
   }
 
   /** After one decision: a review call moves on to the next item; a single approval call ends. */
@@ -90,6 +112,7 @@ export function handleRelaySocket(ws: WebSocket) {
     return chatJson<Intent>('fast', [
       { role: 'system', content: `Classify what a caller said during a phone approval call. Current step: ${state}. ${ctx}
 Return JSON {"intent": one of yes|no|not_now|approve|edit|cancel|details|question|code|unclear, "code": six digits if they read a code, "edit_instruction": the requested change if intent is edit, "answer": a one-sentence spoken answer if intent is question, using only the structured action}.
+"details" when they want more information, or the message read out or continued.
 "approve" only when they clearly approve. If they ask to change something, intent is edit. Never invent consent.` },
       { role: 'user', content: text },
     ], 200);
@@ -124,12 +147,11 @@ Return JSON {"intent": one of yes|no|not_now|approve|edit|cancel|details|questio
           if (a) { setStatus(a.id, 'pending'); enqueue('approval.call', { approvalId: a.id, attempt: (call?.attempt ?? 1) + 1 }, { delaySeconds: 15 * 60 }); }
           return end('not_now', "No problem, I'll call back in about fifteen minutes. Nothing will happen until you approve. Goodbye!");
         }
-        state = 'decision';
-        return say(spokenSummary(a!, effectiveAction(a!), agentName(a?.agent_id)));
+        return present(a!);
       case 'decision':
         if (i.intent === 'approve') return approve();
         if (i.intent === 'cancel') { await decide(a!.id, 'cancel', ['voice']); return finishItem('cancelled', "Okay, I've cancelled it. Nothing was sent. Goodbye!"); }
-        if (i.intent === 'details') return say(`${actionDetails(effectiveAction(a!))} Say approve, edit or cancel.`);
+        if (i.intent === 'details') return details(a!);
         if (i.intent === 'question' && i.answer) return say(`${i.answer} Say approve, edit or cancel.`);
         if (i.intent === 'edit') {
           if (i.edit_instruction) return applyVoiceEdit(i.edit_instruction);
@@ -143,7 +165,7 @@ Return JSON {"intent": one of yes|no|not_now|approve|edit|cancel|details|questio
       case 'sms_code':
         if (i.intent === 'code' && i.code) return verifyCode(i.code);
         if (i.intent === 'cancel') { await decide(a!.id, 'cancel', ['voice']); return finishItem('cancelled', "Okay, cancelled. Nothing was done. Goodbye!"); }
-        return say('Please read me the six-digit code from the text message, or type it on the keypad.');
+        return say('Please read me the six-digit code I sent you, or type it on the keypad. If it hasn\'t arrived, check your email too.');
       default:
         return;
     }
@@ -199,9 +221,7 @@ Return JSON {"intent": one of yes|no|not_now|approve|edit|cancel|details|questio
         { role: 'user', content: `Action: ${JSON.stringify(current)}\nInstruction: ${instruction}` },
       ], 1500);
       const updated = await applyEdit(a.id, Action.parse(next));
-      state = 'decision';
-      unclear = 0;
-      return say(`Updated. ${spokenSummary(updated, effectiveAction(updated), agentName(updated.agent_id))}`);
+      return await present(updated, 'Updated. ');
     } catch {
       state = 'decision';
       return say("Sorry, I couldn't apply that change. Say approve, edit or cancel.");
@@ -247,6 +267,8 @@ When you set task, "say" must confirm it and tell them you'll call back so they 
         state = call.purpose === 'intake' ? 'intake' : call.purpose === 'test' ? 'test' : call.purpose === 'report' ? 'report' : 'confirm_time';
         if (call.purpose === 'review' && user) review = pendingReviews(user.id);
         if (call.purpose === 'approval' && call.approval_id) setStatus(call.approval_id, 'calling');
+        const first = review?.[0] ? getApproval(review[0]) : approval();
+        if (first) prepareSummary(effectiveAction(first)); // ready by the time they say yes
       } else if (m.type === 'prompt' && m.last !== false) {
         await onPrompt(String(m.voicePrompt ?? ''));
       } else if (m.type === 'dtmf') {
