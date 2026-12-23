@@ -11,11 +11,12 @@ const { ensureOwner, getUser, OWNER_ID } = await import('../src/core/users.ts');
 const { all, one, run } = await import('../src/db/index.ts');
 const { registerProvider } = await import('../src/llm/index.ts');
 const { setAppsProvider } = await import('../src/integrations/apps.ts');
-const { EXACT, callLanguage, langOf, localize, noteLanguage } = await import('../src/core/language.ts');
+const { ASK_ONE, EXACT, callCode, langOf, localize, noteLanguage } = await import('../src/core/language.ts');
 const { parseReply, soundsLikeAnswer } = await import('../src/orchestrator/replies.ts');
 const { answerByMessage } = await import('../src/orchestrator/index.ts');
 const { createApproval, getApproval } = await import('../src/approvals/engine.ts');
 const { conversationRelayTwiml } = await import('../src/voice/twilio.ts');
+const { recordCall } = await import('../src/voice/calls.ts');
 const { createTask, getTask } = await import('../src/agent/tasks.ts');
 const { runTask } = await import('../src/agent/worker.ts');
 const { buildApp } = await import('../src/index.ts');
@@ -54,6 +55,15 @@ test('if a fact goes missing or is doubled, the user gets the English text', asy
   }
   translate = () => 'तीस ⟦30⟧ सेकंड?'; // a marker the model made up
   assert.equal(await localize('Is now okay for thirty seconds?', 'hi'), 'तीस सेकंड?');
+});
+
+test('the question a YES answers is never left to a translation', async () => {
+  let shape = '';
+  translate = (t) => { shape = t; return t; };
+  assert.match(await localize(`${ASK_ONE}\nSend it.\n\nReply YES or NO.`, 'hi'), /^क्या मैं यह करूँ\?/);
+  assert.ok(!shape.includes('Should I'), shape);
+  assert.match(await localize('Hi, this is your AI assistant from kerr.', 'hi', { spoken: true }), /kerr/);
+  assert.ok(!shape.includes('kerr')); // so it can't be dropped
 });
 
 test('English costs nothing, and text to approve word for word is never translated', async () => {
@@ -99,11 +109,24 @@ test('kerr follows the language the user writes in, unless they chose one', () =
 });
 
 test('calls use the right language, and English where a language is not available', () => {
-  const twiml = (language: string) => conversationRelayTwiml({ greeting: 'Hi', assistant: 'kerr', params: {}, language: callLanguage({ language }) });
-  assert.match(twiml('hi-Latn'), /language="multi" ttsProvider="ElevenLabs" transcriptionProvider="Deepgram"/);
-  assert.match(twiml('ta'), /language="ta-IN"/);
+  const twiml = (language: string, phone = '+15550000001') => conversationRelayTwiml({ greeting: 'Hi', assistant: 'kerr', params: {}, code: callCode({ language, phone }) });
+  assert.match(twiml('hi-Latn'), /language="hi-IN" ttsProvider="ElevenLabs" voice="IvLWq57RKibBrqZGpQrC-v4"/);
+  assert.match(twiml('te'), /language="te-IN" dtmf/); // Twilio's own native voice
   assert.doesNotMatch(twiml('en-US'), /language=/);
   assert.doesNotMatch(twiml('gu'), /language=/);
+  assert.match(twiml('en', '+919999999999'), /language="en-IN"/); // English with the accent of their country
+});
+
+test('if a voice cannot start, the call goes on in English, once', async () => {
+  run("UPDATE users SET language = 'hi'");
+  const app = await buildApp();
+  const id = recordCall({ direction: 'outbound', purpose: 'test', userId: OWNER_ID, callSid: 'CA1' });
+  const failed = async () => (await app.inject({ method: 'POST', url: '/voice/connect-action', headers: { 'content-type': 'application/x-www-form-urlencoded' }, payload: 'CallSid=CA1&SessionStatus=failed&ErrorCode=64101' })).body;
+  const first = await failed();
+  assert.match(first, /<ConversationRelay/); assert.doesNotMatch(first, /language=/);
+  assert.match(await failed(), /<Hangup/);
+  assert.ok(id);
+  await app.close();
 });
 
 test('a voice message is handled in the background', async () => {

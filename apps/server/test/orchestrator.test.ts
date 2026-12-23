@@ -110,7 +110,7 @@ test('a yes never covers something that changed, is on a call, has expired, or i
 
   const p = await payment();
   await reachOut(OWNER_ID, { by: 'message' });
-  assert.match((await say('yes'))!, /quick call/);
+  assert.match((await say('yes'))!, /have to call you/);
   assert.equal(status(p), 'pending');
   assert.match((await say('no'))!, /cancelled/);
 });

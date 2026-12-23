@@ -1,7 +1,8 @@
 import type { FastifyInstance, FastifyRequest } from 'fastify';
 import { effectiveAction, getApproval } from '../approvals/engine.ts';
-import { callLanguage, localize } from '../core/language.ts';
+import { callCode, callLanguage, localize } from '../core/language.ts';
 import { userByPhone, getUser, type User } from '../core/users.ts';
+import { run } from '../db/index.ts';
 import { enqueue } from '../jobs/queue.ts';
 import { getCall, getCallBySid, issueRelayPass, recordCall, updateCall, type CallRow } from './calls.ts';
 import { callTopic, greeting } from './speech.ts';
@@ -32,6 +33,18 @@ const topicOf = (approvalId: string | null) => {
   return a ? callTopic(effectiveAction(a)) : 'your request';
 };
 
+/** The first line of a call we placed, in English. */
+function greetingFor(call: CallRow): string {
+  const { name, assistant_name: as } = getUser(call.user_id!)!;
+  const action = call.purpose === 'business' && call.approval_id ? effectiveAction(getApproval(call.approval_id)!) : undefined;
+  if (action?.type === 'phone_call') return businessGreeting(call.user_id!, action.payload.name);
+  return call.purpose === 'review' ? greeting.review(name, as, waitingApprovals(call.user_id ?? '').length)
+    : call.purpose === 'test' ? greeting.test(name, as)
+    : call.purpose === 'intake' ? greeting.intake(name, as)
+    : call.purpose === 'report' ? greeting.report(name, as, 'your task')
+    : greeting.approval(name, as, topicOf(call.approval_id));
+}
+
 /** Greets in the user's language; English if that would take too long. */
 const inTheirs = (user: User, text: string) => localize(text, callLanguage(user), { spoken: true, timeoutMs: 4000 });
 
@@ -44,7 +57,7 @@ export async function voiceRoutes(app: FastifyInstance) {
     const user = userByPhone((req.body.From ?? '').replace(/^whatsapp:/, ''));
     if (!user) return xml(reply, sayTwiml(greeting.stranger));
     const callId = recordCall({ direction: 'inbound', purpose: 'intake', userId: user.id, callSid: req.body.CallSid });
-    return xml(reply, conversationRelayTwiml({ greeting: await inTheirs(user, greeting.intake(user.name, user.assistant_name)), assistant: user.assistant_name, language: callLanguage(user), params: { pass: issueRelayPass(callId) } }));
+    return xml(reply, conversationRelayTwiml({ greeting: await inTheirs(user, greeting.intake(user.name, user.assistant_name)), assistant: user.assistant_name, code: callCode(user), params: { pass: issueRelayPass(callId) } }));
   });
 
   /** TwiML for calls we placed. Machines get a neutral message with no details (docs/06). */
@@ -59,20 +72,9 @@ export async function voiceRoutes(app: FastifyInstance) {
       missed(call, 'voicemail');
       return xml(reply, call.purpose === 'business' ? '<?xml version="1.0" encoding="UTF-8"?><Response><Hangup/></Response>' : sayTwiml(greeting.voicemail));
     }
-    if (call.purpose === 'business') {
-      const a = getApproval(call.approval_id ?? '');
-      const action = a && effectiveAction(a);
-      if (action?.type !== 'phone_call') return xml(reply, sayTwiml('Goodbye.'));
-      return xml(reply, conversationRelayTwiml({ greeting: businessGreeting(call.user_id!, action.payload.name), assistant: 'kerr', params: { pass: issueRelayPass(call.id) } }));
-    }
+    if (call.purpose === 'business') return xml(reply, conversationRelayTwiml({ greeting: greetingFor(call), assistant: 'kerr', params: { pass: issueRelayPass(call.id) } }));
     const user = getUser(call.user_id!)!;
-    const { name, assistant_name: as } = user;
-    const g = call.purpose === 'review' ? greeting.review(name, as, waitingApprovals(call.user_id ?? '').length)
-      : call.purpose === 'test' ? greeting.test(name, as)
-      : call.purpose === 'intake' ? greeting.intake(name, as)
-      : call.purpose === 'report' ? greeting.report(name, as, 'your task')
-      : greeting.approval(name, as, topicOf(call.approval_id));
-    return xml(reply, conversationRelayTwiml({ greeting: await inTheirs(user, g), assistant: as, language: callLanguage(user), params: { pass: issueRelayPass(call.id) } }));
+    return xml(reply, conversationRelayTwiml({ greeting: await inTheirs(user, greetingFor(call)), assistant: user.assistant_name, code: callCode(user), params: { pass: issueRelayPass(call.id) } }));
   });
 
   app.post('/voice/status', async (req: TwilioReq, reply) => {
@@ -89,6 +91,13 @@ export async function voiceRoutes(app: FastifyInstance) {
 
   app.post('/voice/connect-action', async (req: TwilioReq, reply) => {
     if (!verified(req)) return reply.code(403).send('bad signature');
+    // If a voice or language couldn't start, the call goes on in plain English instead of dropping. Once per call.
+    const call = getCallBySid(req.body.CallSid ?? '');
+    if (call && req.body.SessionStatus === 'failed' && ['initiated', 'queued', 'ringing', 'answered'].includes(call.status)) {
+      const first = run('INSERT OR IGNORE INTO kv (key, value) VALUES (?, ?)', `call-retry:${call.id}`, req.body.ErrorCode ?? '').changes === 1;
+      console.error(`[voice] relay failed (${req.body.ErrorCode ?? 'no code'})${first ? '; continuing in English' : ''}`);
+      if (first) return xml(reply, conversationRelayTwiml({ greeting: greetingFor(call), assistant: getUser(call.user_id!)!.assistant_name, params: { pass: issueRelayPass(call.id) } }));
+    }
     return xml(reply, '<?xml version="1.0" encoding="UTF-8"?><Response><Hangup/></Response>');
   });
 

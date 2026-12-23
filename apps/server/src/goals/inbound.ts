@@ -122,7 +122,7 @@ export async function handleUserMessage(userId: string, text: string, files: Inb
 
   if (!text.trim() && saved.length) {
     const it = saved.length === 1 ? 'it' : 'them';
-    return `Saved ${saved.map((f) => f.name).join(' and ')}. I can attach ${it} to emails or use ${it} in forms. What should I do with ${it}?`;
+    return `Saved ${saved.map((f) => `"${f.name}"`).join(' and ')}. I can attach ${it} to emails or use ${it} in forms. What should I do with ${it}?`;
   }
   if (!text.trim() && !files.some((f) => f.text)) return "Sorry, I couldn't read that file. Send a PDF, a Word file or a clear photo, or type your message.";
   const task = createTask({ userId, prompt: `${text}${attached}`.slice(0, 8000), source });

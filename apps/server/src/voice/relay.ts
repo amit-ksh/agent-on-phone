@@ -286,7 +286,8 @@ When you set task, "say" must confirm it and tell them you'll message them when 
           return handleBusinessCall(ws, call);
         }
         user = call.user_id ? getUser(call.user_id) : undefined;
-        if (user) lang = callLanguage(user);
+        // English if the voice for their language couldn't start on this call (voice/routes.ts).
+        if (user) lang = one('SELECT 1 FROM kv WHERE key = ?', `call-retry:${call.id}`) ? 'en' : callLanguage(user);
         updateCall(call.id, { status: 'in-progress' });
         state = call.purpose === 'intake' ? 'intake' : call.purpose === 'test' ? 'test' : call.purpose === 'report' ? 'report' : 'confirm_time';
         if (call.purpose === 'review' && user) review = waitingApprovals(user.id).map((a) => a.id);

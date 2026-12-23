@@ -15,7 +15,7 @@ import { enqueue, enqueueOnce, registerJob } from '../jobs/queue.ts';
 import { messageUser, nudge } from '../notify/index.ts';
 import { holdMessage, isJustOpening, mustNudge, whatsAppOpen } from '../notify/whatsapp.ts';
 import { holdFor } from '../core/quiet.ts';
-import { EXACT } from '../core/language.ts';
+import { ASK_ONE, EXACT } from '../core/language.ts';
 import { placeCall } from '../voice/calls.ts';
 import { messageText } from '../voice/speech.ts';
 import { registerOutboxJobs, tell } from './outbox.ts';
@@ -87,7 +87,7 @@ async function composeAsk(userId: string, lead?: string): Promise<string | null>
   const canAnswer = whatsAppOpen(userId);
   const lines = await Promise.all(shown.map(async (a) => {
     const who = agentName(a.agent_id);
-    return `${who ? `${who}: ` : ''}${await oneLine(effectiveAction(a))}${a.tier === 'high' ? ' (needs a quick call)' : ''}`;
+    return `${who ? `${who}: ` : ''}${await oneLine(effectiveAction(a))}${a.tier === 'high' ? ' (I have to call you for this one)' : ''}`;
   }));
   const one_ = shown.length === 1;
   const byMessage = shown.filter((a) => a.tier !== 'high').length;
@@ -103,7 +103,7 @@ async function composeAsk(userId: string, lead?: string): Promise<string | null>
   const replaced = before.some((i) => getApproval(i.id)?.status === 'pending') && !shown.every((a) => has(before, a));
   run("UPDATE asks SET status = 'closed' WHERE user_id = ? AND status = 'open'", userId);
   run('INSERT INTO asks (user_id, items_json, replaced) VALUES (?,?,?)', userId, JSON.stringify(shown.map((a): AskItem => ({ id: a.id, hash: a.action_hash }))), replaced ? 1 : 0);
-  return `kerr: ${lead ? `${lead}\n\n` : ''}${one_ ? 'Okay to do this?' : `${shown.length} things need your yes:`}\n${list}${more}\n\n${how}`;
+  return `kerr: ${lead ? `${lead}\n\n` : ''}${one_ ? ASK_ONE : `${shown.length} things need your yes:`}\n${list}${more}\n\n${how}`;
 }
 
 /** Reaches out about anything the user hasn't been asked yet. `lead` is news to put on top, e.g. what a goal run found. */
@@ -244,11 +244,11 @@ export async function answerByMessage(userId: string, text: string, source: 'wha
     await decide(a.id, 'approve', ['whatsapp']);
     done.approved.push(label(n));
   }
-  if (items.length === 1) return done.approved.length ? 'On it.' : done.cancelled.length ? "Okay, cancelled. Nothing was done." : done.call.length ? 'This one needs a quick call. Reply CALL ME when you have a minute.' : done.problems[0]!;
+  if (items.length === 1) return done.approved.length ? 'On it.' : done.cancelled.length ? "Okay, cancelled. Nothing was done." : done.call.length ? 'I have to call you for this one. Reply CALL ME when you have a minute.' : done.problems[0]!;
   return [
     done.approved.length && `On it: ${done.approved.join(', ')}.`,
     done.cancelled.length && `Cancelled: ${done.cancelled.join(', ')}.`,
-    done.call.length && `Needs a quick call: ${done.call.join(', ')}. Reply CALL ME when you have a minute.`,
+    done.call.length && `I have to call you for: ${done.call.join(', ')}. Reply CALL ME when you have a minute.`,
     ...done.problems,
   ].filter(Boolean).join(' ') || 'Those are already decided.';
 }

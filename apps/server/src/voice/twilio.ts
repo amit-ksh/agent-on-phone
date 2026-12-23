@@ -1,6 +1,6 @@
 import twilio from 'twilio';
 import { config, publicUrl, relayUrl } from '../config.ts';
-import { LANGUAGES } from '../core/language.ts';
+import { VOICES } from '../core/language.ts';
 
 export const twilioClient = () => {
   if (!config.TWILIO_ACCOUNT_SID || !config.TWILIO_AUTH_TOKEN) throw new Error('Twilio credentials missing');
@@ -13,11 +13,11 @@ const esc = (s: string) => s.replace(/[<>&"']/g, (c) => ({ '<': '&lt;', '>': '&g
  * TwiML that hands the call to ConversationRelay. Twilio does STT/TTS; our /relay WebSocket only sees text.
  * Custom parameters arrive in the "setup" message so the relay knows if this is intake or an approval.
  */
-export function conversationRelayTwiml(p: { greeting: string; assistant: string; params: Record<string, string>; language?: string }) {
-  const call = LANGUAGES[p.language ?? 'en']?.call ?? 'en-US';
-  // Other languages use Twilio's own choice of voice and speech model for them; `multi` needs these two providers.
-  const voice = call === 'en-US' ? ` ttsProvider="${esc(config.TTS_PROVIDER)}"${config.TTS_VOICE ? ` voice="${esc(config.TTS_VOICE)}"` : ''}`
-    : ` language="${call}"${call === 'multi' ? ' ttsProvider="ElevenLabs" transcriptionProvider="Deepgram"' : ''}`;
+export function conversationRelayTwiml(p: { greeting: string; assistant: string; params: Record<string, string>; /** Twilio language code, e.g. hi-IN */ code?: string }) {
+  const code = p.code ?? 'en-US';
+  // Each language gets a voice of people who speak it. v4 is the model Twilio recommends for native accents.
+  const voice = code === 'en-US' ? ` ttsProvider="${esc(config.TTS_PROVIDER)}"${config.TTS_VOICE ? ` voice="${esc(config.TTS_VOICE)}"` : ''}`
+    : ` language="${esc(code)}"${VOICES[code] ? ` ttsProvider="ElevenLabs" voice="${VOICES[code]}-v4"` : ''}`;
   const params = Object.entries(p.params).map(([k, v]) => `<Parameter name="${esc(k)}" value="${esc(v)}"/>`).join('');
   return `<?xml version="1.0" encoding="UTF-8"?><Response><Connect action="${esc(publicUrl('/voice/connect-action'))}"><ConversationRelay url="${esc(relayUrl())}" welcomeGreeting="${esc(p.greeting)}"${voice} dtmfDetection="true" interruptible="any" reportInputDuringAgentSpeech="speech" hints="${esc(`approve,cancel,edit,not now,${p.assistant}`)}">${params}</ConversationRelay></Connect></Response>`;
 }
