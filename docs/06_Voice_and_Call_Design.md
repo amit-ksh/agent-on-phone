@@ -35,7 +35,7 @@ WebSocket messages handled (`voice/relay.ts`):
 stateDiagram-v2
   [*] --> confirm_time: greeting "Is now okay for thirty seconds?"
   confirm_time --> decision: yes / any key except 3 → summary
-  confirm_time --> [*]: not now / no / 3 → back to pending, retry in 15 min
+  confirm_time --> [*]: not now / no / 3 → back to pending, asked by WhatsApp instead
   decision --> decision: details / question (answer from structured action)
   decision --> edit_collect: "edit" without instruction / 2
   decision --> decision: "edit: mention order 1234" → rewrite → new hash → new summary
@@ -67,7 +67,7 @@ Fast model, JSON reply `{say, task|null}`; at most two clarifying questions; onc
 |---|---|
 | No answer / busy / failed | Retry after 2 min, then 10 min, then neutral SMS with a link |
 | Voicemail | Neutral message, same retry schedule |
-| "Not now" | Back to `pending`, call again in 15 min (week 3: "call me at 3pm" parsing) |
+| "Not now" | Back to `pending`; one WhatsApp message asks instead, no repeat call |
 | Speech not understood twice | Keypad prompt; third time → SMS fallback, end call |
 | Paused / SMS-only user | Skip the call, send neutral SMS |
 | Approval expires | `expired`, not executed, webhook + task update |

@@ -13,6 +13,7 @@ export interface User {
   safety_preset: 'cautious' | 'balanced' | 'custom';
   paused_until: string | null;
   sms_only: number;
+  always_call: number;
   inbox_id: string | null;
 }
 

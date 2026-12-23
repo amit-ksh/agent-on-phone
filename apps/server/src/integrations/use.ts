@@ -8,13 +8,13 @@ import { apps } from './apps.ts';
 export interface UseAppInput {
   userId: string; agentId?: string; taskId?: string; policy?: AgentPolicy;
   tool: string; toolkit?: string; arguments: Record<string, unknown>; summary: string; expires_in?: number;
-  /** Hold the call: a goal's daily review call goes through everything at once. */
-  deferCall?: boolean;
+  /** Don't ask yet: a goal asks about everything at once when its run is over. */
+  deferAsk?: boolean;
 }
 
 /**
  * One entry point for connected-app actions (worker, MCP, REST).
- * Read-only tools run now and return their result. Anything else becomes an approval and the user is phoned.
+ * Read-only tools run now and return their result. Anything else becomes an approval and the user is asked.
  */
 export async function useApp(i: UseAppInput) {
   const toolkit = i.toolkit ?? (await apps().getTool(i.tool))?.toolkit;
@@ -24,7 +24,7 @@ export async function useApp(i: UseAppInput) {
     action: { type: 'tool_call', payload: { toolkit, tool: i.tool, arguments: i.arguments } },
     expires_in: i.expires_in ?? 6 * 3600,
   });
-  const a = await createApproval({ ...req, userId: i.userId, agentId: i.agentId, taskId: i.taskId, policy: i.policy, inline: true, deferCall: i.deferCall });
+  const a = await createApproval({ ...req, userId: i.userId, agentId: i.agentId, taskId: i.taskId, policy: i.policy, inline: true, deferAsk: i.deferAsk });
   if (a.tier === 'low') {
     const execution = await executeApproval(a.id, a.action_hash);
     return { status: 'done' as const, approval_id: a.id, tier: a.tier, result: execution };

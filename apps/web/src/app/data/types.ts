@@ -25,7 +25,8 @@ export interface Agent { id: string; name: string; kind: 'mcp' | 'rest' | 'built
 export type Preset = 'cautious' | 'balanced' | 'custom';
 export interface Me {
   name: string; assistantName: string; email: string; phone: string; phoneVerified: boolean; assistantNumber: string; reachVia: 'sms' | 'whatsapp';
-  preset: Preset; pausedUntil?: string; smsOnly: boolean; quietHours?: { from: string; to: string }; receipts: boolean;
+  preset: Preset; pausedUntil?: string; /** When kerr may phone: only if it matters, for every approval, or never. */
+  calls: 'smart' | 'always' | 'never'; quietHours?: { from: string; to: string }; receipts: boolean;
 }
 
 export interface Plan { id: 'free' | 'pro' | 'team'; name: string; price: string; calls: number; apps: number | 'all' }

@@ -19,7 +19,7 @@ export default function Approvals() {
 
   return (
     <div className="page">
-      <PageHeader title="Approvals" lead="Everything your agents asked to do. Waiting requests ring your phone, or you can decide here. Nothing runs without your yes." />
+      <PageHeader title="Approvals" lead="Everything your agents asked to do. Answer on WhatsApp, on a call, or right here. Nothing runs without your yes." />
       <Tabs label="Approval filter" value={tab} onChange={(v) => go(`/app/approvals?tab=${v}`, { replace: true })}
           items={[{ value: 'waiting', label: `Waiting${waiting?.length ? ` (${waiting.length})` : ''}` }, { value: 'decided', label: 'Decided' }, { value: 'all', label: 'All' }]}>
         <div className="row toolbar-right" style={{ margin: '16px 0' }}>
@@ -29,7 +29,7 @@ export default function Approvals() {
         <TabPanel value={tab}>
       {isLoading ? <div className="stack"><Skeleton h={68} /><Skeleton h={68} /><Skeleton h={68} /></div>
         : list?.length ? <ul className="ap-list" aria-label={`${tab} approvals`}><AnimatePresence initial={false}>{list.map((a) => <ApprovalRow key={a.id} a={a} onOpen={setOpen} />)}</AnimatePresence></ul>
-        : <Empty icon={<Inbox size={26} aria-hidden="true" />} title={q ? 'No matches' : tab === 'waiting' ? 'Nothing waiting' : 'No decisions yet'}>{q ? 'Try a different search or risk level.' : 'When an agent needs your yes, it shows up here and your phone rings.'}</Empty>}
+        : <Empty icon={<Inbox size={26} aria-hidden="true" />} title={q ? 'No matches' : tab === 'waiting' ? 'Nothing waiting' : 'No decisions yet'}>{q ? 'Try a different search or risk level.' : 'When something needs your yes, it shows up here and on your WhatsApp.'}</Empty>}
         </TabPanel>
       </Tabs>
       <p className="sr-only" aria-live="polite">{list ? `${list.length} approvals shown` : ''}</p>

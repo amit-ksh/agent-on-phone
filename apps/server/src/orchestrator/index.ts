@@ -1,0 +1,270 @@
+/**
+ * The orchestrator: the one place that decides how and when to reach the user.
+ *
+ * Everything that needs the user goes through here, so they aren't phoned for each thing:
+ *  - requests are grouped into one WhatsApp message they answer with YES or NO;
+ *  - kerr calls only if it's urgent, high risk, asked for, or a message can't be answered, and rarely on its own;
+ *  - results are grouped too (outbox.ts), and every line is a plain summary (summary.ts).
+ * Which channel to use is decided by the fixed rules in `chooseRoute`; AI only judges how urgent a request is (triage.ts).
+ */
+import { config } from '../config.ts';
+import { all, now, one, run } from '../db/index.ts';
+import { editByInstruction } from '../approvals/edit.ts';
+import { decide, effectiveAction, getApproval, setStatus, type ApprovalRow } from '../approvals/engine.ts';
+import { getUser, type User } from '../core/users.ts';
+import { enqueue, enqueueOnce, registerJob } from '../jobs/queue.ts';
+import { messageUser } from '../notify/index.ts';
+import { placeCall } from '../voice/calls.ts';
+import { messageText } from '../voice/speech.ts';
+import { registerOutboxJobs } from './outbox.ts';
+import { parseReply, soundsLikeAnswer } from './replies.ts';
+import { explain, oneLine, whatChanged } from './summary.ts';
+
+const MAX_ITEMS = 8;
+const HOUR = 3600_000;
+/** Calls kerr makes on its own accord, not counting urgent, high-risk or requested ones. */
+const CALLS_PER_DAY = 3;
+const CALL_GAP_MS = 2 * HOUR;
+/** WhatsApp lets us write freely for 24 hours after the user's last message. */
+const WHATSAPP_WINDOW_MS = 23.5 * HOUR;
+
+/* ── What is waiting ────────────────────────────────────── */
+
+export const waitingApprovals = (userId: string) => all<ApprovalRow>(
+  "SELECT * FROM approvals WHERE user_id = ? AND status = 'pending' AND expires_at > ? ORDER BY created_at", userId, now());
+
+const isGoalItem = (a: ApprovalRow) => !!one("SELECT 1 FROM goal_links WHERE kind = 'approval' AND ref_id = ?", a.id);
+const isUrgent = (a: ApprovalRow) => Date.parse(a.expires_at) - Date.parse(a.created_at) <= 15 * 60_000
+  || !!one('SELECT 1 FROM tasks WHERE id = ? AND urgent = 1', a.task_id);
+
+/** "I'll handle this one myself": it stays in the dashboard, but kerr doesn't ask or call about it again. */
+export const hold = (approvalId: string) => run('INSERT OR IGNORE INTO kv (key, value) VALUES (?, ?)', `held:${approvalId}`, now());
+const toAsk = (userId: string) => waitingApprovals(userId).filter((a) => !one('SELECT 1 FROM kv WHERE key = ?', `held:${a.id}`));
+
+/** Remembers that the user wrote on WhatsApp just now, which opens the window for free-form messages. */
+export const heardOnWhatsApp = (userId: string) => run('INSERT INTO kv (key, value) VALUES (?, ?) ON CONFLICT (key) DO UPDATE SET value = excluded.value', `wa-in:${userId}`, now());
+function whatsAppOpen(userId: string) {
+  if (config.MESSAGE_CHANNEL !== 'whatsapp') return false;
+  const last = one<{ value: string }>('SELECT value FROM kv WHERE key = ?', `wa-in:${userId}`)?.value
+    ?? one<{ at: string | null }>("SELECT MAX(created_at) at FROM tasks WHERE user_id = ? AND source = 'whatsapp'", userId)?.at;
+  return !!last && Date.parse(last) > Date.now() - WHATSAPP_WINDOW_MS;
+}
+
+/* ── Which channel ──────────────────────────────────────── */
+
+export interface RouteInput {
+  mode: 'smart' | 'always' | 'never'; canCall: boolean; canAnswerByMessage: boolean;
+  urgent: boolean; highRisk: boolean; onlyGoals: boolean; autoCallsLeft: boolean;
+}
+export function chooseRoute(r: RouteInput): 'message' | 'call' {
+  if (!r.canCall || r.mode === 'never') return 'message';
+  if (r.mode === 'always' || r.urgent) return 'call';
+  if (r.onlyGoals) return 'message'; // background work never rings on its own
+  if (r.highRisk) return 'call'; // can only be approved on a call
+  if (r.canAnswerByMessage) return 'message';
+  return r.autoCallsLeft ? 'call' : 'message';
+}
+
+export const callMode = (u: User): RouteInput['mode'] => (u.sms_only ? 'never' : u.always_call ? 'always' : 'smart');
+const canCall = (u: User) => !!u.phone && !!u.phone_verified_at && !(u.paused_until && u.paused_until > now());
+
+const autoCallKey = (userId: string) => `auto-calls:${userId}`;
+const autoCalls = (userId: string) => (JSON.parse(one<{ value: string }>('SELECT value FROM kv WHERE key = ?', autoCallKey(userId))?.value ?? '[]') as number[]).filter((t) => t > Date.now() - 24 * HOUR);
+const autoCallsLeft = (userId: string) => { const c = autoCalls(userId); return c.length < CALLS_PER_DAY && (c.at(-1) ?? 0) < Date.now() - CALL_GAP_MS; };
+
+function onACall(userId: string) {
+  return !!one("SELECT 1 FROM calls WHERE user_id = ? AND created_at > ? AND status IN ('initiated','queued','ringing','answered','in-progress')", userId, new Date(Date.now() - 10 * 60_000).toISOString());
+}
+
+/* ── Asking by message ──────────────────────────────────── */
+
+interface Ask { id: number; items_json: string; replaced: number; created_at: string }
+interface AskItem { id: string; hash: string }
+const openAsk = (userId: string) => one<Ask>("SELECT * FROM asks WHERE user_id = ? AND status = 'open' ORDER BY id DESC LIMIT 1", userId);
+const itemsOf = (a: Ask | undefined): AskItem[] => (a ? JSON.parse(a.items_json) : []);
+const has = (items: AskItem[], a: ApprovalRow) => items.some((i) => i.id === a.id && i.hash === a.action_hash);
+const agentName = (id: string | null) => (id ? one<{ name: string }>('SELECT name FROM agents WHERE id = ?', id)?.name : undefined);
+
+/** Writes one message listing everything that waits, and remembers exactly which versions it showed. */
+async function composeAsk(userId: string, lead?: string): Promise<string | null> {
+  const waiting = toAsk(userId);
+  if (!waiting.length) return null;
+  const shown = waiting.slice(0, MAX_ITEMS);
+  const canAnswer = whatsAppOpen(userId);
+  const lines = await Promise.all(shown.map(async (a) => {
+    const who = agentName(a.agent_id);
+    return `${who ? `${who}: ` : ''}${await oneLine(effectiveAction(a))}${a.tier === 'high' ? ' (needs a quick call)' : ''}`;
+  }));
+  const one_ = shown.length === 1;
+  const byMessage = shown.filter((a) => a.tier !== 'high').length;
+  const how = !canAnswer ? 'Decide in your dashboard, or reply CALL ME.'
+    : !byMessage ? 'Reply CALL ME when you have a minute, or NO to cancel.'
+    : one_ ? 'Reply YES or NO. You can also say SHOW, or CHANGE and what to change.'
+    : 'Reply YES or NO for all, or pick: "YES 1, NO 2". SHOW 1 shows the full text.';
+  const more = waiting.length > shown.length ? `\n…and ${waiting.length - shown.length} more after these.` : '';
+  const list = one_ ? lines[0]! : lines.map((l, i) => `${i + 1}. ${l}`).join('\n');
+
+  // Someone answering the previous list right now must not approve what this one adds.
+  const before = itemsOf(openAsk(userId));
+  const replaced = before.some((i) => getApproval(i.id)?.status === 'pending') && !shown.every((a) => has(before, a));
+  run("UPDATE asks SET status = 'closed' WHERE user_id = ? AND status = 'open'", userId);
+  run('INSERT INTO asks (user_id, items_json, replaced) VALUES (?,?,?)', userId, JSON.stringify(shown.map((a): AskItem => ({ id: a.id, hash: a.action_hash }))), replaced ? 1 : 0);
+  return `kerr: ${lead ? `${lead}\n\n` : ''}${one_ ? 'Okay to do this?' : `${shown.length} things need your yes:`}\n${list}${more}\n\n${how}`;
+}
+
+/** Reaches out about anything the user hasn't been asked yet. `lead` is news to put on top, e.g. what a goal run found. */
+export async function reachOut(userId: string, o: { lead?: string; by?: 'message'; again?: boolean } = {}) {
+  const user = getUser(userId);
+  if (!user) return;
+  const asked = itemsOf(openAsk(userId));
+  const fresh = toAsk(userId).filter((a) => o.again || !has(asked, a));
+  if (!fresh.length) { if (o.lead) await messageUser(userId, `kerr: ${o.lead}`.slice(0, 1200)); return; }
+
+  const route = o.by ?? chooseRoute({
+    mode: callMode(user), canCall: canCall(user), canAnswerByMessage: whatsAppOpen(userId),
+    urgent: fresh.some(isUrgent), highRisk: fresh.some((a) => a.tier === 'high'), onlyGoals: fresh.every(isGoalItem), autoCallsLeft: autoCallsLeft(userId),
+  });
+  if (route === 'call') {
+    if (o.lead) await messageUser(userId, `kerr: ${o.lead}`.slice(0, 1200)).catch(() => {});
+    if (await ring(userId)) return;
+  }
+  const text = await composeAsk(userId, o.lead);
+  if (!text) return;
+  await messageUser(userId, text.slice(0, 1550), { subject: 'Your yes is needed' });
+
+  // If a one-off request gets no answer, one call later on is worth it. Goals just wait for the next message.
+  const direct = fresh.filter((a) => !isGoalItem(a));
+  if (o.by !== 'message' && direct.length) {
+    const lifetime = Math.min(...direct.map((a) => Date.parse(a.expires_at) - Date.now()));
+    enqueueOnce('reach.escalate', { userId }, { delaySeconds: Math.round(Math.max(120_000, Math.min(lifetime / 2, 3 * HOUR)) / 1000) });
+  }
+}
+
+/* ── Calling ────────────────────────────────────────────── */
+
+/** Rings about what is waiting: one item gets its own call, several share one. Returns whether a call was placed. */
+export async function ring(userId: string, requested = false): Promise<boolean> {
+  const waiting = requested ? waitingApprovals(userId) : toAsk(userId);
+  if (!waiting.length || (!requested && onACall(userId))) return false;
+  const single = waiting.length === 1 ? waiting[0]! : undefined;
+  if (single) setStatus(single.id, 'calling');
+  try {
+    await placeCall({ userId, purpose: single ? 'approval' : 'review', approvalId: single?.id, taskId: single?.task_id ?? undefined });
+  } catch (e) {
+    console.error('[orchestrator] call failed:', (e as Error).message);
+    if (single) setStatus(single.id, 'pending');
+    return false;
+  }
+  if (!requested) run('INSERT INTO kv (key, value) VALUES (?, ?) ON CONFLICT (key) DO UPDATE SET value = excluded.value', autoCallKey(userId), JSON.stringify([...autoCalls(userId), Date.now()]));
+  return true;
+}
+
+/** Nobody picked up, or the call ended before everything was decided: the rest goes to a message, not another call. */
+export function afterMissedCall(userId: string, approvalId?: string | null) {
+  const a = approvalId ? getApproval(approvalId) : undefined;
+  if (a?.status === 'calling') setStatus(a.id, 'pending');
+  enqueueOnce('reach.ask', { userId, by: 'message' }, { delaySeconds: 3 });
+}
+
+/** LATER: pushes back any call kerr was going to make. */
+export function postpone(userId: string, hours: number) {
+  run("UPDATE jobs SET run_at = ? WHERE kind = 'reach.escalate' AND done_at IS NULL AND json_extract(payload_json, '$.userId') = ?", new Date(Date.now() + hours * HOUR).toISOString(), userId);
+}
+
+/* ── Answers by message ─────────────────────────────────── */
+
+const FRESH_LIST_MS = 15_000;
+
+/**
+ * Handles YES / NO / SHOW / CHANGE. Only WhatsApp counts as an answer: Twilio signs it and the sender can't be faked,
+ * unlike SMS and email. Each yes covers only the exact version that was shown. High risk still needs a call.
+ * Returns the reply, or null if the message isn't an answer.
+ */
+export async function answerByMessage(userId: string, text: string, source: 'whatsapp' | 'sms' | 'email'): Promise<string | null> {
+  const ask = openAsk(userId);
+  const items = itemsOf(ask);
+  const stillOpen = items.some((i) => { const a = getApproval(i.id); return a && ['pending', 'calling'].includes(a.status); });
+  if (!ask || !stillOpen) {
+    const bare = parseReply(text, 1);
+    return bare?.kind === 'decide' && !/\d/.test(text) ? 'Nothing is waiting for your answer right now.' : null;
+  }
+  const r = parseReply(text, items.length);
+  if (!r) return soundsLikeAnswer(text) ? 'To be sure I get it right, please reply just YES or NO.' : null;
+  if (source !== 'whatsapp') return "I can't take a decision by text or email, because the sender can be faked. Answer on WhatsApp, in your dashboard, or reply CALL ME.";
+  if (r.kind === 'unclear') return r.problem;
+
+  // The list changed moments ago: the user may be answering the one before it.
+  if (ask.replaced && Date.now() - Date.parse(ask.created_at) < FRESH_LIST_MS) {
+    run('UPDATE asks SET replaced = 0 WHERE id = ?', ask.id);
+    return "I'd just sent you a new list, so I haven't done anything yet. Please check it and answer again.";
+  }
+
+  if (r.kind === 'show') return show(items[r.item - 1]!);
+  if (r.kind === 'change') {
+    const a = current(items[r.item - 1]!);
+    if (typeof a === 'string') return a;
+    const before = effectiveAction(a);
+    try { await editByInstruction(a.id, r.text, 'whatsapp'); } catch { return "I couldn't make that change. Try saying it another way, or edit it in your dashboard."; }
+    return (await composeAsk(userId, whatChanged(before, effectiveAction(getApproval(a.id)!))))!.replace(/^kerr: /, '');
+  }
+
+  const done: Record<'approved' | 'cancelled' | 'call' | 'problems', string[]> = { approved: [], cancelled: [], call: [], problems: [] };
+  const label = (n: number) => (items.length === 1 ? '' : String(n));
+  for (const n of r.no) {
+    const a = current(items[n - 1]!, true);
+    if (typeof a === 'string') { if (r.no.length + r.yes.length === 1) done.problems.push(a); continue; }
+    await decide(a.id, 'cancel', ['whatsapp']);
+    done.cancelled.push(label(n));
+  }
+  for (const n of r.yes) {
+    const a = current(items[n - 1]!);
+    if (typeof a === 'string') { done.problems.push(items.length === 1 ? a : `${n}: ${a}`); continue; }
+    if (a.tier === 'high') { done.call.push(label(n)); continue; }
+    await decide(a.id, 'approve', ['whatsapp']);
+    done.approved.push(label(n));
+  }
+  if (items.length === 1) return done.approved.length ? 'On it.' : done.cancelled.length ? "Okay, cancelled. Nothing was done." : done.call.length ? 'This one needs a quick call. Reply CALL ME when you have a minute.' : done.problems[0]!;
+  return [
+    done.approved.length && `On it: ${done.approved.join(', ')}.`,
+    done.cancelled.length && `Cancelled: ${done.cancelled.join(', ')}.`,
+    done.call.length && `Needs a quick call: ${done.call.join(', ')}. Reply CALL ME when you have a minute.`,
+    ...done.problems,
+  ].filter(Boolean).join(' ') || 'Those are already decided.';
+}
+
+/** The approval as the user was shown it, or why it can't be decided now. */
+function current(i: AskItem, cancelling = false): ApprovalRow | string {
+  const a = getApproval(i.id);
+  if (a?.status === 'calling') return "You're on a call about this, so answer there.";
+  if (!a || a.status !== 'pending' || a.expires_at <= now()) return 'This is already decided or has expired.';
+  if (!cancelling && a.action_hash !== i.hash) return 'This changed since I showed it to you. Check it in your dashboard first.';
+  return a;
+}
+
+async function show(i: AskItem) {
+  const a = getApproval(i.id)!;
+  const action = effectiveAction(a);
+  const text = action.type === 'send_email' ? `To: ${[...action.payload.to, ...(action.payload.cc ?? [])].join(', ')}\nSubject: ${action.payload.subject}\n\n${action.payload.body}` : messageText(action);
+  if (!text) return explain(action);
+  return text.length > 1300 ? `${text.slice(0, 1300)}…\n\nThe rest is in your dashboard.` : text;
+}
+
+/* ── Jobs ───────────────────────────────────────────────── */
+
+export function registerOrchestratorJobs() {
+  registerOutboxJobs();
+  registerJob('reach.ask', async ({ userId, by, again }) => reachOut(userId, { by, again }));
+  registerJob('reach.call', async ({ userId }) => { if (!(await ring(userId, true))) await reachOut(userId, { by: 'message' }); });
+  registerJob('reach.escalate', async ({ userId }) => {
+    const user = getUser(userId)!;
+    const direct = toAsk(userId).filter((a) => !isGoalItem(a));
+    if (direct.length && callMode(user) !== 'never' && canCall(user) && autoCallsLeft(userId)) await ring(userId);
+  });
+  // Jobs booked before the orchestrator existed.
+  for (const old of ['goal.review', 'approval.sms_fallback']) {
+    registerJob(old, async (p: { userId?: string; approvalId?: string }) => {
+      const userId = p.userId ?? getApproval(p.approvalId ?? '')?.user_id;
+      if (userId) enqueue('reach.ask', { userId, by: 'message' });
+    });
+  }
+}

@@ -19,7 +19,7 @@ async function api<T>(path: string, init: { method?: string; json?: unknown; hea
 }
 
 /* ── Server shapes ── */
-interface ServerUser { name: string; assistant_name: string; email: string | null; phone: string | null; phone_verified_at: string | null; safety_preset: Me['preset']; paused_until: string | null; sms_only: number; assistant_number?: string; message_channel?: 'whatsapp' | 'sms' }
+interface ServerUser { name: string; assistant_name: string; email: string | null; phone: string | null; phone_verified_at: string | null; safety_preset: Me['preset']; paused_until: string | null; sms_only: number; always_call: number; assistant_number?: string; message_channel?: 'whatsapp' | 'sms' }
 interface ServerApproval {
   approval_id: string; status: Approval['status']; summary: string; tier: Approval['tier']; risk_reasons: string[]; agent: string;
   action: { type: string; payload: Record<string, any> }; edited_payload: Record<string, any> | null; action_hash: string;
@@ -30,7 +30,7 @@ interface ServerApps { configured: boolean; catalogue: Array<{ toolkit: string; 
 
 const toMe = (u: ServerUser): Me => ({
   name: u.name, assistantName: u.assistant_name, email: u.email ?? '', phone: u.phone ?? '', phoneVerified: !!u.phone_verified_at, assistantNumber: u.assistant_number ?? '',
-  reachVia: u.message_channel ?? 'whatsapp', preset: u.safety_preset, pausedUntil: u.paused_until ?? undefined, smsOnly: !!u.sms_only, receipts: true,
+  reachVia: u.message_channel ?? 'whatsapp', preset: u.safety_preset, pausedUntil: u.paused_until ?? undefined, calls: u.sms_only ? 'never' : u.always_call ? 'always' : 'smart', receipts: true,
 });
 
 const APP_NAMES: Record<string, string> = { gmail: 'Gmail', outlook: 'Outlook', slack: 'Slack', github: 'GitHub', googlecalendar: 'Google Calendar', notion: 'Notion', linear: 'Linear' };
@@ -86,7 +86,7 @@ export const httpSource: DataSource = {
     if (patch.email !== undefined) body.email = patch.email;
     if (patch.phone !== undefined) body.phone = patch.phone;
     if (patch.preset !== undefined) body.safety_preset = patch.preset;
-    if (patch.smsOnly !== undefined) body.sms_only = patch.smsOnly;
+    if (patch.calls !== undefined) Object.assign(body, { sms_only: patch.calls === 'never', always_call: patch.calls === 'always' });
     if ('pausedUntil' in patch) body.paused_minutes = patch.pausedUntil ? Math.max(1, Math.round((Date.parse(patch.pausedUntil) - Date.now()) / 60_000)) : 0;
     await api('/me', { method: 'PATCH', json: body });
     return toMe(await api<ServerUser>('/me'));

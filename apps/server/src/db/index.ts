@@ -22,6 +22,9 @@ function openDb(url: string): DatabaseSync {
  */
 function migrate(db: DatabaseSync) {
   const userColumns = (db.prepare('PRAGMA table_info(users)').all() as { name: string }[]).map((c) => c.name);
+  const taskColumns = (db.prepare('PRAGMA table_info(tasks)').all() as { name: string }[]).map((c) => c.name);
+  if (!taskColumns.includes('urgent')) db.exec('ALTER TABLE tasks ADD COLUMN urgent INTEGER NOT NULL DEFAULT 0');
+  if (!userColumns.includes('always_call')) db.exec('ALTER TABLE users ADD COLUMN always_call INTEGER NOT NULL DEFAULT 0');
   if (!userColumns.includes('assistant_name')) db.exec("ALTER TABLE users ADD COLUMN assistant_name TEXT NOT NULL DEFAULT 'kerr'");
   const tasksSql = (db.prepare("SELECT sql FROM sqlite_master WHERE type = 'table' AND name = 'tasks'").get() as { sql: string } | undefined)?.sql ?? '';
   if (tasksSql && !tasksSql.includes("'goal'")) {

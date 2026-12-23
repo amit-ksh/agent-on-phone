@@ -9,7 +9,7 @@ export const getTask = (id: string) => one<TaskRow>('SELECT * FROM tasks WHERE i
 
 export function createTask(t: { userId: string; prompt: string; source: string; deliver?: 'call' | 'sms' | 'email'; agentId?: string }) {
   const id = newId('tsk');
-  run('INSERT INTO tasks (id, user_id, agent_id, source, prompt, deliver) VALUES (?,?,?,?,?,?)', id, t.userId, t.agentId ?? null, t.source, t.prompt, t.deliver ?? 'call');
+  run('INSERT INTO tasks (id, user_id, agent_id, source, prompt, deliver) VALUES (?,?,?,?,?,?)', id, t.userId, t.agentId ?? null, t.source, t.prompt, t.deliver ?? 'sms');
   taskEvent(id, 'note', `Task received by ${t.source}`);
   enqueue('task.run', { taskId: id }, { maxAttempts: 2 });
   bus.emit({ type: 'task.updated', taskId: id, status: 'queued' });

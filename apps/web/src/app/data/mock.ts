@@ -26,7 +26,7 @@ const CATALOGUE: Array<[string, string, string]> = [
 ];
 
 const state = {
-  me: { name: 'Sam Rivera', assistantName: 'kerr', email: 'sam@example.com', phone: '+1 415 555 0134', phoneVerified: true, assistantNumber: '+1 740 555 0199', reachVia: 'sms', preset: 'balanced', smsOnly: false, receipts: true, quietHours: { from: '22:00', to: '07:30' } } as Me,
+  me: { name: 'Sam Rivera', assistantName: 'kerr', email: 'sam@example.com', phone: '+1 415 555 0134', phoneVerified: true, assistantNumber: '+1 740 555 0199', reachVia: 'sms', preset: 'balanced', calls: 'smart', receipts: true, quietHours: { from: '22:00', to: '07:30' } } as Me,
   approvals: [
     { id: 'ap_0', summary: 'Email Lee to move Friday\'s meeting', tier: 'medium', status: 'pending', agent: 'kerr', app: { slug: 'gmail', name: 'Email' }, tool: 'send_email',
       fields: [['To', 'lee@northwind.co'], ['Subject', 'Friday\'s meeting']], body: 'Hi Lee,\n\nCould we move Friday\'s meeting to Tuesday at 3 PM? I\'m travelling on Friday.\n\nBest,\nSam', hash: hash(), reasons: ['sends an email'], via: [], createdAt: ago(2), expiresAt: ahead(240) },

@@ -15,7 +15,8 @@ CREATE TABLE IF NOT EXISTS users (
   consent_json TEXT NOT NULL DEFAULT '{}',
   quiet_hours_json TEXT,
   paused_until TEXT,
-  sms_only INTEGER NOT NULL DEFAULT 0,
+  sms_only INTEGER NOT NULL DEFAULT 0,      -- never call
+  always_call INTEGER NOT NULL DEFAULT 0,   -- call for every approval instead of messaging first
   inbox_id TEXT,                    -- AgentMail inbox for this user
   created_at TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ','now'))
 );
@@ -47,11 +48,12 @@ CREATE TABLE IF NOT EXISTS tasks (
   agent_id TEXT REFERENCES agents(id),
   source TEXT NOT NULL CHECK (source IN ('voice','sms','whatsapp','email','api','mcp','dashboard','goal')),
   prompt TEXT NOT NULL,
-  deliver TEXT NOT NULL DEFAULT 'call' CHECK (deliver IN ('call','sms','email')),
+  deliver TEXT NOT NULL DEFAULT 'sms' CHECK (deliver IN ('call','sms','email')),
   status TEXT NOT NULL DEFAULT 'queued',
   result_json TEXT,
   created_at TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ','now')),
-  updated_at TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ','now'))
+  updated_at TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ','now')),
+  urgent INTEGER NOT NULL DEFAULT 0 -- the user said it can't wait, so kerr may call
 );
 
 CREATE TABLE IF NOT EXISTS task_events (   -- progress notes streamed to the dashboard
@@ -153,6 +155,22 @@ CREATE TABLE IF NOT EXISTS audit_log (   -- append-only (enforced by triggers)
 );
 CREATE TRIGGER IF NOT EXISTS audit_no_update BEFORE UPDATE ON audit_log BEGIN SELECT RAISE(ABORT, 'audit_log is append-only'); END;
 CREATE TRIGGER IF NOT EXISTS audit_no_delete BEFORE DELETE ON audit_log BEGIN SELECT RAISE(ABORT, 'audit_log is append-only'); END;
+
+CREATE TABLE IF NOT EXISTS asks (   -- one message listing what needs a yes; a reply decides exactly these versions
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  user_id TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+  items_json TEXT NOT NULL,         -- [{id, hash}] in the order they were numbered
+  replaced INTEGER NOT NULL DEFAULT 0, -- 1 when it took the place of a list that was still open
+  status TEXT NOT NULL DEFAULT 'open' CHECK (status IN ('open','closed')),
+  created_at TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ','now'))
+);
+CREATE TABLE IF NOT EXISTS outbox ( -- results waiting to go out together in one message
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  user_id TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+  text TEXT NOT NULL,
+  sent_at TEXT,
+  created_at TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ','now'))
+);
 
 CREATE TABLE IF NOT EXISTS kv (key TEXT PRIMARY KEY, value TEXT NOT NULL);
 

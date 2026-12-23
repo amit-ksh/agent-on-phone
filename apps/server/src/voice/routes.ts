@@ -2,18 +2,25 @@ import type { FastifyInstance, FastifyRequest } from 'fastify';
 import { effectiveAction, getApproval } from '../approvals/engine.ts';
 import { userByPhone, getUser } from '../core/users.ts';
 import { enqueue } from '../jobs/queue.ts';
-import { getCall, getCallBySid, issueRelayPass, recordCall, updateCall } from './calls.ts';
+import { getCall, getCallBySid, issueRelayPass, recordCall, updateCall, type CallRow } from './calls.ts';
 import { callTopic, greeting } from './speech.ts';
 import { conversationRelayTwiml, sayTwiml, validTwilioSignature } from './twilio.ts';
 import { messageFailed, messageUser } from '../notify/index.ts';
 import { handleUserMessage, MAX_FILES, readTwilioMedia } from '../goals/inbound.ts';
-import { pendingReviews } from '../goals/index.ts';
+import { afterMissedCall, heardOnWhatsApp, waitingApprovals } from '../orchestrator/index.ts';
 import type { InboundFile } from '../agent/files.ts';
 
 type TwilioReq = FastifyRequest<{ Body: Record<string, string>; Querystring: Record<string, string> }>;
 
 function verified(req: TwilioReq) {
   return validTwilioSignature(req.headers['x-twilio-signature'] as string | undefined, req.url, req.body ?? {});
+}
+
+/** An unanswered call becomes a message; kerr doesn't keep ringing. */
+function missed(call: CallRow) {
+  if (!call.user_id || call.direction !== 'outbound') return;
+  if (call.purpose === 'approval' || call.purpose === 'review') afterMissedCall(call.user_id, call.approval_id);
+  if (call.purpose === 'report' && call.task_id) enqueue('report.message', { taskId: call.task_id });
 }
 
 const topicOf = (approvalId: string | null) => {
@@ -42,11 +49,11 @@ export async function voiceRoutes(app: FastifyInstance) {
     updateCall(call.id, { answered_by: answeredBy, status: 'answered' });
     if (answeredBy.startsWith('machine') || answeredBy === 'fax') {
       updateCall(call.id, { outcome: 'voicemail' });
-      if (call.approval_id) enqueue('approval.retry', { approvalId: call.approval_id, attempt: call.attempt });
+      missed(call);
       return xml(reply, sayTwiml(greeting.voicemail));
     }
     const { name, assistant_name: as } = getUser(call.user_id!)!;
-    const g = call.purpose === 'review' ? greeting.review(name, as, pendingReviews(call.user_id ?? '').length)
+    const g = call.purpose === 'review' ? greeting.review(name, as, waitingApprovals(call.user_id ?? '').length)
       : call.purpose === 'test' ? greeting.test(name, as)
       : call.purpose === 'intake' ? greeting.intake(name, as)
       : call.purpose === 'report' ? greeting.report(name, as, 'your task')
@@ -60,7 +67,7 @@ export async function voiceRoutes(app: FastifyInstance) {
     if (call) {
       const status = req.body.CallStatus ?? 'unknown';
       updateCall(call.id, { status, ...(req.body.CallDuration ? { duration_s: Number(req.body.CallDuration) } : {}) });
-      if (['no-answer', 'busy', 'failed'].includes(status) && call.approval_id) enqueue('approval.retry', { approvalId: call.approval_id, attempt: call.attempt });
+      if (['no-answer', 'busy', 'failed', 'canceled'].includes(status)) missed(call);
     }
     return reply.code(204).send();
   });
@@ -77,12 +84,13 @@ export async function voiceRoutes(app: FastifyInstance) {
     return reply.code(204).send();
   });
 
-  /** Inbound WhatsApp or SMS: commands, setup answers and tasks, never approvals (the sender can be spoofed). */
+  /** Inbound WhatsApp or SMS: commands, answers and tasks. Only WhatsApp can answer an approval; an SMS sender can be faked. */
   app.post('/sms/inbound', async (req: TwilioReq, reply) => {
     if (!verified(req)) return reply.code(403).send('bad signature');
     const from = req.body.From ?? '';
     const user = userByPhone(from.replace(/^whatsapp:/, ''));
     if (user) {
+      if (from.startsWith('whatsapp:')) heardOnWhatsApp(user.id);
       const files: InboundFile[] = [];
       for (let i = 0; i < Math.min(Number(req.body.NumMedia ?? 0), MAX_FILES); i++) {
         const f = await readTwilioMedia(req.body[`MediaUrl${i}`] ?? '', req.body[`MediaContentType${i}`] ?? '', `attachment ${i + 1}`).catch(() => null);

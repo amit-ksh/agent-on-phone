@@ -22,7 +22,7 @@ export const sayTwiml = (text: string) => `<?xml version="1.0" encoding="UTF-8"?
 
 /** Rejects webhooks that are not signed by Twilio. Skipped only when no auth token is configured (tests). */
 export function validTwilioSignature(signature: string | undefined, path: string, params: Record<string, string>) {
-  if (!config.TWILIO_AUTH_TOKEN) return true;
+  if (!config.TWILIO_AUTH_TOKEN) return config.NODE_ENV === 'test';
   if (!signature || !config.PUBLIC_BASE_URL) return false;
   return twilio.validateRequest(config.TWILIO_AUTH_TOKEN, signature, publicUrl(path), params);
 }

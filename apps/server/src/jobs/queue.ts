@@ -13,6 +13,11 @@ export function enqueue(kind: string, payload: object, opts: { delaySeconds?: nu
   run('INSERT INTO jobs (kind, payload_json, run_at, max_attempts) VALUES (?,?,?,?)', kind, JSON.stringify(payload), runAt, opts.maxAttempts ?? 5);
 }
 
+/** Like enqueue, but does nothing if the same job is already waiting to start. */
+export function enqueueOnce(kind: string, payload: object, opts: { delaySeconds?: number; maxAttempts?: number } = {}) {
+  if (!one('SELECT 1 FROM jobs WHERE kind = ? AND payload_json = ? AND done_at IS NULL AND attempts = 0', kind, JSON.stringify(payload))) enqueue(kind, payload, opts);
+}
+
 let timer: NodeJS.Timeout | undefined;
 let running = 0;
 const MAX_CONCURRENCY = 4;

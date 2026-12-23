@@ -14,7 +14,8 @@ const { setAppsProvider } = await import('../src/integrations/apps.ts');
 const { createApproval, getApproval } = await import('../src/approvals/engine.ts');
 const { issueRelayPass, recordCall } = await import('../src/voice/calls.ts');
 const { handleRelaySocket } = await import('../src/voice/relay.ts');
-const { readAloud, spokenSummary } = await import('../src/voice/speech.ts');
+const { readAloud } = await import('../src/voice/speech.ts');
+const { explain, oneLine, plainError, spokenSummary } = await import('../src/orchestrator/summary.ts');
 const { messageFailed } = await import('../src/notify/index.ts');
 
 ensureOwner();
@@ -58,10 +59,10 @@ test('a short email is read in full, and the agent\'s own summary is never spoke
 });
 
 test('a long email is summarised by kerr, and "read it" reads all of it', async () => {
-  gist = async () => '{"gist": "it says the plan no longer fits and asks for a smaller one."}';
+  gist = async () => '{"text": "It says the plan no longer fits and asks for a smaller one."}';
   const c = await callAbout(longBody);
   const heard = await c.say('Yes');
-  assert.match(heard, /In short, it says the plan no longer fits and asks for a smaller one\. It's about 3\d0 words\. Say "read it"/);
+  assert.match(heard, /In short, it says the plan no longer fits and asks for a smaller one\. Say "read it" for the full message/);
   assert.ok(!heard.includes('harmless'));
 
   let all = await c.say('Read it');
@@ -82,7 +83,7 @@ test('nothing said before the summary is ready can approve', async () => {
   await c.say('Approve');
   assert.equal(getApproval(c.id)!.status, 'calling');
   assert.equal(c.sent.length, 0);
-  ready('{"gist": "it asks for a smaller plan"}');
+  ready('{"text": "it asks for a smaller plan"}');
   await new Promise((r) => setTimeout(r, 40));
   assert.match(c.sent.at(-1)!, /it asks for a smaller plan/);
 });
@@ -95,7 +96,32 @@ test('if no summary can be made, kerr reads how the message starts', async () =>
 test('people in copy and the contents of custom actions are spoken', async () => {
   const cc = { type: 'send_email' as const, payload: { ...email('Hi').payload, cc: ['boss@acme.example'] } };
   assert.match(await spokenSummary({ tier: 'medium' }, cc), /copying boss@acme\.example/);
-  assert.match(await spokenSummary({ tier: 'high' }, { type: 'delete_data', payload: { name: 'customers table' } }), /delete data\. The details are\. name: customers table/);
+  gist = async () => '{"text": "Delete the customers table"}';
+  assert.match(await spokenSummary({ tier: 'high' }, { type: 'delete_data', payload: { name: 'customers table' } }), /I would like to delete the customers table\. This is high risk/);
+});
+
+const sheet = { type: 'tool_call' as const, payload: { toolkit: 'googlesheets', tool: 'GOOGLESHEETS_UPSERT_ROWS', arguments: { spreadsheetId: '1M55ndoy1TAU4AlG4iZAeXFXuVf6yRIHeTgYouNFJXfA', sheetName: 'Sheet1', keyColumn: 'Company', headers: ['Company', 'Role', 'Apply Link'], rows: [['Hawk', 'Frontend Engineer', 'https://jobs.example/1'], ['Omnea', 'Lead', 'https://jobs.example/2']] } } };
+const RAW = /spreadsheetId|1M55|keyColumn|headers|https?:|UPSERT|Sheet1|[{}[\]]/;
+
+test('an action with lots of data is described in one plain sentence, on calls and in messages', async () => {
+  gist = async () => '{"text": "Add 2 jobs to your job tracker, Hawk and Omnea"}';
+  assert.equal(await oneLine(sheet), 'Add 2 jobs to your job tracker, Hawk and Omnea, in Google Sheets');
+  assert.match(await spokenSummary({ tier: 'medium' }, sheet), /^I would like to add 2 jobs to your job tracker, Hawk and Omnea, in Google Sheets\. Say approve/);
+});
+
+test('raw fields never get through, even if the model returns them or is down', async () => {
+  const fresh = () => ({ ...sheet, payload: { ...sheet.payload, arguments: { ...sheet.payload.arguments, n: Math.random() } } });
+  for (const answer of ['headers: [Company, Role]', 'Update 1M55ndoy1TAU4AlG4iZAeXFXuVf6yRIHeTgYouNFJXfA', 'Open https://jobs.example/1', 'Run GOOGLESHEETS_UPSERT_ROWS']) {
+    gist = async () => JSON.stringify({ text: answer });
+    for (const said of [await oneLine(fresh()), await explain(fresh()), await spokenSummary({ tier: 'medium' }, fresh())]) assert.doesNotMatch(said, RAW, said);
+  }
+  gist = async () => { throw new Error('down'); };
+  for (const said of [await oneLine(fresh()), await explain(fresh())]) { assert.doesNotMatch(said, RAW); assert.match(said, /Google Sheets/); }
+});
+
+test('failures are explained without codes', () => {
+  assert.equal(plainError('Failed to write sheet headers: The caller does not have permission', 'Google Sheets'), "your Google Sheets account isn't allowed to change that");
+  assert.equal(plainError(new Error('HTTP 500 {"x":1}'), 'Notion'), "Notion didn't answer");
 });
 
 test('reading aloud never loses or repeats text', () => {

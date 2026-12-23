@@ -54,6 +54,7 @@ export type CreateApprovalRequest = z.infer<typeof CreateApprovalRequest>;
 
 export const CreateTaskRequest = z.strictObject({
   prompt: z.string().min(1).max(4000),
-  deliver: z.enum(['call', 'sms', 'email']).default('call'),
+  /** How to bring the result: 'sms' means a message (WhatsApp or SMS). A call only when asked for. */
+  deliver: z.enum(['call', 'sms', 'email']).default('sms'),
 });
 export type CreateTaskRequest = z.infer<typeof CreateTaskRequest>;

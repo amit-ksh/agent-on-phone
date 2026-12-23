@@ -24,7 +24,7 @@ function buildServer(agent: AgentAuth) {
 
   server.registerTool('request_approval', {
     title: 'Ask the human by phone',
-    description: 'Phone the user to approve an exact action before you do it. Returns immediately with approval_id and status "pending". Supported action types: send_email (we send it from the user\'s assistant inbox after approval), tool_call (prefer use_app), payment, delete_data, account_change, booking, post_message, custom.',
+    description: 'Ask the user to approve an exact action before you do it (by message, or a call when it matters). Returns immediately with approval_id and status "pending". Supported action types: send_email (we send it from the user\'s assistant inbox after approval), tool_call (prefer use_app), payment, delete_data, account_change, booking, post_message, custom.',
     inputSchema: {
       summary: z.string().describe('One plain sentence the user will hear, e.g. "Email Acme support to cancel the trial."'),
       action: z.object({ type: z.string(), payload: z.record(z.string(), z.unknown()) }).describe('The exact action. send_email payload: {to: string[], subject, body}. payment payload: {amount_cents, currency, payee, reference?}.'),
@@ -60,7 +60,7 @@ function buildServer(agent: AgentAuth) {
 
   server.registerTool('use_app', {
     title: 'Use a connected app',
-    description: 'Run a tool in one of the user\'s apps. Read-only tools return {status:"done", result}. Tools that send, create, change or delete return {status:"pending_approval", approval_id}: the user is phoned, and the tool runs only after they approve. Poll get_approval for the result.',
+    description: 'Run a tool in one of the user\'s apps. Read-only tools return {status:"done", result}. Tools that send, create, change or delete return {status:"pending_approval", approval_id}: the user is asked, and the tool runs only after they approve. Poll get_approval for the result.',
     inputSchema: {
       tool: z.string().describe('Exact tool name from find_app_tools, e.g. GITHUB_CREATE_AN_ISSUE'),
       arguments: z.record(z.string(), z.unknown()),
@@ -82,10 +82,10 @@ function buildServer(agent: AgentAuth) {
 
   server.registerTool('create_task', {
     title: 'Give the assistant a task',
-    description: 'Hand a task to the built-in worker. It researches, then phones the user with results or for approval.',
+    description: 'Hand a task to the built-in worker. It researches, then brings the user the result or asks for approval.',
     inputSchema: { prompt: z.string(), deliver: z.enum(['call', 'sms', 'email']).optional() },
   }, async ({ prompt, deliver }) => {
-    const t = createTask({ userId: agent.userId, prompt, deliver: deliver ?? 'call', source: 'mcp', agentId: agent.agentId });
+    const t = createTask({ userId: agent.userId, prompt, deliver: deliver ?? 'sms', source: 'mcp', agentId: agent.agentId });
     return text({ task_id: t.id, status: t.status });
   });
 

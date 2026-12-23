@@ -41,15 +41,16 @@ test('rejects missing or bad API keys', async () => {
   assert.equal(r.statusCode, 401);
 });
 
-test('creates a pending medium-risk approval and enqueues a call', async () => {
+test('creates a pending medium-risk approval and asks the user once, through the orchestrator', async () => {
   const r = await post('/v1/approvals', { summary: 'Send cancellation email to Acme', action: email });
   assert.equal(r.statusCode, 202);
   const body = r.json();
   assert.equal(body.status, 'pending');
   assert.equal(body.tier, 'medium');
   assert.match(body.action_hash, /^sha256:/);
-  const jobs = all<{ kind: string }>("SELECT kind FROM jobs WHERE payload_json LIKE ?", `%${body.approval_id}%`).map((j) => j.kind);
-  assert.ok(jobs.includes('approval.call'));
+  const jobs = all<{ kind: string }>('SELECT kind FROM jobs').map((j) => j.kind);
+  assert.equal(jobs.filter((k) => k === 'reach.ask').length, 1);
+  assert.ok(!jobs.includes('approval.call'));
   const g = await app.inject({ method: 'GET', url: `/v1/approvals/${body.approval_id}`, headers: { authorization: `Bearer ${key}` } });
   assert.equal(g.json().status, 'pending');
 });

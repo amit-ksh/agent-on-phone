@@ -1,11 +1,12 @@
 import { effectiveAction, getApproval } from '../approvals/engine.ts';
-import { setTaskStatus, taskEvent } from '../agent/tasks.ts';
+import { getTask, setTaskStatus, taskEvent } from '../agent/tasks.ts';
 import { getUser } from '../core/users.ts';
 import { verifyReceipt } from '../core/receipts.ts';
 import { audit, run } from '../db/index.ts';
 import { enqueue } from '../jobs/queue.ts';
-import { messageUser } from '../notify/index.ts';
-import { describeAction } from '../voice/speech.ts';
+import { tell } from '../orchestrator/outbox.ts';
+import { oneLine, plainError } from '../orchestrator/summary.ts';
+import { appName } from '../integrations/apps.ts';
 import { sendEmailAsUser } from './email.ts';
 import { runApprovedTool } from './apps.ts';
 
@@ -43,23 +44,22 @@ export async function executeApproval(approvalId: string, actionHash: string) {
   run('UPDATE approvals SET execution_json = ? WHERE id = ?', JSON.stringify(execution), approvalId);
   audit({ userId: a.user_id, approvalId, actionHash: a.action_hash, event: execution.status === 'failed' ? 'action.failed' : 'action.executed', actor: 'system', detail: { status: execution.status, error: execution.error ?? null } });
 
-  const what = describeAction(action);
   const ran = execution.status === 'sent' || execution.status === 'succeeded';
-  if (a.tier !== 'low' && (ran || execution.status === 'failed')) {
-    await messageUser(user.id, ran ? `kerr: done. I ${pastTense(what)}.` : `kerr: I couldn't ${what}. Nothing was retried. Check the dashboard.`, { subject: ran ? 'Done' : 'Something failed' }).catch(() => {});
-  }
-  if (a.task_id) {
-    const spoken = ran ? `Done: I ${pastTense(what)}.` : execution.status === 'failed' ? `I couldn't ${what}.` : 'Approved.';
-    setTaskStatus(a.task_id, execution.status === 'failed' ? 'failed' : 'done', { spoken, execution });
-    taskEvent(a.task_id, execution.status === 'failed' ? 'error' : 'result', spoken, execution);
+  // Low-risk reads are steps inside a task, not news.
+  if (a.tier !== 'low') {
+    const line = await oneLine(action);
+    const app = action.type === 'tool_call' ? appName(action.payload.toolkit) : 'your email app';
+    const outcome = ran ? `✓ Done: ${line}` : execution.status === 'failed' ? `✗ Didn't work: ${line}. ${cap(plainError(execution.error, app))}.` : 'Approved.';
+    if (ran || execution.status === 'failed') tell(user.id, outcome);
+    if (a.task_id) {
+      const spoken = outcome.replace(/^[✓✗] /, '');
+      // A task that was waiting for this is now over; a goal run keeps its own result.
+      if (getTask(a.task_id)?.status === 'waiting_approval') setTaskStatus(a.task_id, execution.status === 'failed' ? 'failed' : 'done', { spoken, execution });
+      taskEvent(a.task_id, execution.status === 'failed' ? 'error' : 'result', spoken, execution);
+    }
   }
   if (a.callback_url) enqueue('approval.webhook', { approvalId }, { maxAttempts: 8 });
   return execution;
 }
 
-/** "send an email to x" → "sent an email to x"; good enough for the fixed verbs describeAction starts with. */
-function pastTense(phrase: string) {
-  const map: Record<string, string> = { send: 'sent', pay: 'paid', delete: 'deleted', change: 'changed', make: 'made', post: 'posted', share: 'shared', run: 'ran', use: 'used' };
-  const [first, ...rest] = phrase.split(' ');
-  return [map[first!] ?? first, ...rest].join(' ');
-}
+const cap = (s: string) => s[0]!.toUpperCase() + s.slice(1);

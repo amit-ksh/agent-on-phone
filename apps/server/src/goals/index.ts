@@ -4,16 +4,15 @@
  * The agent plans each goal itself: what it needs to ask, which apps it needs, how often to run and what each
  * run does. kerr asks for the missing pieces on WhatsApp (or email), sends sign-in links for missing apps, then
  * runs the goal on its schedule until the user says stop. Every run is an ordinary task, so risk levels,
- * approvals, receipts and run-once all apply; a goal's approvals are reviewed together in one call.
+ * approvals, receipts and run-once all apply; a goal's approvals are asked for together, after the run.
  */
 import { z } from 'zod';
 import { all, newId, now, one, run } from '../db/index.ts';
 import { createTask, taskEvent } from '../agent/tasks.ts';
-import { getUser } from '../core/users.ts';
 import { enqueue, registerJob } from '../jobs/queue.ts';
 import { chatJson } from '../llm/index.ts';
 import { messageUser } from '../notify/index.ts';
-import { placeCall } from '../voice/calls.ts';
+import { hold, reachOut } from '../orchestrator/index.ts';
 import { APP_CATALOGUE, appName } from '../integrations/apps.ts';
 import { offerConnect } from '../integrations/connect.ts';
 import { activeConnections } from '../integrations/tools.ts';
@@ -44,7 +43,6 @@ export interface GoalRow {
 
 const APP_IDS = APP_CATALOGUE.map((a) => a.toolkit);
 const CADENCE_S: Record<GoalPlan['cadence'], number> = { hourly: 3600, daily: 86_400, weekly: 7 * 86_400 };
-const REVIEW_DELAY_S = 10 * 60;
 
 export const getGoal = (id: string) => one<GoalRow>('SELECT * FROM goals WHERE id = ?', id);
 export const planOf = (g: GoalRow) => GoalPlan.parse(JSON.parse(g.plan_json));
@@ -57,21 +55,10 @@ const setGoal = (id: string, fields: Partial<Pick<GoalRow, 'status' | 'answers_j
 
 /* ── Planning ───────────────────────────────────────────── */
 
-/**
- * Decides whether a request is an ongoing goal and, if so, plans it. One-off requests return null and stay tasks.
- * `force` (the dashboard's "New goal") always plans.
- */
-export async function planGoal(request: string, force = false): Promise<GoalPlan | null> {
-  // A cheap yes/no first, so ordinary tasks don't pay for planning.
-  if (!force) {
-    const d = await chatJson<{ ongoing: boolean }>('fast', [
-      { role: 'system', content: 'Is this request an ongoing goal that should keep running over days or weeks until stopped (e.g. "help me get a new job", "chase my invoices every Monday", "keep looking for an apartment") or a one-off task (e.g. "email Priya", "what time does the Louvre open")? Reply JSON {"ongoing": true|false}.' },
-      { role: 'user', content: request },
-    ], 60);
-    if (!d.ongoing) return null;
-  }
+/** Plans an ongoing goal. Returns null if the request can't be one, so it stays an ordinary task. */
+export async function planGoal(request: string): Promise<GoalPlan | null> {
   const r = await chatJson<{ is_goal: boolean } & Partial<GoalPlan>>('smart', [
-    { role: 'system', content: `You plan work for kerr, an assistant that acts for a user and phones them before anything risky.
+    { role: 'system', content: `You plan work for kerr, an assistant that acts for a user and asks them before anything risky.
 The request is an ongoing goal that keeps going over days or weeks until the user says stop. Set is_goal to false only if it clearly can't be one.
 If it is a goal, return JSON: {"is_goal": true, "title": short title, "cadence": "hourly"|"daily"|"weekly",
 "needs": [{"key": snake_case, "question": one short question for the user, "file": true if the answer is a document like a resume}] (only what you truly need and can't find yourself, at most 6),
@@ -114,7 +101,7 @@ export async function advanceSetup(goalId: string) {
     setGoal(goalId, { status: 'running', next_run_at: now(), last_asked: null });
     enqueue('goal.run', { goalId });
     if (plan.watch.length) syncWatches(goalId);
-    await messageUser(g.user_id, `kerr: all set for "${g.title}". I'll work on it ${plan.cadence === 'hourly' ? 'every hour' : plan.cadence === 'weekly' ? 'every week' : 'every day'} and call you to approve anything I prepare. Reply STOP to end it or PAUSE to pause.`, { subject: `Started: ${g.title}` }).catch(() => {});
+    await messageUser(g.user_id, `kerr: all set for "${g.title}". I'll work on it ${plan.cadence === 'hourly' ? 'every hour' : plan.cadence === 'weekly' ? 'every week' : 'every day'} and message you when something needs your yes. Reply STOP to end it or PAUSE to pause.`, { subject: `Started: ${g.title}` }).catch(() => {});
     return;
   }
   // Ask once for the current set of missing items; never repeat the same question set.
@@ -178,39 +165,34 @@ export const goalForTask = (taskId: string) => {
 };
 export const linkApproval = (goalId: string, approvalId: string) => run('INSERT OR IGNORE INTO goal_links (goal_id, kind, ref_id) VALUES (?,?,?)', goalId, 'approval', approvalId);
 
-/** Approvals from goals still waiting for the user's review call, oldest first. */
+/** Approvals from goals still waiting for the user's yes, oldest first. */
 export const pendingReviews = (userId: string) => all<{ id: string }>(
   `SELECT a.id FROM approvals a JOIN goal_links l ON l.kind = 'approval' AND l.ref_id = a.id
    WHERE a.user_id = ? AND a.status = 'pending' AND a.expires_at > ? ORDER BY a.created_at`, userId, now()).map((r) => r.id);
 
-/** After a run: remember what was done, send a digest, and book one review call for anything prepared. */
-export async function afterGoalRun(goalId: string, taskId: string, r: { spoken: string; notes?: string[] }) {
+/** After a run: remember what was done, then send one message with the result and anything that needs a yes. */
+export async function afterGoalRun(goalId: string, taskId: string, r: { spoken: string; notes?: string[]; important?: boolean }) {
   const g = getGoal(goalId);
   if (!g) return;
   const memory = [...memoryOf(g), ...(r.notes ?? [])].slice(-200);
   setGoal(goalId, { memory_json: JSON.stringify(memory) });
   const waiting = pendingReviews(g.user_id).length;
-  const tail = waiting ? `\n${waiting} ready for your yes. I'll call you in about 10 minutes to go through them (reply LATER to skip today).` : '';
-  await messageUser(g.user_id, `kerr, "${g.title}": ${r.spoken}${tail}`.slice(0, 1200), { subject: `Update: ${g.title}` }).catch(() => {});
-  if (waiting) enqueue('goal.review', { userId: g.user_id }, { delaySeconds: REVIEW_DELAY_S });
-  taskEvent(taskId, 'note', waiting ? `Prepared ${waiting} for review` : 'Nothing needed your approval');
+  // One message with the news and what needs a yes. A run that found nothing new stays quiet.
+  if (waiting || r.notes?.length || r.important) await reachOut(g.user_id, { lead: `"${g.title}": ${r.spoken}`.slice(0, 500) }).catch((e) => console.error('[goal] message failed:', (e as Error).message));
+  taskEvent(taskId, 'note', waiting ? `${waiting} waiting for your yes` : 'Nothing needed your approval');
 }
 
 /* ── Commands from the user ─────────────────────────────── */
 
-const COMMAND = /^\s*(stop|pause|resume|status|later)\b[\s:,-]*(.*)$/i;
+const COMMAND = /^\s*(stop|pause|resume|status)\b[\s:,-]*(.*)$/i;
 
-/** STOP / PAUSE / RESUME / STATUS / LATER, optionally followed by part of a goal's title. Returns the reply, or null. */
+/** STOP / PAUSE / RESUME / STATUS, optionally followed by part of a goal's title. Returns the reply, or null. */
 export function goalCommand(userId: string, text: string): string | null {
   const m = COMMAND.exec(text);
   if (!m) return null;
   const verb = m[1]!.toLowerCase();
   const target = m[2]!.trim().toLowerCase();
   const goals = all<GoalRow>("SELECT * FROM goals WHERE user_id = ? AND status != 'stopped' ORDER BY created_at DESC", userId);
-  if (verb === 'later') {
-    run("UPDATE jobs SET run_at = ? WHERE kind = 'goal.review' AND done_at IS NULL", new Date(Date.now() + 3 * 3600_000).toISOString());
-    return "Okay, I'll call about your goals in about three hours. Nothing is sent until you say yes.";
-  }
   if (verb === 'status') {
     if (!goals.length) return 'You have no active goals. Tell me one, like "help me find a new job".';
     return goals.map((g) => `• ${g.title}: ${g.status.replace('_', ' ')}${g.next_run_at && g.status === 'running' ? `, next run ${new Date(g.next_run_at).toLocaleString()}` : ''}`).join('\n');
@@ -229,6 +211,8 @@ export function setGoalStatus(goalId: string, status: GoalStatus) {
   if (!g || g.status === status) return;
   if (status === 'running' && g.status === 'setting_up') return; // setup decides when it starts
   setGoal(goalId, { status, next_run_at: status === 'running' ? now() : null });
+  // What it had prepared stays in the dashboard, but kerr stops asking about it.
+  if (status === 'stopped') for (const l of all<{ ref_id: string }>("SELECT ref_id FROM goal_links WHERE goal_id = ? AND kind = 'approval'", goalId)) hold(l.ref_id);
   if (planOf(g).watch.length) syncWatches(goalId);
   if (status === 'running') enqueue('goal.run', { goalId });
 }
@@ -245,15 +229,6 @@ export function registerGoalJobs() {
     // A scheduled run fires only when due, so resuming or "run now" never doubles the schedule.
     if (!manual && g?.next_run_at && g.next_run_at > now()) return;
     runGoal(goalId, !manual);
-  });
-  registerJob('goal.review', async ({ userId }) => {
-    if (!pendingReviews(userId).length) return;
-    const user = getUser(userId);
-    if (!user?.phone_verified_at || user.sms_only) {
-      await messageUser(userId, 'kerr: items from your goals are waiting for your yes. Open the dashboard to review them, or reply CALL ME.').catch(() => {});
-      return;
-    }
-    await placeCall({ userId, purpose: 'review' });
   });
 }
 

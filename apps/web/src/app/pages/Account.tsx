@@ -49,7 +49,7 @@ function Profile() {
       <Card as="section" className="stack" aria-labelledby="ph-h">
         <h2 className="h4" id="ph-h">Your phone</h2>
         <div className="row-between"><span className="mono" style={{ color: 'var(--ink)', fontSize: 16 }}>{me.phone ? formatPhone(me.phone) : 'Not set'}</span>{me.phoneVerified && <Badge tone="ok"><ShieldCheck /> Verified</Badge>}</div>
-        <p className="caption">Approval calls and codes only ever go to this number.{me.assistantNumber ? ` Save ${me.assistantNumber} in your contacts so calls aren't marked as spam.` : ''}</p>
+        <p className="caption">Approval messages, calls and codes only ever go to this number.{me.assistantNumber ? ` Save ${me.assistantNumber} in your contacts so calls aren't marked as spam.` : ''}</p>
         <Button variant="secondary" style={{ justifySelf: 'start' }} onClick={() => openPhone(true)}>{me.phone ? 'Change number' : 'Add number'}</Button>
       </Card>
       <AssistantName current={me.assistantName} />

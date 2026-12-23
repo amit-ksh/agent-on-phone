@@ -3,7 +3,7 @@ import { Action, actionHash, canTransition, classifyRisk, tierNeedsSmsCode, type
 import { audit, newId, now, one, run, all, tx } from '../db/index.ts';
 import { config } from '../config.ts';
 import { bus } from '../events.ts';
-import { enqueue } from '../jobs/queue.ts';
+import { enqueue, enqueueOnce } from '../jobs/queue.ts';
 import { issueReceipt } from '../core/receipts.ts';
 import { getUser } from '../core/users.ts';
 import type { AgentPolicy } from '../core/apikeys.ts';
@@ -65,7 +65,7 @@ async function requireConnectedApp(userId: string, action: Action, taskId?: stri
  * Creates an approval. Low-tier actions are approved by policy (no call) and get a receipt straight away;
  * pass `inline` when the caller will execute it itself and wants the result in the same request.
  */
-export async function createApproval(input: CreateApprovalRequest & { userId: string; agentId?: string; taskId?: string; policy?: AgentPolicy; inline?: boolean; deferCall?: boolean }) {
+export async function createApproval(input: CreateApprovalRequest & { userId: string; agentId?: string; taskId?: string; policy?: AgentPolicy; inline?: boolean; deferAsk?: boolean }) {
   if (input.idempotency_key && input.agentId) {
     const dup = one<ApprovalRow>('SELECT * FROM approvals WHERE agent_id = ? AND idempotency_key = ?', input.agentId, input.idempotency_key);
     if (dup) {
@@ -92,8 +92,8 @@ export async function createApproval(input: CreateApprovalRequest & { userId: st
   );
   audit({ userId: user.id, approvalId: id, actionHash: hash, event: 'approval.created', actor: input.agentId ? `agent:${input.agentId}` : 'system', detail: { tier: risk.tier, reasons: risk.reasons } });
   if (input.agentId) run('UPDATE agents SET first_request_at = COALESCE(first_request_at, ?) WHERE id = ?', now(), input.agentId);
-  // Deferred approvals wait for a batched review call (goals); everything else rings the user now.
-  if (!lowTier && !input.deferCall) enqueue('approval.call', { approvalId: id, attempt: 1 });
+  // The orchestrator decides how to ask, after a moment so several requests go out together. A goal asks once, after its run.
+  if (!lowTier) { if (!input.deferAsk) enqueueOnce('reach.ask', { userId: user.id }, { delaySeconds: 4 }); }
   else if (!input.inline) enqueue('approval.execute', { approvalId: id, actionHash: hash });
   enqueue('approval.expire', { approvalId: id }, { delaySeconds: input.expires_in + 1 });
   bus.emit({ type: 'approval.updated', approvalId: id, status: lowTier ? 'approved' : 'pending' });
@@ -116,7 +116,7 @@ const TIER_RANK: Record<RiskTier, number> = { low: 0, medium: 1, high: 2 };
  * Replace the action after an edit by voice or in the dashboard. The new canonical action gets a new hash; any earlier consent no longer applies.
  * Risk is re-computed and can only go up (an edit adding a new recipient or a destructive argument raises it).
  */
-export async function applyEdit(id: string, newAction: Action, channel: 'voice' | 'dashboard' = 'voice') {
+export async function applyEdit(id: string, newAction: Action, channel: 'voice' | 'dashboard' | 'whatsapp' = 'voice') {
   const a = getApproval(id)!;
   const parsed = Action.parse(newAction);
   const current = effectiveAction(a);
@@ -153,7 +153,7 @@ export function checkSmsCode(id: string, code: string): 'ok' | 'wrong' | 'expire
   return ok ? 'ok' : a.sms_code_attempts + 1 >= 3 ? 'locked' : 'wrong';
 }
 
-/** The only place an approval becomes approved. Called from the outbound call and from approvals/dashboard.ts (after a phone code). */
+/** The only place an approval becomes approved. Called from the outbound call, approvals/dashboard.ts (after a phone code) and WhatsApp answers in orchestrator/. */
 export async function decide(id: string, decision: 'approve' | 'cancel', via: string[]) {
   const a = getApproval(id)!;
   if (decision === 'cancel') return cancelApproval(id, via);

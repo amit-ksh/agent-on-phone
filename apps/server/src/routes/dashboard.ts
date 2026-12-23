@@ -35,7 +35,7 @@ export async function dashboardRoutes(app: FastifyInstance) {
       return { ...u, assistant_number: config.TWILIO_PHONE_NUMBER, inbox: u.inbox_id, public_url: config.PUBLIC_BASE_URL ?? null, message_channel: config.MESSAGE_CHANNEL, whatsapp_from: config.TWILIO_WHATSAPP_FROM };
     });
 
-    api.patch<{ Body: { name?: string; assistant_name?: string; email?: string; phone?: string; safety_preset?: string; sms_only?: boolean; paused_minutes?: number } }>('/me', async (req, reply) => {
+    api.patch<{ Body: { name?: string; assistant_name?: string; email?: string; phone?: string; safety_preset?: string; sms_only?: boolean; always_call?: boolean; paused_minutes?: number } }>('/me', async (req, reply) => {
       const b = req.body ?? {};
       if (b.assistant_name !== undefined) {
         const c = checkAssistantName(String(b.assistant_name));
@@ -54,6 +54,7 @@ export async function dashboardRoutes(app: FastifyInstance) {
       }
       if (b.safety_preset && ['cautious', 'balanced', 'custom'].includes(b.safety_preset)) run('UPDATE users SET safety_preset = ? WHERE id = ?', b.safety_preset, OWNER_ID);
       if (b.sms_only !== undefined) run('UPDATE users SET sms_only = ? WHERE id = ?', b.sms_only ? 1 : 0, OWNER_ID);
+      if (b.always_call !== undefined) run('UPDATE users SET always_call = ? WHERE id = ?', b.always_call ? 1 : 0, OWNER_ID);
       if (b.paused_minutes !== undefined) run('UPDATE users SET paused_until = ? WHERE id = ?', b.paused_minutes > 0 ? new Date(Date.now() + b.paused_minutes * 60_000).toISOString() : null, OWNER_ID);
       return getUser(OWNER_ID);
     });
@@ -204,7 +205,7 @@ export async function dashboardRoutes(app: FastifyInstance) {
     api.post<{ Body: { request: string } }>('/goals', async (req, reply) => {
       const request = String(req.body?.request ?? '').trim().slice(0, 4000);
       if (request.length < 8) return reply.code(400).send({ error: 'Describe the goal in a sentence or two' });
-      const plan = await planGoal(request, true);
+      const plan = await planGoal(request);
       if (!plan) return reply.code(422).send({ error: "I couldn't turn that into an ongoing goal. Try describing what should keep happening." });
       const g = await createGoal(OWNER_ID, request, plan);
       return { id: g.id, status: g.status };

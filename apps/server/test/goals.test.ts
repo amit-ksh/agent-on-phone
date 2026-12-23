@@ -33,7 +33,7 @@ registerProvider({
   async chat(_model, messages: Msg[], opts) {
     const system = messages.find((m) => m.role === 'system')?.content ?? '';
     const user = [...messages].reverse().find((m) => m.role === 'user')?.content ?? '';
-    if (system.startsWith('Is this request an ongoing goal')) return json({ ongoing: /job/i.test(user) });
+    if (system.startsWith('You route requests')) return json({ ongoing: /job/i.test(user) });
     if (system.startsWith('You plan work for kerr')) return json({
       is_goal: true, title: 'Find a backend job', cadence: 'daily',
       needs: [{ key: 'resume', question: 'Please send your resume.', file: true }, { key: 'roles', question: 'Which roles and locations?' }],
@@ -63,7 +63,7 @@ const goalId = () => one<{ id: string }>('SELECT id FROM goals ORDER BY created_
 test('a one-off request stays a task; an ongoing one becomes a goal that asks for what it needs', async () => {
   const t1 = createTask({ userId: OWNER_ID, prompt: 'What time does the Louvre open?', source: 'dashboard' });
   run("UPDATE tasks SET status = 'cancelled' WHERE id = ?", t1.id); // only the classification matters here
-  const t = createTask({ userId: OWNER_ID, prompt: 'Help me get a new backend job; keep applying until I say stop', source: 'whatsapp' });
+  const t = createTask({ userId: OWNER_ID, prompt: 'Help me get a new backend job; keep applying until I say stop. Contacts: jobs1@acme.example, jobs2@acme.example, jobs3@acme.example', source: 'whatsapp' });
   await runTask(t.id);
   const g = getGoal(goalId())!;
   assert.equal(g.title, 'Find a backend job');
@@ -81,13 +81,14 @@ test('answering on WhatsApp (text plus a resume file) completes setup and starts
   assert.equal(JSON.parse(g.answers_json).roles, 'Backend engineer, remote');
 });
 
-test('a run prepares actions up to its limit, holds the calls for one review, and remembers what it did', async () => {
+test('a run prepares actions up to its limit, never rings, and remembers what it did', async () => {
   await drainJobs(['goal.run']);
   const runTaskId = one<{ ref_id: string }>("SELECT ref_id FROM goal_links WHERE kind = 'run' ORDER BY created_at DESC LIMIT 1")!.ref_id;
   await runTask(runTaskId);
   assert.equal(pendingReviews(OWNER_ID).length, 2, 'limit of 2 per run');
   assert.equal(all("SELECT id FROM jobs WHERE kind = 'approval.call' AND done_at IS NULL").length, 0, 'no per-item calls');
-  assert.equal(all("SELECT id FROM jobs WHERE kind = 'goal.review' AND done_at IS NULL").length, 1, 'one review call booked');
+  assert.equal(all("SELECT id FROM jobs WHERE kind LIKE 'reach.%' AND done_at IS NULL").length, 0, 'nothing else booked');
+  assert.equal(JSON.parse(one<{ items_json: string }>('SELECT items_json FROM asks ORDER BY id DESC LIMIT 1')!.items_json).length, 2, 'one message asks about both');
   assert.match(getGoal(goalId())!.memory_json, /Acme backend/);
   assert.ok(getGoal(goalId())!.next_run_at! > new Date().toISOString(), 'next run scheduled');
 });
@@ -96,5 +97,6 @@ test('STOP by message stops the goal, and STATUS lists it', () => {
   assert.match(goalCommand(OWNER_ID, 'status')!, /Find a backend job: running/);
   assert.match(goalCommand(OWNER_ID, 'STOP backend')!, /Stopped "Find a backend job"/);
   assert.equal(getGoal(goalId())!.status, 'stopped');
+  assert.equal(all("SELECT key FROM kv WHERE key LIKE 'held:%'").length, 2, 'its leftovers are no longer asked about');
   assert.equal(goalCommand(OWNER_ID, 'Stop by the store for milk'), null);
 });

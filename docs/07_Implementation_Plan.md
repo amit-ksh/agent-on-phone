@@ -68,6 +68,9 @@ Deadline **Mon Jan 25, 2027, 5:00 PM PST**. Record on **Jan 23**; Jan 24-25 are 
 | Website forms: prepare answers, approve on a call, a browser agent submits | ⬜ next | One test form submitted after a yes |
 | Phone field with a searchable country picker (flags, number check, paste a full number) | ✅ | Keyboard and 375 px checked |
 | Decide in the dashboard: approve (code from the phone), edit, cancel, or call me now; high risk stays on calls | ✅ | 5 tests; one real code still to try |
+| Orchestrator: one WhatsApp message for everything that needs a yes (YES / NO / SHOW / CHANGE), calls only when urgent, high risk or asked for, grouped results, quiet goal runs | ✅ | 11 tests; a real WhatsApp yes still to try |
+| Plain summaries everywhere: raw fields never reach the user on calls or in messages | ✅ | Tested with raw and failing model output |
+| Outgoing mail checks: guessed addresses and missing attachments go back to the agent | ✅ (attaching files ⬜) | 1 test |
 | Name your assistant: used in greetings, messages and when you address it; names that can't be spoken are refused | ✅ | Name rules and greeting tested |
 | Billing (Stripe test mode) | ⬜ later | Billing tab is a labelled preview |
 | Deployment (AWS standard plan) and domain | ⬜ later | |
