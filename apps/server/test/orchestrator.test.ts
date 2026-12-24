@@ -181,7 +181,7 @@ test('instructions about kerr are carried out, and only the rest becomes work', 
   const t = await triage(OWNER_ID, "Don't call for the job email, also stop finding jobs. Can you give the job sheet link also");
   assert.deepEqual(t.controls, [{ do: 'hold', n: 1 }, { do: 'stop_goal', n: 1 }], 'unknown numbers and anything like approving are dropped');
   assert.equal(t.task, 'Send me the link of the job sheet');
-  const said = applyControls(OWNER_ID, t.controls, 'whatsapp');
+  const said = await applyControls(OWNER_ID, t.controls, 'whatsapp');
   assert.match(said, /Stopped "Find a job"/);
   assert.match(said, /won't call or ask about that again/);
   assert.equal(goal(), 'stopped');

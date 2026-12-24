@@ -10,17 +10,23 @@ const WINDOW_MS = 23.5 * 3600_000;
 const NUDGE_GAP_MS = 12 * 3600_000;
 
 /** Remembers that the user wrote on WhatsApp just now, which opens the window for free-form messages. */
-export const heardOnWhatsApp = (userId: string) => run('INSERT INTO kv (key, value) VALUES (?, ?) ON CONFLICT (key) DO UPDATE SET value = excluded.value', `wa-in:${userId}`, now());
+export function heardOnWhatsApp(userId: string) {
+  run('INSERT INTO kv (key, value) VALUES (?, ?) ON CONFLICT (key) DO UPDATE SET value = excluded.value', `wa-in:${userId}`, now());
+  run("UPDATE users SET channel = 'whatsapp' WHERE id = ? AND channel = 'sms'", userId); // joined by call or text, and now reachable here
+}
+
+/** Where a user's messages go: WhatsApp, or SMS for people who joined by call or text and never wrote on WhatsApp. */
+export const channelOf = (userId?: string) => (userId ? one<{ channel: 'whatsapp' | 'sms' | null }>('SELECT channel FROM users WHERE id = ?', userId)?.channel : null) ?? config.MESSAGE_CHANNEL;
 
 export function whatsAppOpen(userId: string) {
-  if (config.MESSAGE_CHANNEL !== 'whatsapp') return false;
+  if (channelOf(userId) !== 'whatsapp') return false;
   const last = one<{ value: string }>('SELECT value FROM kv WHERE key = ?', `wa-in:${userId}`)?.value
     ?? one<{ at: string | null }>("SELECT MAX(created_at) at FROM tasks WHERE user_id = ? AND source = 'whatsapp'", userId)?.at;
   return !!last && Date.parse(last) > Date.now() - WINDOW_MS;
 }
 
 /** Outside the window, and there are approved templates to use instead. */
-export const mustNudge = (userId: string) => config.MESSAGE_CHANNEL === 'whatsapp' && !!config.TWILIO_TEMPLATE_UPDATE && !whatsAppOpen(userId);
+export const mustNudge = (userId: string) => channelOf(userId) === 'whatsapp' && !!config.TWILIO_TEMPLATE_UPDATE && !whatsAppOpen(userId);
 
 /** Keeps a message for when the user replies. */
 export const holdMessage = (userId: string, text: string) => run('INSERT INTO held_messages (user_id, text) VALUES (?,?)', userId, text);

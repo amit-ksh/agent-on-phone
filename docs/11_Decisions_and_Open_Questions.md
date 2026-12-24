@@ -12,7 +12,7 @@ Twilio handles STT/TTS/barge-in/DTMF and gives us a text WebSocket, which keeps 
 
 **ADR-005 · OpenAI-compatible LLM via env (Nebius Qwen).** Fast model (Qwen3-30B-A3B-Instruct) for live voice; smart model (Qwen 27B, thinking off) for the worker and edits. Measured 0.4-1.3 s for short replies. Swappable without code changes.
 
-**ADR-006 · Single-user "owner" mode for the hackathon.** Multi-user sign-up is cut; all queries still scoped by `user_id`.
+**ADR-006 · Single-user "owner" mode for the hackathon.** Multi-user sign-up is cut; all queries still scoped by `user_id`. *Replaced on Dec 24, 2026: anyone can join by writing or calling, and the phone number is the account.*
 
 **ADR-007 · The service executes `send_email` itself; other action types are returned to the agent with a receipt.** Keeps credentials minimal (only the AgentMail inbox).
 

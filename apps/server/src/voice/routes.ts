@@ -6,7 +6,9 @@ import { run } from '../db/index.ts';
 import { enqueue } from '../jobs/queue.ts';
 import { getCall, getCallBySid, issueRelayPass, recordCall, updateCall, type CallRow } from './calls.ts';
 import { callTopic, greeting } from './speech.ts';
-import { conversationRelayTwiml, sayTwiml, validTwilioSignature } from './twilio.ts';
+import { askKeyTwiml, conversationRelayTwiml, messageTwiml, sayTwiml, validTwilioSignature } from './twilio.ts';
+import { beginSignup, block, handleStranger, provenByCall, saveSignup, signupOf, signupOnCall } from '../signup/index.ts';
+import { signupGreeting } from './signup.ts';
 import { messageFailed, messageUser } from '../notify/index.ts';
 import { heardOnWhatsApp, isJustOpening, takeHeld, whatsAppOpen } from '../notify/whatsapp.ts';
 import { businessGreeting, finishBusinessCall } from './business.ts';
@@ -48,6 +50,15 @@ function greetingFor(call: CallRow): string {
 /** Greets in the user's language; English if that would take too long. */
 const inTheirs = (user: User, text: string) => localize(text, callLanguage(user), { spoken: true, timeoutMs: 4000 });
 
+/** Someone without an account called: they can get one on this call (voice/signup.ts). */
+function strangerCalls(phone: string, callSid?: string): string {
+  if (signupOf(phone)?.step === 'blocked') return sayTwiml('Hi, this is kerr, an AI assistant. This number asked me not to contact it. To change that, send me START on WhatsApp. Goodbye.');
+  if (!beginSignup(phone, 'voice')) return sayTwiml(greeting.stranger);
+  const callId = recordCall({ direction: 'inbound', purpose: 'signup', callSid });
+  saveSignup(phone, { call_id: callId });
+  return conversationRelayTwiml({ greeting: signupGreeting, assistant: 'kerr', code: callCode({ language: 'en', phone }), params: { pass: issueRelayPass(callId) } });
+}
+
 export async function voiceRoutes(app: FastifyInstance) {
   const xml = (reply: any, body: string) => reply.type('text/xml').send(body);
 
@@ -55,7 +66,7 @@ export async function voiceRoutes(app: FastifyInstance) {
   app.post('/voice/inbound', async (req: TwilioReq, reply) => {
     if (!verified(req)) return reply.code(403).send('bad signature');
     const user = userByPhone((req.body.From ?? '').replace(/^whatsapp:/, ''));
-    if (!user) return xml(reply, sayTwiml(greeting.stranger));
+    if (!user) return xml(reply, strangerCalls((req.body.From ?? '').replace(/^whatsapp:/, ''), req.body.CallSid));
     const callId = recordCall({ direction: 'inbound', purpose: 'intake', userId: user.id, callSid: req.body.CallSid });
     return xml(reply, conversationRelayTwiml({ greeting: await inTheirs(user, greeting.intake(user.name, user.assistant_name)), assistant: user.assistant_name, code: callCode(user), params: { pass: issueRelayPass(callId) } }));
   });
@@ -77,6 +88,27 @@ export async function voiceRoutes(app: FastifyInstance) {
     return xml(reply, conversationRelayTwiml({ greeting: await inTheirs(user, greetingFor(call)), assistant: user.assistant_name, code: callCode(user), params: { pass: issueRelayPass(call.id) } }));
   });
 
+  /** The call that proves a new number belongs to the person who asked for an account. It says nothing they typed. */
+  app.post('/voice/signup', async (req: TwilioReq, reply) => {
+    if (!verified(req)) return reply.code(403).send('bad signature');
+    const call = getCall(req.query.call ?? '');
+    if (!call || signupOnCall(call.id)?.step !== 'verify') return xml(reply, sayTwiml('Goodbye.'));
+    updateCall(call.id, { status: 'answered' });
+    return xml(reply, askKeyTwiml('Hi, this is kerr, an AI assistant. Someone just asked me to set up an account for this number. If that was you, press 1. If not, press 2, and I won\'t contact you again.', `/voice/signup/key?call=${call.id}`, 'Nothing was set up. Goodbye.'));
+  });
+  app.post('/voice/signup/key', async (req: TwilioReq, reply) => {
+    if (!verified(req)) return reply.code(403).send('bad signature');
+    const call = getCall(req.query.call ?? '');
+    const s = call && signupOnCall(call.id);
+    if (!call || s?.step !== 'verify') return xml(reply, sayTwiml('Goodbye.'));
+    if (req.body.Digits === '2') { block(s.phone, s.channel); updateCall(call.id, { outcome: 'signup_blocked' }); return xml(reply, sayTwiml("Okay. Nothing was set up, and I won't contact you again. Goodbye.")); }
+    const done = req.body.Digits === '1' ? provenByCall(call.id) : undefined;
+    if (!done) return xml(reply, sayTwiml('Nothing was set up. Goodbye.'));
+    const { user, started } = done;
+    const hello = `You're all set, ${user.name}.${started ? " I'm on what you asked." : ''} One tip: send me "hi" on WhatsApp at this same number, so I can message you there. ${started ? 'What else' : 'Now, what'} can I do for you?`;
+    return xml(reply, conversationRelayTwiml({ greeting: await inTheirs(user, hello), assistant: user.assistant_name, code: callCode(user), params: { pass: issueRelayPass(call.id) } }));
+  });
+
   app.post('/voice/status', async (req: TwilioReq, reply) => {
     if (!verified(req)) return reply.code(403).send('bad signature');
     const call = getCall(req.query.call ?? '') ?? getCallBySid(req.body.CallSid ?? '');
@@ -93,7 +125,7 @@ export async function voiceRoutes(app: FastifyInstance) {
     if (!verified(req)) return reply.code(403).send('bad signature');
     // If a voice or language couldn't start, the call goes on in plain English instead of dropping. Once per call.
     const call = getCallBySid(req.body.CallSid ?? '');
-    if (call && req.body.SessionStatus === 'failed' && ['initiated', 'queued', 'ringing', 'answered'].includes(call.status)) {
+    if (call?.user_id && req.body.SessionStatus === 'failed' && ['initiated', 'queued', 'ringing', 'answered'].includes(call.status)) {
       const first = run('INSERT OR IGNORE INTO kv (key, value) VALUES (?, ?)', `call-retry:${call.id}`, req.body.ErrorCode ?? '').changes === 1;
       console.error(`[voice] relay failed (${req.body.ErrorCode ?? 'no code'})${first ? '; continuing in English' : ''}`);
       if (first) return xml(reply, conversationRelayTwiml({ greeting: greetingFor(call), assistant: getUser(call.user_id!)!.assistant_name, params: { pass: issueRelayPass(call.id) } }));
@@ -136,7 +168,10 @@ export async function voiceRoutes(app: FastifyInstance) {
       }
       const answer = await handleUserMessage(user.id, (req.body.Body ?? '').trim(), files, from.startsWith('whatsapp:') ? 'whatsapp' : 'sms');
       if (answer) await messageUser(user.id, answer).catch(() => {});
+      return xml(reply, messageTwiml());
     }
-    return xml(reply, '<?xml version="1.0" encoding="UTF-8"?><Response/>');
+    // Someone new. The reply goes back in the answer to Twilio, on the channel they used.
+    const channel = from.startsWith('whatsapp:') ? 'whatsapp' as const : 'sms' as const;
+    return xml(reply, messageTwiml(await handleStranger({ phone: from.replace(/^whatsapp:/, ''), text: req.body.Body ?? '', channel, profileName: channel === 'whatsapp' ? req.body.ProfileName : undefined })));
   });
 }

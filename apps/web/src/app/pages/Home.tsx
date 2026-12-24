@@ -59,7 +59,7 @@ export default function Home() {
             <Load q={statsQ} what="this week" skeleton={<Skeleton h={160} />}>{(s) => <BarsChart label="Approvals per day this week" data={s.byDay.map((d, i) => ({ ...d, hot: i === s.byDay.length - 1 }))} />}</Load>
           </Card>
           <Card className="stack" style={{ ['--gap' as string]: '4px' }}>
-            <div className="row-between"><h2 className="h4">Recent activity</h2><Button size="sm" variant="ghost" asChild><Link to="/app/activity">See all</Link></Button></div>
+            <div className="row-between"><h2 className="h4">Recent activity</h2><Button size="sm" variant="ghost" asChild><Link to="/app/jobs?view=history">See all</Link></Button></div>
             <Load q={activityQ} what="recent activity" skeleton={<><Skeleton h={40} /><Skeleton h={40} /><Skeleton h={40} /></>}>{(d) => {
               const events = d.pages[0]?.items.slice(0, 6) ?? [];
               return events.length ? <Timeline label="Recent activity" items={events.map((e) => ({ id: e.id, ...EVENT_ICON[e.kind], what: e.title, detail: e.detail, when: timeAgo(e.at) }))} /> : <p className="caption">Nothing yet.</p>;

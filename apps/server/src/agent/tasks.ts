@@ -1,19 +1,51 @@
 import type { TaskStatus } from '@pah/core';
-import { newId, now, one, run } from '../db/index.ts';
+import { all, newId, now, one, run } from '../db/index.ts';
+import { checkTasks } from '../core/limits.ts';
 import { bus } from '../events.ts';
 import { enqueue } from '../jobs/queue.ts';
+import { anyDone, openApprovals, readState, saveState } from './state.ts';
 
 export interface TaskRow { id: string; user_id: string; agent_id: string | null; source: string; prompt: string; deliver: 'call' | 'sms' | 'email'; status: TaskStatus; result_json: string | null; created_at: string; updated_at: string }
 
 export const getTask = (id: string) => one<TaskRow>('SELECT * FROM tasks WHERE id = ?', id);
 
 export function createTask(t: { userId: string; prompt: string; source: string; deliver?: 'call' | 'sms' | 'email'; agentId?: string }) {
+  if (t.source !== 'goal') checkTasks(t.userId);
   const id = newId('tsk');
   run('INSERT INTO tasks (id, user_id, agent_id, source, prompt, deliver) VALUES (?,?,?,?,?,?)', id, t.userId, t.agentId ?? null, t.source, t.prompt, t.deliver ?? 'sms');
   taskEvent(id, 'note', `Task received by ${t.source}`);
   enqueue('task.run', { taskId: id }, { maxAttempts: 2 });
   bus.emit({ type: 'task.updated', taskId: id, status: 'queued' });
   return getTask(id)!;
+}
+
+/** Records something kerr did by itself, already finished (a reminder), so it shows up with the rest. */
+export function logDone(t: { userId: string; prompt: string; spoken: string }): string {
+  const id = newId('tsk');
+  run("INSERT INTO tasks (id, user_id, source, prompt, status, result_json) VALUES (?,?,'goal',?,'done',?)", id, t.userId, t.prompt, JSON.stringify({ spoken: t.spoken }));
+  taskEvent(id, 'result', t.spoken);
+  return id;
+}
+
+/** Puts a paused task back to work from where it stopped. */
+export function continueTask(id: string) {
+  setTaskStatus(id, 'queued');
+  enqueue('task.run', { taskId: id }, { maxAttempts: 2 });
+}
+
+/**
+ * One of the things a task waited for was decided or done. When nothing is open any more, the task carries on if it
+ * had more to do and something really happened; otherwise it's over.
+ */
+export function settleTask(id: string, last?: { spoken: string; execution?: unknown }) {
+  if (getTask(id)?.status !== 'waiting_approval' || openApprovals(id).length) return;
+  const s = readState(id);
+  const ids = s?.waitingFor ?? all<{ id: string }>("SELECT id FROM approvals WHERE task_id = ? AND tier != 'low'", id).map((a) => a.id);
+  const done = anyDone(ids);
+  if (done && s?.then) return continueTask(id);
+  saveState(id, null);
+  const failed = (last?.execution as { status?: string } | undefined)?.status === 'failed';
+  setTaskStatus(id, done ? 'done' : failed ? 'failed' : 'cancelled', last);
 }
 
 const ANSWER_WITHIN_MS = 24 * 3600_000;
@@ -38,8 +70,7 @@ export function answerTask(id: string, answer: string) {
   const q = (JSON.parse(t.result_json ?? '{}') as { spoken?: string }).spoken ?? '';
   run('UPDATE tasks SET prompt = ? WHERE id = ?', `${t.prompt}${ASKED}${q}\nThe user answered: ${answer}`, id);
   taskEvent(id, 'note', 'You answered');
-  setTaskStatus(id, 'queued');
-  enqueue('task.run', { taskId: id }, { maxAttempts: 2 });
+  continueTask(id);
 }
 
 export function setTaskStatus(id: string, status: TaskStatus, result?: unknown) {

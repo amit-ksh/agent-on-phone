@@ -55,3 +55,9 @@ test('tool_call actions are strict and go through classifyRisk', () => {
   assert.throws(() => Action.parse({ type: 'tool_call', payload: { toolkit: 'GitHub', tool: 'x', arguments: {} } }));
   assert.throws(() => Action.parse({ type: 'tool_call', payload: { toolkit: 'github', tool: 'GITHUB_X', arguments: {}, tier: 'low' } }));
 });
+
+test('an order is always high risk, and its total must add up', () => {
+  const order = (total_cents: number) => ({ type: 'order', payload: { store: 'shop', store_name: 'Shop', items: [{ id: 'm', name: 'Milk', qty: 2, price_cents: 6000 }], fees: [{ label: 'Delivery', cents: 2500 }], total_cents, currency: 'INR', address: '12 Park Street', pay_with: 'cash on delivery' } });
+  assert.equal(classifyRisk(Action.parse(order(14500)), { preset: 'balanced' }).tier, 'high');
+  assert.throws(() => Action.parse(order(9900)), /sum of the items/);
+});

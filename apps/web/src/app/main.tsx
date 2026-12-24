@@ -6,12 +6,12 @@ import '@pah/ui/styles.css';
 import './app.css';
 import { queryClient } from './data/index.ts';
 import { RouterProvider } from './router.tsx';
-import { Shell } from './Shell.tsx';
+import { Gate } from './Gate.tsx';
 
 createRoot(document.getElementById('root')!).render(
   <StrictMode>
     <QueryClientProvider client={queryClient}>
-      <MotionProvider><TooltipProvider><RouterProvider><Shell /></RouterProvider><Toaster /></TooltipProvider></MotionProvider>
+      <MotionProvider><TooltipProvider><RouterProvider><Gate /></RouterProvider><Toaster /></TooltipProvider></MotionProvider>
     </QueryClientProvider>
   </StrictMode>,
 );

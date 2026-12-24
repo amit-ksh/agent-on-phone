@@ -8,7 +8,7 @@ Base URL: `PUBLIC_BASE_URL` (e.g. `https://pah.example.com`). Implemented in `ap
 | REST `/v1/*` | `Authorization: Bearer pah_live_…` per-agent key; stored as HMAC-SHA256(pepper, key); shown once; revocable | Built |
 | MCP `/mcp` | Same Bearer key (custom header in the connector) | Built |
 | MCP OAuth | OAuth 2.1 + dynamic client registration for claude.ai custom connectors | Planned (week 4) |
-| Dashboard `/api/*` | `x-dashboard-token` (Vite dev proxy adds it) | Built; real sign-in planned post-hackathon |
+| Dashboard `/api/*` | Session cookie from signing in with a phone code (`x-dashboard-token` for the owner's local dev server) | Built |
 | Twilio webhooks | `X-Twilio-Signature` validated against `PUBLIC_BASE_URL + path` | Built |
 | AgentMail webhook | svix signature (`AGENTMAIL_WEBHOOK_SECRET`) | Built |
 | Our outbound webhooks | `X-PAH-Signature: t=<unix>,v1=<hex HMAC-SHA256(secret, "t.body")>` | Built |
@@ -116,7 +116,7 @@ Chat clients poll `get_approval` (10-20 s) instead of blocking.
 | `POST /webhooks/agentmail` | `message.received` → reply on a task thread, or a new task from `OWNER_EMAIL` |
 
 ## Dashboard API (`/api`)
-Owner-only (protected by `DASHBOARD_TOKEN` when set). The web app reads it through `apps/web/src/app/data/http.ts`; add `?mock` to a dashboard URL for offline demo data.
+For the signed-in user only. Signing in: `POST /signin` `{phone, via: 'message' | 'call'}`, `POST /signin/confirm` `{phone, code}` sets the cookie, `POST /signout`. `GET /welcome` (public) gives kerr's number and whether new people can join. The web app reads it through `apps/web/src/app/data/http.ts`; add `?mock` to a dashboard URL for offline demo data.
 - **Profile:** `GET /me`; `PATCH /me` with `name`, `email`, `phone` (+E.164; saved as the verified number in this single-owner draft), `safety_preset`, `sms_only`, `paused_minutes`.
 - **Overview:** `GET /stats` (waiting, approved today, calls today, average seconds to decide, approvals per day for 7 days), `GET /activity?cursor=&kind=` (audit trail as readable events, 40 per page), `GET /feed`, `GET /audit`.
 - **Approvals:** `GET /approvals?status=waiting|decided|all` (with the requesting agent's name), `POST /approvals/:id/call` (call me now), `POST /approvals/:id/cancel` (saying no; approving always needs a call).

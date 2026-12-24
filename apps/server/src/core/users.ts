@@ -14,14 +14,17 @@ export interface User {
   safety_preset: 'cautious' | 'balanced' | 'custom';
   paused_until: string | null;
   sms_only: number;
+  /** Where their messages go; null means the server's default. */
+  channel: 'whatsapp' | 'sms' | null;
   always_call: number;
   quiet_hours_json: string | null;
   inbox_id: string | null;
+  rules_json: string;
 }
 
 /**
- * Hackathon scope is single-user ("owner"). Multi-user accounts are a planned cut (docs/07).
- * The owner's phone comes from OWNER_PHONE_NUMBER until the dashboard verification flow sets it.
+ * The person who runs this server: the first account, made from .env. Everyone else joins by writing or calling
+ * (signup/index.ts). Nothing outside start-up and sign-in may assume a request is the owner's.
  */
 export const OWNER_ID = 'usr_owner';
 
@@ -41,6 +44,9 @@ export function ensureOwner(): User {
 }
 
 export const getUser = (id: string) => one<User>('SELECT * FROM users WHERE id = ?', id);
+
+/** An address on an account was confirmed by its owner (core/email.ts), so mail from it is matched to them. */
+export const userByEmail = (email: string) => one<User>('SELECT * FROM users WHERE lower(email) = lower(?)', email);
 
 /** Inbound caller → user. Inbound calls can create tasks but never approve (caller ID can be spoofed). */
 export const userByPhone = (phone: string) => one<User>('SELECT * FROM users WHERE phone = ? AND phone_verified_at IS NOT NULL', phone);

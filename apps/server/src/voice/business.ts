@@ -139,7 +139,7 @@ Reply JSON {"done": true only if they clearly got what they wanted, "summary": s
     done = r.done === true;
     summary = r.summary?.trim() || `I spoke with ${p.name}. What was said is in your dashboard.`;
   }
-  const execution = { status: done ? 'succeeded' : 'failed', ...(done ? {} : { error: summary }), call_id: callId, finished_at: now() };
+  const execution = { status: done ? 'succeeded' : 'failed', ...(done ? { data: { summary } } : { error: summary }), call_id: callId, finished_at: now() };
   run('UPDATE approvals SET execution_json = ? WHERE id = ?', JSON.stringify(execution), call.approval_id);
   updateCall(callId, { outcome: done ? 'business_done' : 'business_not_done' });
   await reportResult(call.approval_id, execution, summary);

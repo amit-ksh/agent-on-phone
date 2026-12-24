@@ -24,6 +24,12 @@ export function conversationRelayTwiml(p: { greeting: string; assistant: string;
 
 export const sayTwiml = (text: string) => `<?xml version="1.0" encoding="UTF-8"?><Response><Say>${esc(text)}</Say><Hangup/></Response>`;
 
+/** Answers a WhatsApp message or SMS in the reply to Twilio itself; no text means no answer. */
+export const messageTwiml = (text?: string | null) => `<?xml version="1.0" encoding="UTF-8"?><Response>${text ? `<Message>${esc(text.slice(0, 1500))}</Message>` : ''}</Response>`;
+
+/** Asks for one key. Used where the answer must not depend on speech recognition. */
+export const askKeyTwiml = (text: string, action: string, otherwise: string) => `<?xml version="1.0" encoding="UTF-8"?><Response><Gather input="dtmf" numDigits="1" timeout="10" action="${esc(publicUrl(action))}"><Pause length="1"/><Say>${esc(text)}</Say></Gather><Say>${esc(otherwise)}</Say><Hangup/></Response>`;
+
 /** Rejects webhooks that are not signed by Twilio. Skipped only when no auth token is configured (tests). */
 export function validTwilioSignature(signature: string | undefined, path: string, params: Record<string, string>) {
   if (!config.TWILIO_AUTH_TOKEN) return config.NODE_ENV === 'test';

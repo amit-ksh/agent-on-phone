@@ -17,9 +17,11 @@ CREATE TABLE IF NOT EXISTS users (
   quiet_hours_json TEXT,
   paused_until TEXT,
   sms_only INTEGER NOT NULL DEFAULT 0,      -- never call
+  channel TEXT CHECK (channel IN ('whatsapp','sms')), -- where their messages go; empty means the server's default
   always_call INTEGER NOT NULL DEFAULT 0,   -- call for every approval instead of messaging first
   inbox_id TEXT,                    -- AgentMail inbox for this user
-  created_at TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ','now'))
+  created_at TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ','now')),
+  rules_json TEXT NOT NULL DEFAULT '{}' -- spending limit, what never to do... (core/rules.ts)
 );
 
 CREATE TABLE IF NOT EXISTS agents (
@@ -54,7 +56,8 @@ CREATE TABLE IF NOT EXISTS tasks (
   result_json TEXT,
   created_at TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ','now')),
   updated_at TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ','now')),
-  urgent INTEGER NOT NULL DEFAULT 0 -- the user said it can't wait, so kerr may call
+  urgent INTEGER NOT NULL DEFAULT 0, -- the user said it can't wait, so kerr may call
+  state_json TEXT -- where the work paused, so it carries on after a yes, an answer or a sign-in (agent/state.ts)
 );
 
 CREATE TABLE IF NOT EXISTS task_events (   -- progress notes streamed to the dashboard
@@ -139,7 +142,8 @@ CREATE TABLE IF NOT EXISTS jobs (    -- durable job queue; survives restarts
   locked_until TEXT,
   last_error TEXT,
   done_at TEXT,
-  created_at TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ','now'))
+  created_at TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ','now')),
+  user_id TEXT                      -- whose work it is, so one busy person can't hold up the others
 );
 CREATE INDEX IF NOT EXISTS jobs_ready ON jobs(done_at, run_at);
 
@@ -208,7 +212,7 @@ CREATE TABLE IF NOT EXISTS connect_links (   -- one-use sign-in links sent to th
 );
 CREATE INDEX IF NOT EXISTS connect_links_user ON connect_links(user_id, toolkit, status);
 
-CREATE TABLE IF NOT EXISTS goals (       -- long-running goals: kerr keeps working on these until told to stop
+CREATE TABLE IF NOT EXISTS goals (       -- jobs that run later, repeat, or react to something; each run is a task
   id TEXT PRIMARY KEY,
   user_id TEXT NOT NULL REFERENCES users(id),
   title TEXT NOT NULL,
@@ -216,7 +220,7 @@ CREATE TABLE IF NOT EXISTS goals (       -- long-running goals: kerr keeps worki
   plan_json TEXT NOT NULL,               -- the agent's plan: cadence, what it needs, apps, what each run does, limits
   answers_json TEXT NOT NULL DEFAULT '{}',
   memory_json TEXT NOT NULL DEFAULT '[]', -- short notes of what was already done, so runs don't repeat
-  status TEXT NOT NULL DEFAULT 'setting_up' CHECK (status IN ('setting_up','running','paused','stopped')),
+  status TEXT NOT NULL DEFAULT 'setting_up' CHECK (status IN ('setting_up','running','paused','stopped','done')),
   last_asked TEXT,                       -- what setup last asked for, so the user isn't asked twice
   next_run_at TEXT,
   last_run_at TEXT,
@@ -240,3 +244,76 @@ CREATE TABLE IF NOT EXISTS goal_watches ( -- pages and searches a running goal k
   changes_json TEXT NOT NULL DEFAULT '[]' -- collected but not yet given to a run
 );
 CREATE INDEX IF NOT EXISTS goal_watches_goal ON goal_watches(goal_id);
+
+CREATE TABLE IF NOT EXISTS records (     -- what kerr knows: items at home, bills, people, dates... (memory/index.ts)
+  id TEXT PRIMARY KEY,
+  user_id TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+  kind TEXT NOT NULL,
+  name TEXT NOT NULL,
+  key TEXT NOT NULL,                     -- the name in lower case, so "Milk" and "milk" are one thing
+  amount_cents INTEGER,
+  currency TEXT,
+  due_on TEXT,                           -- YYYY-MM-DD: when it's due, renews, expires or happens
+  repeats TEXT CHECK (repeats IN ('week','month','quarter','year')),
+  on_list INTEGER NOT NULL DEFAULT 0,    -- on the shopping list
+  details_json TEXT NOT NULL DEFAULT '{}',
+  source TEXT NOT NULL DEFAULT 'you',
+  status TEXT NOT NULL DEFAULT 'active' CHECK (status IN ('active','done')),
+  created_at TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ','now')),
+  updated_at TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ','now')),
+  UNIQUE (user_id, kind, key)
+);
+CREATE TABLE IF NOT EXISTS record_events ( -- what happened to it: bought, paid, ran out, arrived
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  record_id TEXT NOT NULL REFERENCES records(id) ON DELETE CASCADE,
+  user_id TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+  what TEXT NOT NULL,
+  on_day TEXT NOT NULL,                  -- YYYY-MM-DD in the user's time zone
+  amount_cents INTEGER,
+  currency TEXT,
+  qty REAL,
+  created_at TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ','now'))
+);
+CREATE INDEX IF NOT EXISTS record_events_record ON record_events(record_id, on_day);
+
+CREATE TABLE IF NOT EXISTS recipes (     -- how a kind of job was done before, learned from one that worked (recipes/index.ts)
+  id TEXT PRIMARY KEY,
+  user_id TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+  title TEXT NOT NULL,
+  use_for TEXT NOT NULL,
+  steps TEXT NOT NULL,
+  created_at TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ','now'))
+);
+CREATE TABLE IF NOT EXISTS gaps (        -- what kerr couldn't do, so we know which ability to add next
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  user_id TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+  task_id TEXT,
+  missing TEXT NOT NULL,
+  created_at TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ','now'))
+);
+
+
+-- One phone number is one account, however many people use kerr's number.
+CREATE UNIQUE INDEX IF NOT EXISTS users_phone ON users(phone) WHERE phone_verified_at IS NOT NULL;
+
+CREATE TABLE IF NOT EXISTS sessions (    -- signed in to the dashboard (core/session.ts)
+  token_hash TEXT PRIMARY KEY,           -- SHA-256; the token itself is only in the browser's cookie
+  user_id TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+  expires_at TEXT NOT NULL,
+  created_at TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ','now'))
+);
+
+CREATE TABLE IF NOT EXISTS signups (     -- someone new who wrote or called, until their account exists (signup/index.ts)
+  phone TEXT PRIMARY KEY,
+  channel TEXT NOT NULL CHECK (channel IN ('whatsapp','sms','voice')),
+  step TEXT NOT NULL CHECK (step IN ('name','agree','city','verify','blocked')),
+  name TEXT,
+  timezone TEXT,
+  language TEXT NOT NULL DEFAULT 'en',
+  request TEXT,                          -- what they asked for first, done once they have an account
+  agreed_at TEXT,
+  tries INTEGER NOT NULL DEFAULT 0,
+  call_id TEXT,                          -- the call this sign-up is on
+  created_at TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ','now')),
+  updated_at TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ','now'))
+);

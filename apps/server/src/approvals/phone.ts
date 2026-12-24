@@ -1,7 +1,7 @@
 import { createHmac, randomInt, timingSafeEqual } from 'node:crypto';
 import { config } from '../config.ts';
 import { ApiError } from '../core/errors.ts';
-import { getUser } from '../core/users.ts';
+import { getUser, userByPhone } from '../core/users.ts';
 import { audit, now, one, run } from '../db/index.ts';
 import { codeToPhone } from '../notify/index.ts';
 import { sendMessage, twilioClient } from '../voice/twilio.ts';
@@ -72,6 +72,9 @@ export async function confirmPhoneChange(userId: string, code: string, use = io)
   }
   if (c.step === 'current') return { done: false as const, ...(await sendCode(userId, 'new', c.phone, 'call', use)) };
 
+  // Said only now that they have proven the number is theirs, so nobody can use this to find out who has an account.
+  const other = userByPhone(c.phone);
+  if (other && other.id !== userId) throw new ApiError(409, 'phone_in_use', 'That number already has its own kerr account. Sign in with it instead.');
   const old = getUser(userId)!.phone;
   save(userId, { ...c, hash: '', expires: 0 }); // one use; `sent` stays for the hourly limit
   run('UPDATE users SET phone = ?, phone_verified_at = ? WHERE id = ?', c.phone, now(), userId);
@@ -79,6 +82,7 @@ export async function confirmPhoneChange(userId: string, code: string, use = io)
   run('DELETE FROM kv WHERE key IN (?, ?, ?)', `wa-in:${userId}`, `wa-nudge:${userId}`, `dash-code:${userId}`);
   run("DELETE FROM kv WHERE key LIKE 'dash-unlock:%' AND json_extract(value, '$.userId') = ?", userId);
   run("UPDATE asks SET status = 'closed' WHERE user_id = ?", userId);
+  run('DELETE FROM signups WHERE phone = ?', c.phone);
   audit({ userId, event: 'phone.changed', actor: 'user', channel: 'dashboard', detail: { ending: ending(c.phone) } });
   if (old && old !== c.phone) await use.notice(old, `kerr: your account now uses the number ending ${ending(c.phone)}. This number won't get approvals any more.`).catch(() => {});
   return { done: true as const };

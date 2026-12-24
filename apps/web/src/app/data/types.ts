@@ -24,7 +24,7 @@ export interface Agent { id: string; name: string; kind: 'mcp' | 'rest' | 'built
 
 export type Preset = 'cautious' | 'balanced' | 'custom';
 export interface Me {
-  name: string; assistantName: string; email: string; phone: string; phoneVerified: boolean; assistantNumber: string; reachVia: 'sms' | 'whatsapp';
+  name: string; assistantName: string; email: string; /** Waiting for its owner to open the link we sent. */ pendingEmail?: string; phone: string; phoneVerified: boolean; assistantNumber: string; reachVia: 'sms' | 'whatsapp';
   preset: Preset; pausedUntil?: string; /** When kerr may phone: only if it matters, for every approval, or never. */
   calls: 'smart' | 'always' | 'never'; quietHours?: { from: string; to: string };
   /** 'auto' follows the language they write in; `languageNow` is the one in use. */
@@ -48,17 +48,27 @@ export interface Stats { waiting: number; approvedToday: number; callsToday: num
 
 export interface Page<T> { items: T[]; next?: string }
 
-export type GoalStatus = 'setting_up' | 'running' | 'paused' | 'stopped';
-export interface Goal {
-  id: string; title: string; request: string; status: GoalStatus; cadence: 'hourly' | 'daily' | 'weekly'; runs: number;
-  nextRunAt?: string; lastRunAt?: string; createdAt: string; apps: string[]; eachRun: string;
-  needs: Array<{ question: string; answered: boolean }>; notes: string[]; waiting: number;
-  /** Pages or searches kerr keeps an eye on; a change starts a run early. */
-  watching: string[];
+export type JobAction = 'run' | 'pause' | 'resume' | 'change' | 'stop';
+/** Anything kerr does for the user: a one-time task, a reminder, or something it keeps working on. */
+export interface Job {
+  id: string; title: string; request: string; group: 'waiting' | 'working' | 'scheduled' | 'done'; status: string; repeats: boolean;
+  /** The schedule and the next time, already in plain words; one-time tasks have neither. */
+  when?: string; next?: string; news?: string; waiting: number; runs: number; at: string; actions: JobAction[];
 }
-/** Everything about one goal, for its dialog. */
-export interface GoalDetail {
-  stopWhen?: string; answers: Array<{ question: string; answer?: string }>; notes: string[]; approvals: Approval[];
-  runs: Array<{ id: string; status: TaskStatus; at: string; result?: string }>;
+/** Everything about one job, for its dialog. */
+export interface JobDetail {
+  does?: string; stopWhen?: string; recipe?: string; answers: Array<{ question: string; answer?: string }>; notes: string[]; uses: string[]; watching: string[];
+  steps: string[]; details?: string; approvals: Approval[]; runs: Array<{ id: string; status: TaskStatus; at: string; result?: string }>;
 }
-export type GoalAction = 'pause' | 'resume' | 'stop' | 'run';
+
+export type KnownKind = 'item' | 'bill' | 'subscription' | 'purchase' | 'person' | 'date' | 'document' | 'parcel' | 'place' | 'fact';
+/** One thing kerr knows. `facts` are worked out by the server ("due in 3 days"). */
+export interface Known {
+  id: string; kind: KnownKind; name: string; amount?: string; amountValue?: number; currency?: string; date?: string; days?: number; low: boolean; onList: boolean;
+  facts: string[]; details: Record<string, string | number | boolean>; active: boolean; source: string;
+}
+export interface Knows {
+  records: Known[]; spending: Array<{ total: string; lastMonth: string; change?: string; byKind: Record<string, string> }>;
+  recipes: Array<{ id: string; title: string; steps: string }>; gaps: Array<{ missing: string; times: number }>;
+}
+export interface Rules { limit: number; currency: string; readEmail: boolean; never: string[] }

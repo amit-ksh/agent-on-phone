@@ -24,7 +24,7 @@ function buildServer(agent: AgentAuth) {
 
   server.registerTool('request_approval', {
     title: 'Ask the human by phone',
-    description: 'Ask the user to approve an exact action before you do it (by message, or a call when it matters). Returns immediately with approval_id and status "pending". Supported action types: send_email (we send it from the user\'s assistant inbox after approval), tool_call (prefer use_app), payment, delete_data, account_change, booking, post_message, custom.',
+    description: 'Ask the user to approve an exact action before you do it (by message, or a call when it matters). Returns immediately with approval_id and status "pending". Supported action types: send_email (sent from the user\'s own Gmail or Outlook after approval, so write it as the user and sign with their name, never as an assistant), tool_call (prefer use_app), payment, delete_data, account_change, booking, post_message, custom.',
     inputSchema: {
       summary: z.string().describe('One plain sentence the user will hear, e.g. "Email Acme support to cancel the trial."'),
       action: z.object({ type: z.string(), payload: z.record(z.string(), z.unknown()) }).describe('The exact action. send_email payload: {to: string[], subject, body}. payment payload: {amount_cents, currency, payee, reference?}.'),
@@ -85,8 +85,10 @@ function buildServer(agent: AgentAuth) {
     description: 'Hand a task to the built-in worker. It researches, then brings the user the result or asks for approval.',
     inputSchema: { prompt: z.string(), deliver: z.enum(['call', 'sms', 'email']).optional() },
   }, async ({ prompt, deliver }) => {
-    const t = createTask({ userId: agent.userId, prompt, deliver: deliver ?? 'sms', source: 'mcp', agentId: agent.agentId });
-    return text({ task_id: t.id, status: t.status });
+    try {
+      const t = createTask({ userId: agent.userId, prompt, deliver: deliver ?? 'sms', source: 'mcp', agentId: agent.agentId });
+      return text({ task_id: t.id, status: t.status });
+    } catch (e) { return fail(e); }
   });
 
   server.registerTool('get_task', {

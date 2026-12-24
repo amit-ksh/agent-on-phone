@@ -111,3 +111,8 @@ Costs are capped by `TREG_MAX_CALL_USD` and `TREG_DAILY_USD` (per user, resets a
 
 PDFs with a text layer and plain text files are read on the server. Scans, photos and Office files are sent to
 context.dev to be converted; zero data retention there needs a request to their support.
+
+## Stores (ordering)
+`stores/index.ts` defines what a store must offer: search, price a cart, place the order. No store is switched on.
+
+Swiggy Instamart is the first candidate (checked Dec 23, 2026). It has an official MCP server at `https://mcp.swiggy.com/im`, takes cash on delivery only, has no test mode, and orders can't be cancelled. Its [manifest](https://github.com/Swiggy/swiggy-mcp-server-manifest) says third-party apps aren't permitted yet, while its [developer page](https://mcp.swiggy.com/builders/developers/) allows free local development and asks for an application to go live. Ask Swiggy before adding it. Until then kerr keeps the shopping list and the user orders.

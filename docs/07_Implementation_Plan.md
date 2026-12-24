@@ -113,7 +113,7 @@ Deadline **Mon Jan 25, 2027, 5:00 PM PST**. Record on **Jan 23**; Jan 24-25 are 
 ## Week 5 · Jan 18-22 · Hardening
 - ⬜ Test matrix in [10](10_Testing_and_Demo.md) on real calls (noise, accents, interruptions, silence).
 - ⬜ Latency measurement and tuning (voice, `speechTimeout`, model choice).
-- ⬜ Rate limits, email caps, retention job, `DASHBOARD_TOKEN` required in production.
+- ⬜ Rate limits, email caps, retention job, delete-my-account.
 - ⬜ README, architecture diagram image, MIT license visible, `.env.example` complete.
 
 ## Jan 23 · Record and submit
@@ -128,3 +128,9 @@ Deadline **Mon Jan 25, 2027, 5:00 PM PST**. Record on **Jan 23**; Jan 24-25 are 
 | LLM tool-calling quality on Qwen | Swap `LLM_SMART_MODEL` (env only); keep tools few and schemas tight |
 | Claude connector auth requirements | Ship OAuth early in week 4; webhook/REST fallback in demo |
 | Demo depends on live web pages | Own demo "Acme" site |
+| One system for any job: abilities list, tasks and goals as one kind of job with several steps, exact-time and event triggers, memory, rules, recipes, "nothing fits" steps | ✅ | 25 tests; 34 everyday requests tried on the real model with sending off (`pnpm --filter @pah/server try:requests`) |
+| Jobs page (replaces Goals and Activity), "What kerr knows", and Rules in settings | ✅ | Axe 0 on desktop and phone; main actions clicked through |
+| Ordering from a store: approval type, spending limit, price check before placing | ✅ with a test store, 🔜 a real store | Waiting for a store that allows outside assistants (Swiggy Instamart first) |
+| Joining by WhatsApp, SMS or a call, with no form: name, yes, and a call back for numbers that can be faked | ✅ | 9 tests; not yet tried on a real phone |
+| Many people on one number: sign-in with a phone code, everything per user, ownership checked by the database, daily limits, fair queue | ✅ | 12 tests; two people signed in and out in a real browser, axe 0 |
+| Emails, posts and forms signed with only the user's name | ✅ | 1 test; 3 emails with the real model |

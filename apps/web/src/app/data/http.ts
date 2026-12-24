@@ -2,11 +2,14 @@
  * The real data source: the kerr server's dashboard API (/api, proxied by Vite in development).
  * Billing stays on mock data until billing is built.
  */
-import type { ActivityEvent, Agent, AppInfo, Approval, Goal, GoalDetail, Me, PhoneStep, Stats, StoredFile, Task, TaskStatus } from './types.ts';
+import type { ActivityEvent, Agent, AppInfo, Approval, Job, Known, Knows, Me, PhoneStep, Rules, Stats, StoredFile, Task, TaskStatus } from './types.ts';
 import type { DataSource, LiveEvent } from './source.ts';
 import { mockSource } from './mock.ts';
 
 const OFFLINE = "Can't reach kerr right now. Check your connection, or that the server is running.";
+
+/** Sent when the server no longer knows this browser, so the sign-in page can show (Gate.tsx). */
+export const SIGNED_OUT = 'kerr:signed-out';
 
 async function api<T>(path: string, init: { method?: string; json?: unknown; headers?: Record<string, string> } = {}): Promise<T> {
   const res = await fetch(`/api${path}`, {
@@ -18,12 +21,13 @@ async function api<T>(path: string, init: { method?: string; json?: unknown; hea
   let body: any = null;
   try { body = text ? JSON.parse(text) : null; } catch { throw new Error(OFFLINE); } // an error page from a proxy, not kerr
   if (!res.ok && !body) throw new Error(res.status === 401 ? 'You are signed out. Sign in again.' : OFFLINE);
+  if (res.status === 401 && body?.code === 'signed_out') { unlockToken = null; window.dispatchEvent(new Event(SIGNED_OUT)); }
   if (!res.ok) throw Object.assign(new Error(body?.error?.message ?? body?.error ?? res.statusText), { code: body?.code as string | undefined });
   return body as T;
 }
 
 /* ── Server shapes ── */
-interface ServerUser { name: string; assistant_name: string; email: string | null; phone: string | null; phone_verified_at: string | null; safety_preset: Me['preset']; paused_until: string | null; sms_only: number; always_call: number; quiet_hours_json?: string | null; language?: string; language_auto?: number; languages?: Me['languages']; assistant_number?: string; message_channel?: 'whatsapp' | 'sms' }
+interface ServerUser { name: string; assistant_name: string; email: string | null; pending_email?: string | null; phone: string | null; phone_verified_at: string | null; safety_preset: Me['preset']; paused_until: string | null; sms_only: number; always_call: number; quiet_hours_json?: string | null; language?: string; language_auto?: number; languages?: Me['languages']; assistant_number?: string; message_channel?: 'whatsapp' | 'sms' }
 interface ServerApproval {
   approval_id: string; status: Approval['status']; summary: string; tier: Approval['tier']; risk_reasons: string[]; agent: string;
   action: { type: string; payload: Record<string, any> }; edited_payload: Record<string, any> | null; action_hash: string;
@@ -33,7 +37,7 @@ interface ServerTask { id: string; prompt: string; status: string; source: strin
 interface ServerApps { configured: boolean; catalogue: Array<{ toolkit: string; name: string; group: string }>; connected: Array<{ id: string; toolkit: string; status: string }> }
 
 const toMe = (u: ServerUser): Me => ({
-  name: u.name, assistantName: u.assistant_name, email: u.email ?? '', phone: u.phone ?? '', phoneVerified: !!u.phone_verified_at, assistantNumber: u.assistant_number ?? '',
+  name: u.name, assistantName: u.assistant_name, email: u.email ?? '', pendingEmail: u.pending_email ?? undefined, phone: u.phone ?? '', phoneVerified: !!u.phone_verified_at, assistantNumber: u.assistant_number ?? '',
   reachVia: u.message_channel ?? 'whatsapp', preset: u.safety_preset, pausedUntil: u.paused_until ?? undefined, calls: u.sms_only ? 'never' : u.always_call ? 'always' : 'smart', receipts: true,
   language: u.language_auto === 0 ? u.language ?? 'en' : 'auto', languageNow: u.language ?? 'en', languages: u.languages ?? [],
   quietHours: u.quiet_hours_json ? JSON.parse(u.quiet_hours_json) as Me['quietHours'] : undefined,
@@ -69,6 +73,10 @@ function toApproval(a: ServerApproval): Approval {
     const calling = ex?.status === 'calling' || ex?.status === 'reporting';
     return { ...base, app: { slug: 'phone', name: 'Phone call' }, tool: 'phone_call', fields: [['Call', `${p.name}, ${p.to}`], ['May share', (p.may_share ?? []).join('; ') || 'Only your name']], body: p.goal, editable: editable({ name: p.name, goal: p.goal }), result: calling ? undefined : ex?.status === 'failed' ? { ok: false, text: ex.error ?? 'Failed' } : result };
   }
+  if (a.action.type === 'order') {
+    const cash = (c: number) => new Intl.NumberFormat(undefined, { style: 'currency', currency: p.currency }).format(c / 100);
+    return { ...base, app: { slug: 'store', name: p.store_name }, tool: 'order', fields: [...p.items.map((i: { qty: number; name: string; price_cents: number }): [string, string] => [`${i.qty} × ${i.name}`, cash(i.qty * i.price_cents)]), ...p.fees.map((f: { label: string; cents: number }): [string, string] => [f.label, cash(f.cents)]), ['Total', cash(p.total_cents)], ['Deliver to', p.address], ['Pay with', p.pay_with]], result };
+  }
   if (a.action.type === 'tool_call') {
     return { ...base, app: { slug: p.toolkit, name: appName(p.toolkit) }, tool: p.tool, fields: [['App', appName(p.toolkit)], ['Tool', p.tool]], args: p.arguments, editable: editable(p.arguments ?? {}), result };
   }
@@ -79,6 +87,11 @@ const SOURCES: Record<string, Task['source']> = { dashboard: 'web', voice: 'call
 const toTask = (t: ServerTask): Task => ({
   id: t.id, prompt: t.prompt, status: t.status as TaskStatus, source: SOURCES[t.source] ?? 'agent', steps: t.steps, reply: t.reply ?? undefined, createdAt: t.created_at,
 });
+
+type ServerJob = Omit<Job, 'when' | 'next' | 'news'> & { when: string | null; next: string | null; news: string | null };
+const toJob = ({ when, next, news, ...j }: ServerJob): Job => ({ ...j, when: when ?? undefined, next: next ?? undefined, news: news ?? undefined });
+interface ServerRules { spend_limit: { cents: number; currency: string }; read_email: boolean; never: string[] }
+const toRules = (r: ServerRules): Rules => ({ limit: r.spend_limit.cents / 100, currency: r.spend_limit.currency, readEmail: r.read_email, never: r.never });
 
 let connectionIds: Record<string, string> = {};
 /** Proof that the phone code was entered. Kept only in this tab's memory: reloading the page locks approving again. */
@@ -96,6 +109,10 @@ export const httpSource: DataSource = {
     };
     return () => es.close();
   },
+  welcome: () => api('/welcome'),
+  startSignIn: async (phone, via) => { await api('/signin', { json: { phone, via } }); },
+  confirmSignIn: async (phone, code) => { await api('/signin/confirm', { json: { phone, code } }); },
+  signOut: async () => { unlockToken = null; connectionIds = {}; await api('/signout', { json: {} }); },
   me: async () => toMe(await api<ServerUser>('/me')),
   async updateMe(patch) {
     const body: Record<string, unknown> = {};
@@ -182,16 +199,36 @@ export const httpSource: DataSource = {
   },
   updateAgent: async () => { throw new Error('Pausing a single agent is coming soon. Revoke its key to stop it now.'); },
   revokeAgent: async (id) => { await api(`/agents/${id}/revoke`, { json: {} }); },
-  async goals() {
-    const rows = await api<Array<Omit<Goal, 'nextRunAt' | 'lastRunAt' | 'createdAt' | 'eachRun'> & { next_run_at: string | null; last_run_at: string | null; created_at: string; each_run: string }>>('/goals');
-    return rows.map(({ next_run_at, last_run_at, created_at, each_run, ...g }) => ({ ...g, nextRunAt: next_run_at ?? undefined, lastRunAt: last_run_at ?? undefined, createdAt: created_at, eachRun: each_run }));
+  jobs: async () => (await api<ServerJob[]>('/jobs')).map(toJob),
+  async job(id) {
+    const r = await api<{ does: string | null; stop_when: string | null; recipe: string | null; answers: Array<{ question: string; answer: string | null }>; notes: string[]; uses: string[]; watching: string[]; steps: string[]; details: string | null; approvals: ServerApproval[]; runs_list: Array<{ id: string; status: string; at: string; result: string | null }> }>(`/jobs/${id}`);
+    return {
+      does: r.does ?? undefined, stopWhen: r.stop_when ?? undefined, recipe: r.recipe ?? undefined, answers: r.answers.map((a) => ({ question: a.question, answer: a.answer ?? undefined })), notes: r.notes, uses: r.uses, watching: r.watching,
+      steps: r.steps, details: r.details ?? undefined, approvals: r.approvals.map(toApproval), runs: r.runs_list.map((x) => ({ id: x.id, status: x.status as TaskStatus, at: x.at, result: x.result ?? undefined })),
+    };
   },
-  async goal(id) {
-    const r = await api<{ request: string; stop_when: string | null; answers: GoalDetail['answers']; notes: string[]; runs: Array<{ id: string; status: string; created_at: string; result: string | null }>; approvals: ServerApproval[] }>(`/goals/${id}`);
-    return { stopWhen: r.stop_when ?? undefined, answers: r.answers, notes: r.notes, approvals: r.approvals.map(toApproval), runs: r.runs.map((x) => ({ id: x.id, status: x.status as TaskStatus, at: x.created_at, result: x.result ?? undefined })) };
+  jobAction: async (id, action, text) => (await api<{ said?: string }>(`/jobs/${id}/${action}`, { json: { text } })).said,
+  async knows() {
+    const r = await api<{ records: Array<Omit<Known, 'amount' | 'amountValue' | 'currency' | 'date' | 'days' | 'onList' | 'active'> & { amount: string | null; amount_value: number | null; currency: string | null; date: string | null; days: number | null; on_list: boolean; status: string }>; spending: Array<{ total: string; same_days_last_month: string; change: string | null; by_kind: Record<string, string> }>; recipes: Knows['recipes']; gaps: Knows['gaps'] }>('/knows');
+    return {
+      records: r.records.map(({ amount, amount_value, currency, date, days, on_list, status, ...k }) => ({ ...k, amount: amount ?? undefined, amountValue: amount_value ?? undefined, currency: currency ?? undefined, date: date ?? undefined, days: days ?? undefined, onList: on_list, active: status === 'active' })),
+      spending: r.spending.map((s) => ({ total: s.total, lastMonth: s.same_days_last_month, change: s.change ?? undefined, byKind: s.by_kind })), recipes: r.recipes, gaps: r.gaps,
+    };
   },
-  createGoal: (request) => api<{ id: string }>('/goals', { json: { request } }),
-  goalAction: async (id, action) => { await api(`/goals/${id}/${action}`, { json: {} }); },
+  editKnown: async (id, p) => { await api(`/knows/${id}`, { method: 'PATCH', json: { name: p.name, amount: p.amount, date: p.date, on_shopping_list: p.onList } }); },
+  forget: async (id) => { await api(`/knows/${id}`, { method: 'DELETE' }); },
+  rules: async () => toRules(await api<ServerRules>('/rules')),
+  async saveRules(patch) {
+    const now = { ...toRules(await api<ServerRules>('/rules')), ...patch };
+    try {
+      await api('/rules', { method: 'PUT', json: { spend_limit: { cents: Math.round(now.limit * 100), currency: now.currency }, read_email: now.readEmail, never: now.never }, headers: unlockToken ? { 'x-approval-unlock': unlockToken } : {} });
+      return 'saved';
+    } catch (e) {
+      if ((e as { code?: string }).code !== 'unlock_required') throw e;
+      unlockToken = null;
+      return 'code_needed';
+    }
+  },
   // Billing is built last; until then the account page shows a preview.
   billing: () => mockSource.billing(),
   changePlan: (plan) => mockSource.changePlan(plan),

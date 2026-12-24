@@ -6,6 +6,7 @@ import { answerTask, createTask, openQuestion } from '../agent/tasks.ts';
 import { saveFile } from '../files/store.ts';
 import { chatJson } from '../llm/index.ts';
 import { agentmail } from '../executors/email.ts';
+import { ApiError } from '../core/errors.ts';
 import { getUser } from '../core/users.ts';
 import { enqueue, registerJob } from '../jobs/queue.ts';
 import { messageUser } from '../notify/index.ts';
@@ -80,7 +81,11 @@ const ACK_AFTER_SECONDS = 10;
  * goal's setup questions, otherwise a new task. Only a WhatsApp answer to a list kerr sent can approve (orchestrator/).
  * Returns the reply to send, or null when something else replies.
  */
-export async function handleUserMessage(userId: string, text: string, files: InboundFile[], source: 'whatsapp' | 'sms' | 'email', spoken = false): Promise<string | null> {
+export async function handleUserMessage(...a: Parameters<typeof answer>): Promise<string | null> {
+  try { return await answer(...a); } catch (e) { if (e instanceof ApiError) return e.message; throw e; } // a limit, said plainly
+}
+
+async function answer(userId: string, text: string, files: InboundFile[], source: 'whatsapp' | 'sms' | 'email', spoken = false): Promise<string | null> {
   // WhatsApp sends a document's name as the message when the user wrote nothing. That isn't a request.
   const named = files.find((f) => sameName(f.name, text));
   if (named) { named.name = text.trim(); text = ''; }
@@ -106,8 +111,8 @@ export async function handleUserMessage(userId: string, text: string, files: Inb
   const lastAsk = one<{ at: string | null }>("SELECT MAX(created_at) at FROM asks WHERE user_id = ? AND status = 'open'", userId)?.at;
   const asked = [settingUp?.updated_at, question?.updated_at].filter((x) => !!x).sort().at(-1);
   if (!files.length && (!asked || (lastAsk && lastAsk > asked))) {
-    const answer = await answerByMessage(userId, text, spoken ? 'voice_note' : source);
-    if (answer) return answer;
+    const decided = await answerByMessage(userId, text, spoken ? 'voice_note' : source);
+    if (decided) return decided;
   }
   const attached = files.map((f, i) => `\n\n[Attached ${f.name}${saved[i] ? `, file_id ${saved[i].id}` : ''}]\n${f.text.slice(0, 6000)}`).join('');
   if (question && (!settingUp || question.updated_at > settingUp.updated_at) && (files.length || await isAnswer(question.question, text))) {

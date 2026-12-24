@@ -1,6 +1,7 @@
 import type { Action } from '@pah/core';
 import type { ApprovalRow } from '../approvals/engine.ts';
 import { agreesTo } from '../forms/index.ts';
+import { money } from '../core/rules.ts';
 import { appName } from '../integrations/apps.ts';
 import { chat, parseJsonObject } from '../llm/index.ts';
 import { channelName } from '../notify/index.ts';
@@ -51,7 +52,7 @@ const gist = (text: string) => write('gist', 'You summarise a message for the pe
 /** What the action does, starting with a verb: 'add 5 jobs to your spreadsheet, including Hawk (Google Sheets)'. */
 async function does(action: Action): Promise<string> {
   if (action.type === 'submit_form') { const terms = agreesTo(action.payload); return `${describeAction(action)}${terms.length ? ', which also agrees to their terms or consent box' : ''}`; }
-  if (action.type === 'send_email' || action.type === 'payment' || action.type === 'phone_call' || (action.type === 'tool_call' && hasTemplate(action.payload.tool))) return describeAction(action);
+  if (action.type === 'send_email' || action.type === 'payment' || action.type === 'order' || action.type === 'phone_call' || (action.type === 'tool_call' && hasTemplate(action.payload.tool))) return describeAction(action);
   const app = action.type === 'tool_call' ? appName(action.payload.toolkit) : undefined;
   const text = await write('does', 'You say what a software action will do for the user: one phrase of at most 20 words, starting with a verb like "add", "create", "change" or "delete".',
     action.type === 'tool_call' ? { app, tool: action.payload.tool, input: action.payload.arguments } : { action: action.type, input: action.payload }, 200);
@@ -89,8 +90,10 @@ function inPast(phrase: string): string | null {
 export async function resultLine(action: Action, failure?: string): Promise<string> {
   const what = action.type === 'send_email' ? `send your email to ${action.payload.to.join(' and ')} about "${clip(action.payload.subject, 80)}"` : await does(action);
   if (failure && action.type === 'submit_form') return `The form on ${action.payload.site} wasn't sent: ${failure.replace(/, so nothing was sent$/, '')}. Do it yourself here: ${action.payload.url}`;
+  if (failure && action.type === 'order') return `Nothing was ordered from ${action.payload.store_name}: ${failure.replace(/, so nothing was ordered$/, '')}.`;
   if (failure) return `Couldn't ${what}: ${failure}.`;
   if (action.type === 'send_email') return `Email sent to ${action.payload.to.join(' and ')}.`;
+  if (action.type === 'order') return `Ordered from ${action.payload.store_name} for ${money(action.payload.total_cents, action.payload.currency)}.`;
   if (action.type === 'submit_form') return `Sent the form on ${action.payload.site}.`;
   const past = inPast(what);
   return past ? `${upper(past)}.` : `Done: ${what}.`;
@@ -124,13 +127,13 @@ export async function explain(action: Action): Promise<string> {
 export const prepareSummary = (action: Action): void => { void oneLine(action); };
 
 /** What the user hears before deciding. `more` items on the same call get a shorter question. */
-export async function spokenSummary(a: Pick<ApprovalRow, 'tier'>, action: Action, agentName?: string, more = false): Promise<string> {
+export async function spokenSummary(a: Pick<ApprovalRow, 'tier'> & { user_id?: string }, action: Action, agentName?: string, more = false): Promise<string> {
   const text = messageText(action);
   const short = text && words(text) <= SHORT_MESSAGE_WORDS;
   const [what, about] = await Promise.all([does(action), text && !short ? gist(text) : null]);
   const says = !text ? '' : short ? ` It says: ${text}${/[.!?]$/.test(text) ? '' : '.'}`
     : `${about ? ` In short, ${about}.` : ` It starts: ${clip(text, 120)}`} Say "read it" for the full message.`;
-  const high = a.tier === 'high' ? ` This is high risk, so I'll also send a code to your ${channelName()}.` : '';
+  const high = a.tier === 'high' ? ` This is high risk, so I'll also send a code to your ${channelName(a.user_id)}.` : '';
   return `${agentName ? `${agentName} wants to` : 'I would like to'} ${says && about && action.type === 'send_email' ? emailTo(action.payload) : what}.${says}${high} ${more ? 'Approve, edit or cancel?' : 'Say approve, edit or cancel, or press 1, 2 or 3.'}`;
 }
 

@@ -17,6 +17,9 @@ SQLite (`apps/server/src/db/schema.sql`), WAL mode, foreign keys on. IDs are pre
 | `audit_log` | `approval_id`, `action_hash`, `event`, `actor`, `channel`, `detail_json` | **Append-only**: UPDATE/DELETE triggers abort |
 | `files` | `name`, `mime`, `size`, `sha256`, `text`, `bytes`, `source` | The user's own files, to attach to emails and forms |
 | `held_messages` | `text` | WhatsApp messages kept until the user writes again (24-hour rule) |
+| `goals` / `goal_links` | `plan_json` (when, what each run does, limits), `answers_json`, `memory_json`, `status`, `next_run_at` | Jobs that run later, repeat or wait for something; each run is a task |
+| `records` / `record_events` | `kind`, `name`, `amount_cents`, `due_on`, `repeats`, `on_list` / `what`, `on_day`, `amount_cents` | What kerr knows, and what happened to it |
+| `recipes` / `gaps` | `title`, `use_for`, `steps` / `missing` | How a kind of job was done; what kerr couldn't do yet |
 | `kv` | `key`, `value` | Receipt signing keys |
 
 ## Approval state machine (`packages/core/src/status.ts`)
@@ -48,7 +51,7 @@ Transitions outside this table throw `409`. Terminal states never move.
 4. The executor runs only if `approval.action_hash` equals the hash in the job and the receipt verifies against it.
 5. Expired approvals are never executed (expiry job + executor status check).
 6. `audit_log` rows cannot be changed or deleted.
-7. Every dashboard and API query is scoped by `user_id` (single user today; keep the scoping for multi-user).
+7. Every dashboard and API query is scoped by `user_id` and triggers (`db/ownership.ts`) refuse a row that points at another user's. `signups` holds people who haven't finished joining (forgotten after a day), `sessions` who is signed in to the dashboard.
 
 ## Task lifecycle
 `queued → running → (waiting_approval → done|cancelled) | done | failed`. Cancelling a task does not cancel an approval already decided.

@@ -83,7 +83,7 @@ sequenceDiagram
 | Voice | **Twilio ConversationRelay** | Twilio handles STT (Deepgram) + TTS (ElevenLabs default) + barge-in + DTMF; our side is a text WebSocket. Fastest path to a robust voice agent; fully documented. Agent Connect remains an option behind the same adapter. |
 | Approval logic | Deterministic state machine; LLM only classifies speech and rewrites edits | Consent can never be hallucinated; "approve" must be explicit, high risk also needs the SMS code. |
 | Runtime | Node 24, TypeScript, Fastify 5, tsx | Matches brief; MCP + AgentMail + context.dev SDKs are TypeScript. |
-| Storage | SQLite via built-in `node:sqlite` + DB job table | Zero native deps on Windows, durable, enough for single-user demo. Move to Postgres if multi-user. |
+| Storage | SQLite via built-in `node:sqlite` + DB job table | Zero native deps on Windows, durable, enough for about 100 users on one server. Move to Postgres to run several servers. |
 | LLM | OpenAI-compatible (Nebius Qwen3 30B-A3B fast / Qwen 27B smart) | Already provisioned, low latency (0.4-1.3 s measured). Swappable by env only. |
 | Web | Vite + React 18/19, plain CSS tokens | Small, fast, no framework lock-in; served by the API in prod. |
 | Receipts | ES256 JWT, keys in DB, JWKS at `/.well-known/jwks.json` | Downstream tools can verify offline. |

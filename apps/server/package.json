@@ -12,6 +12,7 @@
     "check:creds": "tsx scripts/check-creds.ts",
     "whatsapp:templates": "tsx scripts/whatsapp-templates.ts",
     "twilio:configure": "tsx scripts/configure-twilio.ts",
+    "try:requests": "tsx scripts/try-requests.ts",
     "agentmail:setup": "tsx scripts/setup-agentmail.ts"
   },
   "dependencies": {
@@ -29,6 +30,7 @@
     "context.dev": "^3.44.1",
     "fastify": "^5.12.10",
     "jose": "^6.3.1",
+    "libphonenumber-js": "1.13.19",
     "ogg-opus-decoder": "^1.7.5",
     "openai": "^7.80.0",
     "playwright-core": "^1.66.1",

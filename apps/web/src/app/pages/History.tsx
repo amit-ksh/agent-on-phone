@@ -2,13 +2,12 @@ import { useEffect, useRef } from 'react';
 import { useVirtualizer } from '@tanstack/react-virtual';
 import { Card, Empty, Segmented, Skeleton } from '@pah/ui';
 import { useState } from 'react';
-import { PageHeader } from '../Shell.tsx';
 import { EVENT_ICON, Load, LoadError } from '../components.tsx';
 import { useActivity, type EventKind } from '../data/index.ts';
 import { timeAgo } from '../util.ts';
 
 /** Full history: pages load as you scroll, and only visible rows are rendered (fast with thousands of events). */
-export default function ActivityPage() {
+export function History() {
   const [kind, setKind] = useState<'all' | EventKind>('all');
   const q = useActivity(kind === 'all' ? undefined : kind);
   const rows = q.data?.pages.flatMap((p) => p.items) ?? [];
@@ -19,8 +18,8 @@ export default function ActivityPage() {
   useEffect(() => { if (last && last.index >= rows.length - 1 && q.hasNextPage && !q.isFetchingNextPage && !q.isFetchNextPageError) void q.fetchNextPage(); }, [last, rows.length, q]);
 
   return (
-    <div className="page">
-      <PageHeader title="Activity" lead="Every request, call, decision and result, newest first. This is your audit trail; it can't be edited." />
+    <div className="stack">
+      <p className="caption" style={{ fontSize: 14 }}>Every request, call, decision and result, newest first. This is your audit trail; it can't be edited.</p>
       <div className="toolbar">
         <Segmented label="Event type" value={kind} onChange={setKind} options={[{ value: 'all', label: 'All' }, { value: 'call', label: 'Calls' }, { value: 'executed', label: 'Done' }, { value: 'failed', label: 'Failed' }, { value: 'app', label: 'Apps' }]} />
         {q.data && <span className="caption">{rows.length} loaded{q.hasNextPage ? ' · more as you scroll' : ''}</span>}

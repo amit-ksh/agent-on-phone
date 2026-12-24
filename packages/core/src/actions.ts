@@ -55,6 +55,19 @@ export const PhoneCallPayload = z.strictObject({
   may_share: z.array(z.string().min(1).max(200)).max(12).default([]),
 });
 
+/** Buying something from a store. Prices, fees and the address are what the store said, never an agent's words. */
+export const OrderPayload = z.strictObject({
+  store: z.string().regex(/^[a-z0-9_]{2,40}$/),
+  store_name: z.string().min(1).max(80),
+  items: z.array(z.strictObject({ id: z.string().min(1).max(120), name: z.string().min(1).max(200), qty: z.number().int().min(1).max(99), price_cents: z.number().int().nonnegative() })).min(1).max(60),
+  fees: z.array(z.strictObject({ label: z.string().min(1).max(80), cents: z.number().int() })).max(12).default([]),
+  total_cents: z.number().int().positive(),
+  currency: z.string().regex(/^[A-Z]{3}$/),
+  address: z.string().min(3).max(300),
+  pay_with: z.string().min(1).max(60),
+}).refine((o) => o.items.reduce((n, i) => n + i.qty * i.price_cents, 0) + o.fees.reduce((n, f) => n + f.cents, 0) === o.total_cents, 'the total must be the sum of the items and fees');
+export type OrderPayload = z.infer<typeof OrderPayload>;
+
 export const GenericPayload = z.record(z.string(), z.unknown());
 
 /** A connected-app action run through Composio after approval, e.g. GITHUB_CREATE_AN_ISSUE. */
@@ -76,6 +89,7 @@ export const Action = z.discriminatedUnion('type', [
   z.strictObject({ type: z.literal('tool_call'), payload: ToolCallPayload }),
   z.strictObject({ type: z.literal('submit_form'), payload: SubmitFormPayload }),
   z.strictObject({ type: z.literal('phone_call'), payload: PhoneCallPayload }),
+  z.strictObject({ type: z.literal('order'), payload: OrderPayload }),
 ]);
 export type Action = z.infer<typeof Action>;
 export type ActionType = Action['type'];

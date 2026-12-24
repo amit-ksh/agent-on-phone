@@ -17,7 +17,8 @@ Open http://localhost:5173.
 | Variable | Source / value | Required for |
 |---|---|---|
 | `PUBLIC_BASE_URL` | Tunnel or deploy URL (`https://…`) | Any real call, webhooks |
-| `DASHBOARD_TOKEN` | Generated; Vite proxy sends it | Protecting `/api` once exposed |
+| `DASHBOARD_TOKEN` | Generated; Vite proxy sends it | Opens your own dashboard on your computer without signing in. Everyone else signs in with their phone |
+| `SIGNUPS` (`open`), `MAX_USERS` (100), `USER_DAILY_TASKS` (50), `USER_DAILY_CALLS` (15), `TREG_DAILY_TOTAL_USD` (5) | Optional | Who can join and what one person can use in a day. Set `SIGNUPS=closed` to stop new accounts |
 | `TWILIO_ACCOUNT_SID`, `TWILIO_AUTH_TOKEN`, `TWILIO_PHONE_NUMBER` | Copied from the heckle project (full account, `+1 740 721 6471`, voice+SMS) | Calls, SMS, signature checks |
 | `TWILIO_VERIFY_SERVICE_SID` | Optional, for phone verification via Verify | Onboarding (planned) |
 | `OWNER_PHONE_NUMBER`, `OWNER_NAME` | **You fill in** (your mobile in E.164, your first name) | Approvals go only here |

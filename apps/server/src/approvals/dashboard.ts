@@ -67,7 +67,7 @@ export function unlock(userId: string, code: string) {
   return { token, expires_at: new Date(expires).toISOString() };
 }
 
-function isUnlocked(userId: string, token: unknown) {
+export function isUnlocked(userId: string, token: unknown) {
   if (typeof token !== 'string' || !token) return false;
   const u = read<{ userId: string; expires: number }>(unlockKey(token));
   return !!u && u.userId === userId && u.expires > Date.now();
@@ -94,6 +94,7 @@ export async function approveInDashboard(userId: string, id: string, hash: unkno
 export async function editInDashboard(userId: string, id: string, hash: unknown, fields: Record<string, unknown>) {
   const a = open(userId, id, hash);
   const action = effectiveAction(a);
+  if (action.type === 'order') throw new ApiError(422, 'invalid_edit', "An order can't be changed here. Say no, and ask kerr for a new one.");
   if (action.type === 'submit_form') {
     const values = new Map(Object.entries(fields).map(([k, v]) => [k, String(v)]));
     if ([...values.keys()].some((k) => !action.payload.fields.some((f) => f.key === k && !f.file))) throw new ApiError(422, 'invalid_edit', "That part of the form can't be changed here.");

@@ -4,11 +4,13 @@ import { chatJson, type Msg } from '../llm/index.ts';
 import { createTask, getTask } from '../agent/tasks.ts';
 import { checkSmsCode, decide, effectiveAction, getApproval, sendApprovalCode, setStatus, type ApprovalRow } from '../approvals/engine.ts';
 import { callLanguage, LANGUAGES, localize } from '../core/language.ts';
+import { ApiError } from '../core/errors.ts';
 import { getUser, type User } from '../core/users.ts';
 import { one } from '../db/index.ts';
 import { enqueue } from '../jobs/queue.ts';
 import { appendTranscript, getCall, redeemRelayPass, updateCall, type CallRow } from './calls.ts';
 import { handleBusinessCall } from './business.ts';
+import { handleSignupCall } from './signup.ts';
 import { messageText, readAloud } from './speech.ts';
 import { afterMissedCall, waitingApprovals } from '../orchestrator/index.ts';
 import { explain, prepareSummary, spokenSummary, whatChanged } from '../orchestrator/summary.ts';
@@ -41,7 +43,7 @@ const quick: [RegExp, Intent['intent']][] = [
 
 export function handleRelaySocket(ws: WebSocket) {
   let call: CallRow | undefined;
-  let business = false; // a call to someone else, handled in business.ts
+  let elsewhere = false; // a call to a business or from someone new, handled in business.ts or signup.ts
   let user: User | undefined;
   let state: State = 'done';
   let unclear = 0;
@@ -158,15 +160,15 @@ Return JSON {"intent": one of yes|no|not_now|approve|edit|cancel|details|read|qu
         const result = task?.result_json ? (JSON.parse(task.result_json) as { spoken?: string }) : {};
         if (i.intent === 'yes' || i.intent === 'details' || i.intent === 'read') return end('report_delivered', `${result.spoken ?? 'The task is done.'} Goodbye!`);
         enqueue('report.message', { taskId: call!.task_id });
-        return end('rescheduled', `No problem, I'll send the update to your ${channelName()} instead. Goodbye!`);
+        return end('rescheduled', `No problem, I'll send the update to your ${channelName(user?.id)} instead. Goodbye!`);
       }
       case 'confirm_time':
         if (review && (i.intent === 'not_now' || i.intent === 'no' || i.intent === 'cancel')) {
-          return end('not_now', `No problem. I'll put it in your ${channelName()} so you can answer when it suits you. Goodbye!`);
+          return end('not_now', `No problem. I'll put it in your ${channelName(user?.id)} so you can answer when it suits you. Goodbye!`);
         }
         if (review) return presentNext();
         if (i.intent === 'not_now' || i.intent === 'no' || i.intent === 'cancel') {
-          return end('not_now', `No problem. I'll put it in your ${channelName()} so you can answer when it suits you. Goodbye!`);
+          return end('not_now', `No problem. I'll put it in your ${channelName(user?.id)} so you can answer when it suits you. Goodbye!`);
         }
         return present(a!);
       case 'decision':
@@ -217,10 +219,10 @@ Return JSON {"intent": one of yes|no|not_now|approve|edit|cancel|details|read|qu
       await sendApprovalCode(a.id);
       state = 'sms_code';
       digits = '';
-      return say(`Thanks. I've sent a six-digit code to your ${channelName()}. Please read it to me.`);
+      return say(`Thanks. I've sent a six-digit code to your ${channelName(user?.id)}. Please read it to me.`);
     }
     await decide(a.id, 'approve', ['voice']);
-    return finishItem('approved', `Approved. I'll take care of it now and send a recap to your ${channelName()}. Goodbye!`);
+    return finishItem('approved', `Approved. I'll take care of it now and send a recap to your ${channelName(user?.id)}. Goodbye!`);
   }
 
   async function verifyCode(code: string) {
@@ -258,13 +260,15 @@ When you set task, "say" must confirm it and tell them you'll message them when 
     ], 400);
     if (r.connect && user && APP_IDS.includes(r.connect)) {
       const sent = await offerConnect(user.id, r.connect).catch(() => null);
-      const line = sent ? `I've sent a sign-in link for ${appName(r.connect)} to your ${channelName()}. Tap it, sign in once, and I'll take it from there.` : `I couldn't send a sign-in link right now. You can connect ${appName(r.connect)} from your dashboard.`;
+      const line = sent ? `I've sent a sign-in link for ${appName(r.connect)} to your ${channelName(user?.id)}. Tap it, sign in once, and I'll take it from there.` : `I couldn't send a sign-in link right now. You can connect ${appName(r.connect)} from your dashboard.`;
       history.push({ role: 'assistant', content: line });
       return say(`${line} Anything else?`);
     }
     history.push({ role: 'assistant', content: r.say });
     if (r.task?.prompt && user) {
-      const task = createTask({ userId: user.id, prompt: r.task.prompt, source: 'voice', deliver: r.task.deliver === 'call' ? 'call' : 'sms' });
+      let task;
+      try { task = createTask({ userId: user.id, prompt: r.task.prompt, source: 'voice', deliver: r.task.deliver === 'call' ? 'call' : 'sms' }); }
+      catch (e) { if (e instanceof ApiError) return end('limit', `${e.message} Goodbye!`); throw e; }
       if (call) updateCall(call.id, { outcome: `task:${task.id}` });
       return end('task_created', r.say);
     }
@@ -274,17 +278,18 @@ When you set task, "say" must confirm it and tell them you'll message them when 
   ws.on('message', async (raw) => {
     let m: any;
     try { m = JSON.parse(String(raw)); } catch { return; }
-    if (business || (!call && m.type !== 'setup')) return;
+    if (elsewhere || (!call && m.type !== 'setup')) return;
     try {
       if (m.type === 'setup') {
         if (call) return;
         call = redeemRelayPass(m.customParameters?.pass);
         if (!call) return ws.close(1008, 'invalid pass');
-        if (call.purpose === 'business') {
+        if (call.purpose === 'business' || call.purpose === 'signup') {
           updateCall(call.id, { status: 'in-progress' });
-          business = true;
-          return handleBusinessCall(ws, call);
+          elsewhere = true;
+          return call.purpose === 'business' ? handleBusinessCall(ws, call) : handleSignupCall(ws, call);
         }
+        if (!call.user_id) return ws.close(1008, 'no user');
         user = call.user_id ? getUser(call.user_id) : undefined;
         // English if the voice for their language couldn't start on this call (voice/routes.ts).
         if (user) lang = one('SELECT 1 FROM kv WHERE key = ?', `call-retry:${call.id}`) ? 'en' : callLanguage(user);
@@ -314,7 +319,7 @@ When you set task, "say" must confirm it and tell them you'll message them when 
   });
 
   ws.on('close', () => {
-    if (business) return;
+    if (elsewhere) return;
     // If the caller hangs up mid-approval, the approval goes back to pending; it never defaults to approved.
     const a = approval();
     if (a && a.status === 'calling') setStatus(a.id, 'pending');

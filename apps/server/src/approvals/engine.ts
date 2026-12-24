@@ -7,6 +7,7 @@ import { enqueue, enqueueOnce } from '../jobs/queue.ts';
 import { issueReceipt } from '../core/receipts.ts';
 import { getUser } from '../core/users.ts';
 import type { AgentPolicy } from '../core/apikeys.ts';
+import { checkRules, rulesOf } from '../core/rules.ts';
 import { codeToPhone, messageUser } from '../notify/index.ts';
 import { whatsAppOpen } from '../notify/whatsapp.ts';
 import { withFiles } from '../files/store.ts';
@@ -69,6 +70,7 @@ async function requireConnectedApp(userId: string, action: Action, taskId?: stri
  */
 export async function createApproval(input: CreateApprovalRequest & { userId: string; agentId?: string; taskId?: string; policy?: AgentPolicy; inline?: boolean; deferAsk?: boolean; /** The action was built by the server from the live page. */ prepared?: boolean }) {
   if (input.action.type === 'submit_form' && !input.prepared) throw new ApiError(422, 'unsupported', 'forms are prepared by kerr: give it a task with the page address instead');
+  if (input.action.type === 'order' && !input.prepared) throw new ApiError(422, 'unsupported', 'orders are prepared by kerr from the store itself: give it a task instead');
   input = { ...input, action: withFiles(input.userId, input.action) };
   if (input.idempotency_key && input.agentId) {
     const dup = one<ApprovalRow>('SELECT * FROM approvals WHERE agent_id = ? AND idempotency_key = ?', input.agentId, input.idempotency_key);
@@ -80,6 +82,7 @@ export async function createApproval(input: CreateApprovalRequest & { userId: st
   enforcePolicy(input.action, input.policy);
   const user = getUser(input.userId);
   if (!user) throw new ApiError(404, 'not_found', 'user not found');
+  checkRules(rulesOf(user), input.action);
   const toolTags = await requireConnectedApp(user.id, input.action, input.taskId);
   const risk = classifyRisk(input.action, { preset: user.safety_preset, knownRecipients: knownRecipients(user.id), toolTags });
   const id = newId('apr');
@@ -124,9 +127,11 @@ export async function applyEdit(id: string, newAction: Action, channel: 'voice' 
   const a = getApproval(id)!;
   const parsed = Action.parse(withFiles(a.user_id, newAction));
   const current = effectiveAction(a);
+  if (parsed.type === 'order') throw new ApiError(422, 'unsupported', 'an order can\'t be changed, because the store sets the prices: say no and ask for a new one');
   if (parsed.type !== current.type) throw new ApiError(422, 'unsupported', 'an edit cannot change the action type');
   if (parsed.type === 'tool_call' && current.type === 'tool_call' && (parsed.payload.tool !== current.payload.tool || parsed.payload.toolkit !== current.payload.toolkit)) throw new ApiError(422, 'unsupported', 'an edit cannot change which app or tool runs');
   const user = getUser(a.user_id)!;
+  checkRules(rulesOf(user), parsed);
   const toolTags = parsed.type === 'tool_call' ? (await prepareToolCall(user.id, parsed.payload)).meta.tags : undefined;
   const risk = classifyRisk(parsed, { preset: user.safety_preset, knownRecipients: knownRecipients(user.id), toolTags });
   const tier = TIER_RANK[risk.tier] > TIER_RANK[a.tier] ? risk.tier : a.tier;

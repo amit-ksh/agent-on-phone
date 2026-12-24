@@ -1,6 +1,6 @@
-import { Component, useEffect, useId, useState, type ReactNode } from 'react';
+import { Component, useEffect, useId, useRef, useState, type ReactNode } from 'react';
 import { AppLogo, ApprovalCard, Button, Card, Empty, Field, Input, Menu, Orb, Sheet, Status, Textarea, TierBadge, Typing, Waveform, motion, toast, type ApprovalView } from '@pah/ui';
-import { AlertTriangle, Check, CheckCircle2, ChevronDown, Copy, ExternalLink, FileText, Link2, MessageSquare, MoreHorizontal, Pencil, Phone, PhoneCall, Plug, RotateCw, Sparkles, XCircle } from 'lucide-react';
+import { AlertTriangle, Check, CheckCircle2, ChevronDown, Copy, ExternalLink, FileText, Link2, MessageSquare, MoreHorizontal, Pencil, Phone, PhoneCall, Plug, RotateCw, ShoppingBasket, Sparkles, XCircle } from 'lucide-react';
 import { data, keys, useAction, useApprovals, useMe, type ActivityEvent, type Approval, type Task } from './data/index.ts';
 import { timeAgo } from './util.ts';
 
@@ -57,7 +57,7 @@ export function ApprovalRow({ a, onOpen }: { a: Approval; onOpen: (a: Approval) 
   return (
     <motion.li layout initial={{ opacity: 0, y: 8 }} animate={{ opacity: 1, y: 0 }} exit={{ opacity: 0, scale: 0.98 }} transition={{ duration: 0.35 }} className={`ap-row ${a.status === 'calling' ? 'is-calling' : ''}`}>
       <button className="ap-main" onClick={() => onOpen(a)} aria-label={`${a.summary}. ${a.tier} risk. Open details`}>
-        {a.app?.slug === 'form' ? <span className="app-mark"><FileText size={16} /></span> : a.app?.slug === 'phone' ? <span className="app-mark"><Phone size={16} /></span> : a.app ? <AppLogo slug={a.app.slug} name={a.app.name} size={36} /> : <span className="app-mark"><Sparkles size={16} /></span>}
+        {a.app?.slug === 'form' ? <span className="app-mark"><FileText size={16} /></span> : a.app?.slug === 'store' ? <span className="app-mark"><ShoppingBasket size={16} /></span> : a.app?.slug === 'phone' ? <span className="app-mark"><Phone size={16} /></span> : a.app ? <AppLogo slug={a.app.slug} name={a.app.name} size={36} /> : <span className="app-mark"><Sparkles size={16} /></span>}
         <span className="ap-text">
           <span className="ap-title">{a.summary}</span>
           <span className="caption">{a.agent}{a.app ? ` · ${a.app.name}` : ''} · {timeAgo(a.createdAt)}</span>
@@ -95,48 +95,54 @@ export function ApprovalSheet({ a: opened, onClose }: { a: Approval | null; onCl
   );
 }
 
+/** Asks for the code that only goes to the user's phone. It is sent as soon as this appears. */
+export function CodeForm({ action, why, busy, onDone, onBack }: { action: string; why?: string; busy?: boolean; onDone: () => Promise<unknown>; onBack: () => void }) {
+  const { data: me } = useMe();
+  const [error, setError] = useState('');
+  const [checking, setChecking] = useState(false);
+  const channel = me?.reachVia === 'sms' ? 'text message' : 'WhatsApp';
+  const send = useAction(() => data.sendUnlockCode(), [], () => `Code sent by ${channel}`);
+  const sent = useRef(false);
+  useEffect(() => { if (!sent.current) { sent.current = true; send.mutate([]); } }, [send]);
+  const submit = async (code: string) => {
+    if (!/^\d{6}$/.test(code)) { setError('Enter all 6 digits.'); return; }
+    setChecking(true);
+    try { await data.unlock(code); await onDone(); } catch (e) { setError((e as Error).message); } finally { setChecking(false); }
+  };
+  return (
+    <form className="stack" noValidate onSubmit={(e) => { e.preventDefault(); void submit(String(new FormData(e.currentTarget).get('code')).replace(/\s/g, '')); }}>
+      <Field label="Code from your phone" error={error} hint={`${why ? `${why} ` : ''}We sent 6 digits by ${channel}. One code works here for 10 minutes.${me?.reachVia === 'whatsapp' ? ' Nothing arrived? Send your assistant a WhatsApp message first, then ask for a new code.' : ''}`}>
+        <Input name="code" inputMode="numeric" autoComplete="one-time-code" maxLength={7} autoFocus onChange={() => setError('')} />
+      </Field>
+      <div className="row">
+        <Button variant="primary" type="submit" loading={checking || busy}>{action}</Button>
+        <Button variant="secondary" type="button" loading={send.isPending} onClick={() => send.mutate([])}>New code</Button>
+        <Button variant="ghost" type="button" onClick={onBack}>Back</Button>
+      </div>
+    </form>
+  );
+}
+
 /**
  * Decide without a call: approve, change or cancel. Approving needs a code from the user's phone once every
  * few minutes, so a program that can reach the dashboard still can't approve its own request.
  */
 function Decide({ a, onClose }: { a: Approval; onClose: () => void }) {
   const { callMe, cancel } = useApprovalActions();
-  const { data: me } = useMe();
   const fields = a.editable ?? [];
   const [mode, setMode] = useState<'choose' | 'code' | 'edit'>('choose');
-  const [codeError, setCodeError] = useState('');
-  const channel = me?.reachVia === 'sms' ? 'text message' : 'WhatsApp';
   const refresh = [['approvals'], keys.stats, keys.tasks];
-  const sendCode = useAction(() => data.sendUnlockCode(), [], () => `Code sent by ${channel}`);
   const approve = useAction(() => data.approve(a.id, a.hash), refresh, (r) => (r === 'approved' ? 'Approved. Doing it now.' : undefined));
   const edit = useAction((f: Record<string, string>) => data.editApproval(a.id, a.hash, f), refresh, () => 'Changed. Check it, then approve.');
 
   const onApprove = async () => {
     const r = await approve.mutateAsync([]).catch(() => null);
     if (r === 'approved') onClose();
-    if (r === 'code_needed') { setCodeError(''); setMode('code'); sendCode.mutate([]); }
+    if (r === 'code_needed') setMode('code');
   };
-  const onCode = async (code: string) => {
-    if (!/^\d{6}$/.test(code)) { setCodeError('Enter all 6 digits.'); return; }
-    try { await data.unlock(code); } catch (e) { setCodeError((e as Error).message); return; }
-    setMode('choose');
-    await onApprove();
-  };
-
   if (a.status === 'calling') return <p className="caption" role="status">You're on a call about this. Answer there, or hang up to decide here.</p>;
 
-  if (mode === 'code') return (
-    <form className="stack" noValidate onSubmit={(e) => { e.preventDefault(); void onCode(String(new FormData(e.currentTarget).get('code')).replace(/\s/g, '')); }}>
-      <Field label="Code from your phone" error={codeError} hint={`We sent 6 digits by ${channel}. One code lets you approve here for 10 minutes.${me?.reachVia === 'whatsapp' ? ' Nothing arrived? Send your assistant a WhatsApp message first, then ask for a new code.' : ''}`}>
-        <Input name="code" inputMode="numeric" autoComplete="one-time-code" maxLength={7} autoFocus onChange={() => setCodeError('')} />
-      </Field>
-      <div className="row">
-        <Button variant="primary" type="submit" loading={approve.isPending}>Approve</Button>
-        <Button variant="secondary" type="button" loading={sendCode.isPending} onClick={() => sendCode.mutate([])}>New code</Button>
-        <Button variant="ghost" type="button" onClick={() => setMode('choose')}>Back</Button>
-      </div>
-    </form>
-  );
+  if (mode === 'code') return <CodeForm action="Approve" busy={approve.isPending} onBack={() => setMode('choose')} onDone={async () => { setMode('choose'); await onApprove(); return true; }} />;
 
   if (mode === 'edit') return (
     <form className="stack" onSubmit={async (e) => {
@@ -199,7 +205,7 @@ const STATE_TEXT: Partial<Record<Task['status'], string>> = {
 const VIA: Record<Task['source'], string> = { web: 'dashboard', call: 'call', sms: 'text message', whatsapp: 'WhatsApp', email: 'email', agent: 'agent' };
 
 /** Text with its web addresses shown as short links. */
-function WithLinks({ text }: { text: string }) {
+export function WithLinks({ text }: { text: string }) {
   return <>{text.split(/(https?:\/\/[^\s<>"]+[^\s<>".,;:!?)])/).map((part, i) => {
     if (i % 2 === 0) return part;
     let host = part;
@@ -208,11 +214,24 @@ function WithLinks({ text }: { text: string }) {
   })}</>;
 }
 
+/** What kerr did step by step, hidden until asked for. */
+export function Steps({ steps, working }: { steps: string[]; working: boolean }) {
+  const [show, setShow] = useState(false);
+  const id = useId();
+  return (
+    <div>
+      <button type="button" className="task-toggle" aria-expanded={show} aria-controls={id} onClick={() => setShow(!show)}><ChevronDown size={14} aria-hidden="true" />{show ? 'Hide steps' : 'Show steps'}</button>
+      <ol className="task-steps" id={id} hidden={!show}>
+        {steps.map((s, i) => <li key={i}><span className="cite">{i + 1}</span>{s}</li>)}
+        {working && <li><span className="cite"><Typing /></span><span className="muted">Working…</span></li>}
+      </ol>
+    </div>
+  );
+}
+
 /** A task shows what came of it in a line or two. The steps stay hidden until asked for. */
 export function TaskThread({ t }: { t: Task }) {
   const working = t.status === 'queued' || t.status === 'running';
-  const [showSteps, setShowSteps] = useState(false);
-  const stepsId = useId();
   return (
     <motion.article layout initial={{ opacity: 0, y: 10 }} animate={{ opacity: 1, y: 0 }} className="task" aria-label={`Task: ${t.prompt}`}>
       <div className="task-prompt">{t.prompt}</div>
@@ -220,13 +239,7 @@ export function TaskThread({ t }: { t: Task }) {
         <div className="row" style={{ ['--gap' as string]: '8px' }}><Orb size="xs" live={working} /><Status value={t.status} /><span className="caption">· {timeAgo(t.createdAt)} · via {VIA[t.source]}</span></div>
         <p className="task-answer" aria-live="polite"><WithLinks text={t.reply ?? STATE_TEXT[t.status] ?? ''} /></p>
         {t.status === 'waiting_answer' && t.reply && <p className="caption">Reply on WhatsApp and I'll carry on.</p>}
-        {t.steps.length > 0 && <>
-          <button type="button" className="task-toggle" aria-expanded={showSteps} aria-controls={stepsId} onClick={() => setShowSteps(!showSteps)}><ChevronDown size={14} aria-hidden="true" />{showSteps ? 'Hide steps' : 'Show steps'}</button>
-          <ol className="task-steps" id={stepsId} hidden={!showSteps}>
-            {t.steps.map((s, i) => <li key={i}><span className="cite">{i + 1}</span>{s}</li>)}
-            {working && <li><span className="cite"><Typing /></span><span className="muted">Working…</span></li>}
-          </ol>
-        </>}
+        {t.steps.length > 0 && <Steps steps={t.steps} working={working} />}
       </div>
     </motion.article>
   );

@@ -3,6 +3,7 @@ import { Phone } from 'lucide-react';
 import { useState } from 'react';
 import { PageHeader } from '../Shell.tsx';
 import { Load } from '../components.tsx';
+import { RulesCard } from './Rules.tsx';
 import { data, keys, useAction, useMe, type Me, type Preset } from '../data/index.ts';
 
 const PRESETS: Record<Preset, { help: string; rules: Array<['low' | 'medium' | 'high', string]> }> = {
@@ -67,6 +68,7 @@ export default function Settings() {
           onCheckedChange={(on) => save.mutate([{ quietHours: on ? { from: '22:00', to: '08:00' } : undefined }])} />
         {me.quietHours && <QuietTimes key={`${me.quietHours.from}${me.quietHours.to}`} value={me.quietHours} onSave={(quietHours) => save.mutate([{ quietHours }])} />}
       </Card>
+      <RulesCard />
       <Card className="stack">
         <h2 className="h4">Your language</h2>
         <Field label="Language for messages and calls" hint={languageHint(me)}>

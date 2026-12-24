@@ -8,6 +8,7 @@ import type { EventKind } from './types.ts';
 
 export * from './types.ts';
 export { PLANS } from './mock.ts';
+export { SIGNED_OUT } from './http.ts';
 /** Real server by default; add ?mock to the URL (or VITE_DATA=mock) for the offline demo data. */
 const useMock = import.meta.env.VITE_DATA === 'mock' || new URLSearchParams(window.location.search).has('mock');
 export const data: DataSource = useMock ? mockSource : httpSource;
@@ -16,7 +17,7 @@ export const queryClient = new QueryClient({ defaultOptions: { queries: { staleT
 
 export const keys = {
   me: ['me'] as const, stats: ['stats'] as const, approvals: (f?: object) => ['approvals', f ?? {}] as const, tasks: ['tasks'] as const,
-  activity: (k?: EventKind) => ['activity', k ?? 'all'] as const, apps: ['apps'] as const, agents: ['agents'] as const, billing: ['billing'] as const, goals: ['goals'] as const, files: ['files'] as const,
+  activity: (k?: EventKind) => ['activity', k ?? 'all'] as const, apps: ['apps'] as const, agents: ['agents'] as const, billing: ['billing'] as const, jobs: ['jobs'] as const, knows: ['knows'] as const, rules: ['rules'] as const, files: ['files'] as const,
 };
 
 export const useMe = () => useQuery({ queryKey: keys.me, queryFn: () => data.me() });
@@ -25,8 +26,10 @@ export const useApprovals = (f?: Parameters<DataSource['approvals']>[0]) => useQ
 export const useTasks = () => useQuery({ queryKey: keys.tasks, queryFn: () => data.tasks() });
 export const useApps = () => useQuery({ queryKey: keys.apps, queryFn: () => data.apps() });
 export const useAgents = () => useQuery({ queryKey: keys.agents, queryFn: () => data.agents() });
-export const useGoals = () => useQuery({ queryKey: keys.goals, queryFn: () => data.goals() });
-export const useGoal = (id: string) => useQuery({ queryKey: [...keys.goals, id], queryFn: () => data.goal(id) });
+export const useJobs = () => useQuery({ queryKey: keys.jobs, queryFn: () => data.jobs() });
+export const useJob = (id: string) => useQuery({ queryKey: [...keys.jobs, id], queryFn: () => data.job(id) });
+export const useKnows = () => useQuery({ queryKey: keys.knows, queryFn: () => data.knows() });
+export const useRules = () => useQuery({ queryKey: keys.rules, queryFn: () => data.rules() });
 export const useFiles = () => useQuery({ queryKey: keys.files, queryFn: () => data.files() });
 export const useBilling = () => useQuery({ queryKey: keys.billing, queryFn: () => data.billing() });
 export const useActivity = (kind?: EventKind) => useInfiniteQuery({
@@ -56,7 +59,8 @@ export function useLive(onEvent?: (e: LiveEvent) => void) {
       if (e.scope !== 'tasks') { void qc.invalidateQueries({ queryKey: ['approvals'] }); void qc.invalidateQueries({ queryKey: keys.stats }); }
       if (e.scope !== 'approvals') void qc.invalidateQueries({ queryKey: keys.tasks });
       void qc.invalidateQueries({ queryKey: ['activity'] });
-      void qc.invalidateQueries({ queryKey: keys.goals });
+      void qc.invalidateQueries({ queryKey: keys.jobs });
+      if (e.scope !== 'approvals') void qc.invalidateQueries({ queryKey: keys.knows });
     }
     if (e.type === 'task') void qc.invalidateQueries({ queryKey: keys.tasks });
     if (e.type === 'activity') void qc.invalidateQueries({ queryKey: ['activity'] });

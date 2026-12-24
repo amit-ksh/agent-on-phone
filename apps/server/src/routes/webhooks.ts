@@ -6,20 +6,22 @@ import { taskEvent } from '../agent/tasks.ts';
 import { handleUserMessage, readEmailFiles, type EmailAttachment } from '../goals/inbound.ts';
 import { enqueue, registerJob } from '../jobs/queue.ts';
 import { messageUser } from '../notify/index.ts';
-import { OWNER_ID } from '../core/users.ts';
+import { userByEmail } from '../core/users.ts';
+
+export const senderOf = (from: string) => (/<([^<>]+)>\s*$/.exec(from)?.[1] ?? from).trim().toLowerCase();
 
 /** Turns an email from the user, with its attachments, into a goal answer or a task. */
 export function registerEmailJobs() {
-  registerJob('email.inbound', async (p: { text: string; inboxId: string; messageId: string; attachments: EmailAttachment[] }) => {
+  registerJob('email.inbound', async (p: { userId: string; text: string; inboxId: string; messageId: string; attachments: EmailAttachment[] }) => {
     const files = p.attachments.length ? await readEmailFiles(p.inboxId, p.messageId, p.attachments) : [];
-    const answer = await handleUserMessage(OWNER_ID, p.text, files, 'email');
-    if (answer) await messageUser(OWNER_ID, answer).catch(() => {});
+    const answer = await handleUserMessage(p.userId, p.text, files, 'email');
+    if (answer) await messageUser(p.userId, answer).catch(() => {});
   });
 }
 
 /**
  * AgentMail inbound email (svix-signed). Replies on a thread we started attach to that task as facts.
- * New mail creates a task only from the owner's verified address; email never approves anything.
+ * New mail creates a task only for the user whose confirmed address it comes from; email never approves anything.
  */
 export async function webhookRoutes(app: FastifyInstance) {
   app.register(async (scope) => {
@@ -40,14 +42,16 @@ export async function webhookRoutes(app: FastifyInstance) {
       const m = evt.message ?? {};
       // AgentMail redelivers when it doesn't get an answer in time; the same email must not become two tasks.
       if (m.message_id && one("SELECT 1 FROM messages WHERE provider_message_id = ? AND direction = 'inbound'", m.message_id)) return reply.code(204).send();
-      const thread = one<{ task_id: string | null; user_id: string }>("SELECT task_id, user_id FROM messages WHERE provider_thread_id = ? AND direction = 'outbound' LIMIT 1", m.thread_id);
+      // The address itself, not the display name: "sam@acme.com" <someone@else.com> is someone else.
+      const user = userByEmail(senderOf(String(m.from ?? '')));
+      const thread = one<{ task_id: string | null; user_id: string }>("SELECT task_id, user_id FROM messages WHERE provider_thread_id = ? AND direction = 'outbound' LIMIT 1", m.thread_id ?? null);
       run('INSERT INTO messages (id, user_id, task_id, channel, direction, provider_message_id, provider_thread_id, counterparty, subject, body) VALUES (?,?,?,?,?,?,?,?,?,?)',
-        newId('msg'), thread?.user_id ?? OWNER_ID, thread?.task_id ?? null, 'email', 'inbound', m.message_id ?? null, m.thread_id ?? null, String(m.from ?? '').slice(0, 300), m.subject ?? null, String(m.extracted_text ?? m.text ?? '').slice(0, 20_000));
+        newId('msg'), thread?.user_id ?? user?.id ?? null, thread?.task_id ?? null, 'email', 'inbound', m.message_id ?? null, m.thread_id ?? null, String(m.from ?? '').slice(0, 300), m.subject ?? null, String(m.extracted_text ?? m.text ?? '').slice(0, 20_000));
       if (thread?.task_id) taskEvent(thread.task_id, 'note', `Reply received from ${m.from}`, { subject: m.subject });
-      else if (config.OWNER_EMAIL && String(m.from ?? '').toLowerCase().includes(config.OWNER_EMAIL.toLowerCase())) {
+      else if (user) {
         // TODO(week 4): require passing SPF/DKIM before accepting (docs/09).
         // Reading attachments can take a while, so it happens in a job and the webhook answers at once.
-        enqueue('email.inbound', { text: `${m.subject ?? ''}\n\n${m.extracted_text ?? m.text ?? ''}`.slice(0, 4000), inboxId: m.inbox_id, messageId: m.message_id, attachments: m.attachments ?? [] }, { maxAttempts: 2 });
+        enqueue('email.inbound', { userId: user.id, text: `${m.subject ?? ''}\n\n${m.extracted_text ?? m.text ?? ''}`.slice(0, 4000), inboxId: m.inbox_id, messageId: m.message_id, attachments: m.attachments ?? [] }, { maxAttempts: 2 });
       }
       return reply.code(204).send();
     });

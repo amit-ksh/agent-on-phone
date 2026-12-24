@@ -8,6 +8,7 @@ import { applyEdit, effectiveAction, getApproval } from './engine.ts';
 export async function editByInstruction(id: string, instruction: string, channel: 'voice' | 'whatsapp') {
   const a = getApproval(id)!;
   const action = effectiveAction(a);
+  if (action.type === 'order') throw new Error('orders are made again, not changed');
   if (action.type === 'submit_form') {
     // Only the answers can change, so only the answers are rewritten.
     const r = await chatJson<{ values?: Record<string, unknown> }>('smart', [

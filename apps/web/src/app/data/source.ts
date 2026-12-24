@@ -1,5 +1,5 @@
 /** The one interface every screen talks to. Mock today; HTTP (same shape) when the backend lands. */
-import type { ActivityEvent, Agent, AppInfo, Approval, Billing, EventKind, Goal, GoalAction, GoalDetail, Me, Page, PhoneStep, Plan, Stats, StoredFile, Task } from './types.ts';
+import type { ActivityEvent, Agent, AppInfo, Approval, Billing, EventKind, Job, JobAction, JobDetail, Knows, Me, Page, PhoneStep, Plan, Rules, Stats, StoredFile, Task } from './types.ts';
 import type { Tier } from '@pah/ui';
 
 export type LiveEvent =
@@ -12,6 +12,11 @@ export type LiveEvent =
 
 export interface DataSource {
   kind: 'mock' | 'http';
+  /** Before signing in: how to reach kerr, and whether new people can join. */
+  welcome(): Promise<{ number: string | null; whatsapp: string | null; open: boolean }>;
+  startSignIn(phone: string, via: 'message' | 'call'): Promise<void>;
+  confirmSignIn(phone: string, code: string): Promise<void>;
+  signOut(): Promise<void>;
   subscribe(listener: (e: LiveEvent) => void): () => void;
   me(): Promise<Me>;
   updateMe(patch: Partial<Me>): Promise<Me>;
@@ -44,10 +49,17 @@ export interface DataSource {
   createAgent(name: string, kind: Agent['kind']): Promise<{ agent: Agent; key: string }>;
   updateAgent(id: string, patch: Partial<Agent>): Promise<Agent>;
   revokeAgent(id: string): Promise<void>;
-  goals(): Promise<Goal[]>;
-  goal(id: string): Promise<GoalDetail>;
-  createGoal(request: string): Promise<{ id: string }>;
-  goalAction(id: string, action: GoalAction): Promise<void>;
+  jobs(): Promise<Job[]>;
+  job(id: string): Promise<JobDetail>;
+  /** Returns what a change made of it, in words. */
+  jobAction(id: string, action: JobAction, text?: string): Promise<string | void>;
+  knows(): Promise<Knows>;
+  editKnown(id: string, patch: { name: string; amount: number | null; date: string | null; onList: boolean }): Promise<void>;
+  /** Forgets something kerr knows or learned. */
+  forget(id: string): Promise<void>;
+  rules(): Promise<Rules>;
+  /** 'code_needed' when the change gives kerr more freedom and no code was entered yet. */
+  saveRules(patch: Partial<Rules>): Promise<'saved' | 'code_needed'>;
   billing(): Promise<Billing>;
   changePlan(plan: Plan['id']): Promise<Billing>;
 }

@@ -35,16 +35,16 @@ const TwoCards = () => <div className="two-col"><Skeleton h={240} /><Skeleton h=
 function Profile() {
   const meQ = useMe();
   const me = meQ.data;
-  const save = useAction((p: { name: string; email: string }) => data.updateMe(p), [keys.me], () => 'Saved');
+  const save = useAction((p: { name: string; email: string }) => data.updateMe(p), [keys.me], (m) => (m.pendingEmail ? `Saved. Open the link we sent to ${m.pendingEmail}.` : 'Saved'));
   const [verify, setVerify] = useState(false);
   if (!me) return <Load q={meQ} what="your account" skeleton={<TwoCards />}>{() => null}</Load>;
   return (
     <div className="two-col">
       <Card as="section" className="stack" aria-labelledby="pf-h">
         <h2 className="h4" id="pf-h">Profile</h2>
-        <form className="stack" onSubmit={(e) => { e.preventDefault(); const f = new FormData(e.currentTarget); save.mutate([{ name: String(f.get('name')), email: String(f.get('email')) }]); }}>
+        <form className="stack" onSubmit={(e) => { e.preventDefault(); const f = new FormData(e.currentTarget); save.mutate([{ name: String(f.get('name')), email: String(f.get('email')).trim() }]); }}>
           <Field label="Name" hint="Used when the assistant greets you on calls."><Input name="name" defaultValue={me.name} autoComplete="name" /></Field>
-          <Field label="Email"><Input name="email" type="email" defaultValue={me.email} autoComplete="email" /></Field>
+          <Field label="Email" hint={me.pendingEmail ? `We sent a link to ${me.pendingEmail}. Open it to use this address.` : 'Long reports go here. A new address needs a tap on the link we send.'}><Input name="email" type="email" defaultValue={me.email} autoComplete="email" /></Field>
           <Button variant="primary" type="submit" loading={save.isPending} style={{ justifySelf: 'start' }}>Save changes</Button>
         </form>
       </Card>

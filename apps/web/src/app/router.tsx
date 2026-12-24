@@ -24,6 +24,7 @@ export function Link({ to, onClick, ...rest }: AnchorHTMLAttributes<HTMLAnchorEl
     if (e.defaultPrevented || e.metaKey || e.ctrlKey || e.shiftKey || e.button !== 0) return;
     e.preventDefault(); go(to);
   };
-  const current = path === to || (to !== '/app' && path.startsWith(to));
+  const page = to.split('?')[0]!;
+  const current = path === page || (page !== '/app' && path.startsWith(page));
   return <a href={to} onClick={handle} aria-current={current ? 'page' : undefined} {...rest} />;
 }

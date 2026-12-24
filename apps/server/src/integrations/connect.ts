@@ -2,7 +2,7 @@ import { randomBytes } from 'node:crypto';
 import type { FastifyInstance } from 'fastify';
 import { config, publicUrl } from '../config.ts';
 import { all, now, one, run } from '../db/index.ts';
-import { setTaskStatus, taskEvent } from '../agent/tasks.ts';
+import { continueTask, taskEvent } from '../agent/tasks.ts';
 import { enqueue, registerJob } from '../jobs/queue.ts';
 import { messageUser } from '../notify/index.ts';
 import { appName, apps } from './apps.ts';
@@ -58,8 +58,7 @@ export async function connectInBrowser(userId: string, toolkit: string) {
 function resumeWaitingTasks(userId: string, toolkit: string) {
   for (const t of all<{ id: string }>("SELECT id FROM tasks WHERE user_id = ? AND status = 'waiting_connection'", userId)) {
     taskEvent(t.id, 'note', `${appName(toolkit)} connected; carrying on`);
-    setTaskStatus(t.id, 'queued');
-    enqueue('task.run', { taskId: t.id }, { maxAttempts: 2 });
+    continueTask(t.id);
   }
 }
 
@@ -81,9 +80,10 @@ export function registerConnectJobs() {
   });
 }
 
-const page = (title: string, body: string) => `<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>${title}</title></head>
+/** A small page for links opened from a message. */
+export const page = (title: string, body: string, more = '') => `<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>${title}</title></head>
 <body style="margin:0;min-height:100dvh;display:grid;place-items:center;font:16px/1.5 system-ui,sans-serif;background:#fbfaf8;color:#24222c">
-<main style="max-width:360px;padding:24px;text-align:center"><h1 style="font-size:22px;font-weight:500">${title}</h1><p style="color:#4d4a58">${body}</p></main></body></html>`;
+<main style="max-width:360px;padding:24px;text-align:center"><h1 style="font-size:22px;font-weight:500">${title}</h1><p style="color:#4d4a58">${body}</p>${more}</main></body></html>`;
 
 /** Public route: the link in the message. No dashboard token; the unguessable, expiring token is the credential. */
 export async function connectRoutes(app: FastifyInstance) {

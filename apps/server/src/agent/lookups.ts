@@ -98,8 +98,8 @@ const MICRO = 1_000_000;
 const spendKey = (userId: string) => `treg:${userId}:${now().slice(0, 10)}`;
 /** What this user's lookups have cost today, in US dollars. */
 export const lookupSpend = (userId: string) => Number(one<{ value: string }>('SELECT value FROM kv WHERE key = ?', spendKey(userId))?.value ?? 0) / MICRO;
-const addSpend = (userId: string, micro: number) =>
-  run('INSERT INTO kv (key, value) VALUES (?, ?) ON CONFLICT (key) DO UPDATE SET value = CAST(CAST(value AS INTEGER) + CAST(excluded.value AS INTEGER) AS TEXT)', spendKey(userId), String(micro));
+const ALL = 'all';
+const addSpend = (userId: string, micro: number) => { for (const who of [userId, ALL]) run('INSERT INTO kv (key, value) VALUES (?, ?) ON CONFLICT (key) DO UPDATE SET value = CAST(CAST(value AS INTEGER) + CAST(excluded.value AS INTEGER) AS TEXT)', spendKey(who), String(micro)); };
 
 /* ── Running one ──────────────────────────────────────────── */
 
@@ -130,7 +130,7 @@ export async function runLookup(i: { userId: string; taskId: string; lookup: str
   const l = Object.hasOwn(LOOKUPS, i.lookup) ? LOOKUPS[i.lookup]! : null;
   if (!l) return { error: 'unknown lookup: use find_lookups to see what is available' };
   if (!config.TREG_TOKEN) return { error: 'live lookups are not set up on this server' };
-  const left = config.TREG_DAILY_USD - lookupSpend(i.userId);
+  const left = Math.min(config.TREG_DAILY_USD - lookupSpend(i.userId), config.TREG_DAILY_TOTAL_USD - lookupSpend(ALL));
   if (left <= 0) return { error: "today's lookup budget is used up: use search_web instead" };
 
   const e = await endpoint(i.lookup);

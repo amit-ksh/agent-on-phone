@@ -34,8 +34,9 @@ export function authenticateKey(header: string | undefined): AgentAuth | null {
   return { agentId: row.agent_id, userId: row.user_id, agentName: row.name, policy: JSON.parse(row.policy_json), keyId: row.key_id };
 }
 
-export function revokeAgent(agentId: string) {
+export function revokeAgent(userId: string, agentId: string): boolean {
   const t = new Date().toISOString();
-  run("UPDATE agents SET status = 'revoked' WHERE id = ?", agentId);
+  if (run("UPDATE agents SET status = 'revoked' WHERE id = ? AND user_id = ?", agentId, userId).changes !== 1) return false;
   run('UPDATE api_keys SET revoked_at = ? WHERE agent_id = ? AND revoked_at IS NULL', t, agentId);
+  return true;
 }

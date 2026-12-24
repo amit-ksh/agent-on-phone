@@ -55,6 +55,8 @@ export function classifyRisk(action: Action, ctx: RiskContext): { tier: RiskTier
     }
     case 'phone_call':
       return { tier: ctx.preset === 'cautious' ? 'high' : 'medium', reasons: [`phones ${action.payload.to} for you`] };
+    case 'order': // spends money and often can't be undone: always a call plus the code
+      return { tier: 'high', reasons: [`buys from ${action.payload.store_name} for ${(action.payload.total_cents / 100).toFixed(2)} ${action.payload.currency}`] };
     case 'custom':
       // Unknown action types are never low: we cannot reason about their side effects.
       return { tier: ctx.preset === 'cautious' ? 'high' : 'medium', reasons: ['custom action with unknown side effects'] };

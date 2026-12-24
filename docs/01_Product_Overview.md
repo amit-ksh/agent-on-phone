@@ -35,7 +35,7 @@
 
 **Nice to have**: batching several approvals into one call, "call me later" rescheduling with a time, page monitors, OAuth for MCP, receipt verification helper/CLI (`pah ask`), Stripe test-mode payment executor.
 
-**Cut**: multi-user accounts and sign-up, billing, extra channels (WhatsApp etc.), user's own mailbox.
+**Cut**: billing. (Accounts, sign-up by phone, WhatsApp and the user's own mailbox were first cut, then built.)
 
 ## How this scores (Track 1)
 The Devpost page returned 403 to our fetcher, so **verify judging criteria by hand** at https://twilio.devpost.com/. Based on the brief, plan for:

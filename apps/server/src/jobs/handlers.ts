@@ -1,8 +1,9 @@
 import { callMode, registerOrchestratorJobs } from '../orchestrator/index.ts';
 import { approvalView, expireIfDue, getApproval, setStatus, signWebhook } from '../approvals/engine.ts';
-import { getTask, setTaskStatus, taskEvent } from '../agent/tasks.ts';
+import { getTask, setTaskStatus, settleTask, taskEvent } from '../agent/tasks.ts';
 import { runTask } from '../agent/worker.ts';
 import { getUser } from '../core/users.ts';
+import { isPublicUrl } from '../forms/browser.ts';
 import { executeApproval } from '../executors/index.ts';
 import { placeCall } from '../voice/calls.ts';
 import { emailUser, messageUser } from '../notify/index.ts';
@@ -51,7 +52,7 @@ export function registerJobHandlers() {
     const msg = a.status === 'cancelled' ? 'You said no, so nothing was done.' : a.status === 'expired' ? 'The approval expired, so nothing was sent.' : 'Approved; executing.';
     taskEvent(taskId, 'note', msg);
     // A goal run goes on whatever happens to one of its items; only a task that was waiting for this stops.
-    if ((a.status === 'cancelled' || a.status === 'expired') && getTask(taskId)?.status === 'waiting_approval') setTaskStatus(taskId, 'cancelled');
+    if (a.status === 'cancelled' || a.status === 'expired') settleTask(taskId);
   });
 
   /** The user asked to be called about one request (dashboard "Call me now"). */
@@ -82,7 +83,9 @@ export function registerJobHandlers() {
     const a = getApproval(approvalId)!;
     if (!a.callback_url) return;
     const body = JSON.stringify({ type: 'approval.completed', data: approvalView(a) });
-    const res = await fetch(a.callback_url, { method: 'POST', headers: { 'content-type': 'application/json', 'X-PAH-Signature': signWebhook(body) }, body, signal: AbortSignal.timeout(10_000) });
+    // Anyone with an account can name an address, so it must not lead into this server's own network.
+    if (!(await isPublicUrl(a.callback_url))) return;
+    const res = await fetch(a.callback_url, { method: 'POST', redirect: 'error', headers: { 'content-type': 'application/json', 'X-PAH-Signature': signWebhook(body) }, body, signal: AbortSignal.timeout(10_000) });
     if (!res.ok) throw new Error(`webhook ${res.status}`);
   });
 }

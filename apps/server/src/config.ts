@@ -42,6 +42,7 @@ const Env = z.object({
   TREG_TOKEN: opt,
   TREG_MAX_CALL_USD: z.coerce.number().positive().default(0.05),
   TREG_DAILY_USD: z.coerce.number().nonnegative().default(1), // per user, resets at 00:00 UTC
+  TREG_DAILY_TOTAL_USD: z.coerce.number().nonnegative().default(5), // everyone together
 
   // Voice messages: any OpenAI-compatible speech service. Without a key, a small model runs on this computer.
   STT_BASE_URL: z.string().default('https://api.groq.com/openai/v1'),
@@ -50,6 +51,12 @@ const Env = z.object({
 
   // Website forms use Chrome or Edge if installed; set a path to use another Chromium.
   BROWSER_PATH: opt,
+
+  // Who can join, and what one person can use in a day (the owner has no limit). See src/signup and src/core/limits.ts.
+  SIGNUPS: z.enum(['open', 'closed']).default('open'),
+  MAX_USERS: z.coerce.number().int().positive().default(100),
+  USER_DAILY_TASKS: z.coerce.number().int().positive().default(50),
+  USER_DAILY_CALLS: z.coerce.number().int().positive().default(15),
 
   // LLM: see src/llm/index.ts. Each tier is "provider:model"; the legacy LLM_*_MODEL vars apply to LLM_PROVIDER.
   LLM_PROVIDER: z.string().default('openai'),

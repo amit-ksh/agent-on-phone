@@ -2,10 +2,12 @@ import { randomBytes } from 'node:crypto';
 import { config, publicUrl } from '../config.ts';
 import { newId, now, one, run } from '../db/index.ts';
 import { bus } from '../events.ts';
+import { ApiError } from '../core/errors.ts';
+import { callsLeft } from '../core/limits.ts';
 import { getUser } from '../core/users.ts';
 import { twilioClient } from './twilio.ts';
 
-export type CallPurpose = 'intake' | 'approval' | 'test' | 'report' | 'review' | 'business';
+export type CallPurpose = 'intake' | 'approval' | 'test' | 'report' | 'review' | 'business' | 'signup';
 
 export interface CallRow { id: string; user_id: string | null; direction: string; call_sid: string | null; approval_id: string | null; task_id: string | null; purpose: CallPurpose; status: string; attempt: number; transcript_json: string }
 
@@ -66,6 +68,7 @@ export function redeemRelayPass(pass: unknown): CallRow | undefined {
 export async function placeCall(p: { userId: string; purpose: CallPurpose; approvalId?: string; taskId?: string; attempt?: number }) {
   const user = getUser(p.userId);
   if (!user?.phone || !user.phone_verified_at) throw new Error('user has no verified phone');
+  if (!callsLeft(user.id)) throw new ApiError(429, 'daily_limit', "I've called you as often as I can today. Let's use messages until tomorrow.");
   const callId = recordCall({ direction: 'outbound', purpose: p.purpose, userId: user.id, approvalId: p.approvalId, taskId: p.taskId, attempt: p.attempt });
   const call = await twilioClient().calls.create({
     to: user.phone,

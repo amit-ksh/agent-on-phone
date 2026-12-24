@@ -52,6 +52,9 @@ importers:
       jose:
         specifier: ^6.3.1
         version: 6.3.1
+      libphonenumber-js:
+        specifier: 1.13.19
+        version: 1.13.19
       ogg-opus-decoder:
         specifier: ^1.7.5
         version: 1.7.5

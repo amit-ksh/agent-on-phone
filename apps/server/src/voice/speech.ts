@@ -1,4 +1,5 @@
 import { DEFAULT_ASSISTANT_NAME, type Action, type Attachment } from '@pah/core';
+import { money as priced } from '../core/rules.ts';
 import { appName } from '../integrations/apps.ts';
 
 /**
@@ -6,7 +7,7 @@ import { appName } from '../integrations/apps.ts';
  * so a malicious page or email cannot put words in the assistant's mouth. Summaries are written in orchestrator/summary.ts.
  */
 export const clip = (s: string, n: number) => (s.length > n ? s.slice(0, n).replace(/\s+\S*$/, '') + '…' : s);
-const money = (cents: number, cur: string) => `${(cents / 100).toFixed(2)} ${cur.toUpperCase()}`;
+const cash = (cents: number, cur: string) => `${(cents / 100).toFixed(2)} ${cur.toUpperCase()}`;
 
 /** ' with resume.pdf attached': files are always mentioned, they leave the user's hands. */
 export const attached = (files?: Attachment[]) => (files?.length ? ` with ${files.map((f) => clip(f.name, 60)).join(' and ')} attached` : '');
@@ -17,8 +18,13 @@ export function describeAction(action: Action): string {
       return `send an email to ${action.payload.to.join(' and ')}${action.payload.cc?.length ? `, copying ${action.payload.cc.join(' and ')},` : ''} with the subject "${clip(action.payload.subject, 80)}"${attached(action.payload.attachments)}`;
     case 'submit_form': return `send the "${clip(action.payload.title, 60)}" form on ${action.payload.site}${attached(action.payload.fields.flatMap((f) => (f.file ? [f.file] : [])))}`;
     case 'phone_call': return `phone ${clip(action.payload.name, 60)} at ${action.payload.to}`;
+    case 'order': {
+      const { items } = action.payload, n = items.reduce((x, i) => x + i.qty, 0);
+      const what = items.slice(0, 3).map((i) => `${i.qty > 1 ? `${i.qty} ` : ''}${clip(i.name, 40)}`).join(', ');
+      return `order ${what}${items.length > 3 ? ` and ${items.length - 3} more (${n} items in all)` : ''} from ${clip(action.payload.store_name, 40)} for ${priced(action.payload.total_cents, action.payload.currency)}, ${clip(action.payload.pay_with, 40)}, to ${clip(action.payload.address, 80)}`;
+    }
     case 'payment':
-      return `pay ${money(action.payload.amount_cents, action.payload.currency)} to ${clip(action.payload.payee, 60)}`;
+      return `pay ${cash(action.payload.amount_cents, action.payload.currency)} to ${clip(action.payload.payee, 60)}`;
     case 'delete_data': return 'delete data';
     case 'account_change': return 'change an account setting';
     case 'booking': return 'make a booking';
@@ -62,8 +68,8 @@ const TOOL_TEMPLATES: Record<string, (a: Args) => string> = {
   GOOGLEDRIVE_DELETE_FILE: () => 'delete a file from your Google Drive',
   TODOIST_CREATE_TASK: (a) => `add the Todoist task "${str(a.content, 80)}"${when(a) ? ` due ${when(a)}` : ''}`,
   TRELLO_ADD_CARDS: (a) => `add the Trello card "${str(a.name, 80)}"`,
-  STRIPE_CREATE_REFUND: (a) => `refund ${a.amount ? money(Number(a.amount), 'usd') : 'a full payment'} in Stripe`,
-  STRIPE_CREATE_PAYMENT_INTENT: (a) => `create a Stripe payment of ${money(Number(a.amount ?? 0), String(a.currency ?? 'usd'))}`,
+  STRIPE_CREATE_REFUND: (a) => `refund ${a.amount ? cash(Number(a.amount), 'usd') : 'a full payment'} in Stripe`,
+  STRIPE_CREATE_PAYMENT_INTENT: (a) => `create a Stripe payment of ${cash(Number(a.amount ?? 0), String(a.currency ?? 'usd'))}`,
   VERCEL_CREATE_NEW_DEPLOYMENT: (a) => `deploy ${str(a.name, 40)} on Vercel${a.target ? ` to ${str(a.target, 20)}` : ''}`,
 };
 
@@ -108,6 +114,7 @@ export function readAloud(text: string, from = 0): { part: string; next: number 
 export function callTopic(action: Action): string {
   switch (action.type) {
     case 'send_email': return 'an email that needs your okay';
+    case 'order': return 'an order that needs your okay';
     case 'payment': return 'a payment that needs your okay';
     case 'submit_form': return 'a form that needs your okay';
     case 'phone_call': return 'a call I can make for you';
@@ -125,6 +132,6 @@ export const greeting = {
   test: (name: string, assistant: string) => `Hi ${name}, this is ${me(assistant)}. This is a test call. Say approve, or press 1.`,
   report: (name: string, assistant: string, topic: string) => `Hi ${name}, this is ${me(assistant)} with an update on ${topic}. Is now a good time?`,
   review: (name: string, assistant: string, n: number) => `Hi ${name}, this is ${me(assistant)}. ${n === 1 ? 'One thing needs' : `${n} things need`} your yes. Is now a good time?`,
-  stranger: 'Hi, this is an AI assistant from kerr. This line only takes tasks from verified numbers. Please sign up on the website to get started. Goodbye.',
+  stranger: "Hi, this is an AI assistant from kerr. I can't take new people from this number right now. Goodbye.",
   voicemail: 'Hi, this is an AI assistant from kerr with an update for you. Please check your messages. Goodbye.',
 };

@@ -2,7 +2,7 @@
  * In-memory mock of the dashboard API with realistic latency and a small live simulator,
  * so every screen works before the backend exists. Swap for the HTTP source with VITE_DATA=http.
  */
-import type { StoredFile, ActivityEvent, Agent, AppInfo, Approval, Billing, Goal, Me, Page, Plan, Stats, Task } from './types.ts';
+import type { StoredFile, ActivityEvent, Agent, AppInfo, Approval, Billing, Job, JobDetail, Knows, Me, Page, Plan, Rules, Stats, Task } from './types.ts';
 import type { DataSource, LiveEvent } from './source.ts';
 
 const wait = (ms = 250 + Math.random() * 350) => new Promise((r) => setTimeout(r, ms));
@@ -54,14 +54,27 @@ const state = {
     { id: 'ag_2', name: 'Coding agent', kind: 'mcp', keyPrefix: 'pah_live_q9Xe', lastUsed: ago(3), approvals7d: 11, allowedApps: ['github', 'linear', 'sentry', 'vercel'], maxAutoTier: 'low', paused: false },
     { id: 'ag_3', name: 'Support agent', kind: 'rest', keyPrefix: 'pah_live_Lm40', lastUsed: ago(180), approvals7d: 4, allowedApps: ['stripe', 'gmail'], maxAutoTier: 'low', paused: true },
   ] as Agent[],
-  goals: [{
-    id: 'goal_1', title: 'Find a backend job', request: 'Help me get a new backend job; keep applying until I say stop', status: 'running', cadence: 'daily', runs: 4,
-    nextRunAt: ahead(60 * 14), lastRunAt: ago(60 * 10), createdAt: ago(60 * 24 * 4), apps: ['gmail'],
-    eachRun: 'Search new backend roles (remote, Go or TypeScript), pick up to 3 strong matches, and draft a short tailored email to each hiring contact.',
-    needs: [{ question: 'Please send your resume.', answered: true }, { question: 'Which roles and locations?', answered: true }],
-    notes: ['Applied: Acme, Senior backend engineer (acme.example/jobs/41)', 'Skipped: Beta Corp, needs on-site in Berlin', 'Applied: Northwind, Platform engineer (northwind.example/careers/9)'], waiting: 2,
-    watching: ['https://northwind.example/careers'],
-  }] as Goal[],
+  jobs: [
+    { id: 'goal_1', title: 'Find a backend job', request: 'Help me get a new backend job; keep applying until I say stop', group: 'waiting', status: 'Needs your yes', repeats: true, when: 'every day at 9:00 AM', next: 'tomorrow at 9:00 AM', waiting: 2, runs: 4, at: ago(600), actions: ['run', 'pause', 'change', 'stop'] },
+    { id: 'tk_3', title: 'Find out whether my gym membership auto-renews', request: 'Find out whether my gym membership auto-renews', group: 'working', status: 'Working', repeats: false, waiting: 0, runs: 1, at: ago(0.5), actions: ['stop'] },
+    { id: 'goal_2', title: 'Medicine', request: 'remind me to take my medicine at 9 every night', group: 'scheduled', status: 'Scheduled', repeats: true, when: 'every day at 9:00 PM', next: 'today at 9:00 PM', news: 'Time to take your medicine', waiting: 0, runs: 12, at: ago(1200), actions: ['pause', 'change', 'stop'] },
+    { id: 'goal_3', title: 'Morning message', request: 'every morning send me what is coming up', group: 'scheduled', status: 'Scheduled', repeats: true, when: 'every day at 8:00 AM', next: 'tomorrow at 8:00 AM', news: 'Dentist at 11. Electricity is due on Friday. You are probably low on rice.', waiting: 0, runs: 5, at: ago(700), actions: ['run', 'pause', 'change', 'stop'] },
+    { id: 'tk_2', title: 'Move my design review to Friday afternoon', request: 'Move my design review to Friday afternoon', group: 'done', status: 'Done', repeats: false, news: 'Moved to Friday 3 pm and everyone got the update.', waiting: 0, runs: 1, at: ago(45), actions: [] },
+  ] as Job[],
+  knows: {
+    records: [
+      { id: 'r1', kind: 'bill', name: 'Electricity', amount: '₹1,240 every month', amountValue: 1240, currency: 'INR', date: ahead(60 * 24 * 3).slice(0, 10), days: 3, low: false, onList: false, facts: ['due in 3 days', 'last time ₹1,240, 30% more than the time before'], details: {}, active: true, source: 'you' },
+      { id: 'r2', kind: 'item', name: 'Milk', low: true, onList: true, facts: ['last bought 4 days ago'], details: {}, active: true, source: 'you' },
+      { id: 'r3', kind: 'item', name: 'Rice', low: true, onList: false, facts: ['last bought 19 days ago', 'usually bought every 20 days', 'probably running low'], details: { size: '5 kg' }, active: true, source: 'you' },
+      { id: 'r4', kind: 'person', name: 'Mom', date: ahead(60 * 24 * 81).slice(0, 10), days: 81, low: false, onList: false, facts: ['birthday in 81 days'], details: {}, active: true, source: 'you' },
+      { id: 'r5', kind: 'subscription', name: 'Netflix', amount: '₹649 every month', amountValue: 649, currency: 'INR', date: ahead(60 * 24 * 40).slice(0, 10), days: 40, low: false, onList: false, facts: ['renews in 40 days'], details: {}, active: true, source: 'a job' },
+      { id: 'r6', kind: 'parcel', name: 'Desk lamp', low: false, onList: false, facts: [], details: { courier: 'Delhivery' }, active: false, source: 'you' },
+    ],
+    spending: [{ total: '₹8,420', lastMonth: '₹7,300', change: '15% more', byKind: { item: '₹5,180', bill: '₹3,240' } }],
+    recipes: [{ id: 'own_1', title: 'Compare prices', steps: 'Look up the product in live shops, compare the same size and variant, and give the cheapest with its link.' }],
+    gaps: [{ missing: 'ordering from Blinkit', times: 2 }],
+  } as Knows,
+  rules: { limit: 2000, currency: 'INR', readEmail: false, never: ['Never email boss@acme.com'] } as Rules,
   billing: { plan: PLANS[1]!, renewsAt: ahead(60 * 24 * 12), card: { brand: 'Visa', last4: '4242' },
     usage: { calls: 138, minutes: 41, tasks: 212, sms: 96, periodStart: ago(60 * 24 * 18), periodEnd: ahead(60 * 24 * 12) },
     invoices: [{ id: 'in_3', date: ago(60 * 24 * 18), amount: '$12.00', status: 'paid' }, { id: 'in_2', date: ago(60 * 24 * 48), amount: '$12.00', status: 'paid' }, { id: 'in_1', date: ago(60 * 24 * 79), amount: '$12.00', status: 'paid' }] } as Billing,
@@ -124,6 +137,10 @@ const toastDemoCode = () => log('sms', `Demo code: ${DEMO_CODE}`, 'On a real acc
 export const mockSource: DataSource = {
   kind: 'mock',
   subscribe(l) { listeners.add(l); startSimulator(); return () => listeners.delete(l); },
+  async welcome() { await wait(); return { number: '+14155550199', whatsapp: '+14155550199', open: true }; },
+  async startSignIn() { await wait(400); },
+  async confirmSignIn() { await wait(400); },
+  async signOut() { await wait(200); },
   async me() { await wait(); return { ...state.me }; },
   async updateMe(patch) { await wait(300); Object.assign(state.me, patch); return { ...state.me }; },
   async startPhoneChange(phone) { await wait(400); newPhone = phone; const step = state.me.phone ? 'current' as const : 'new' as const; toastDemoCode(); return { step, ending: (step === 'new' ? phone : state.me.phone).slice(-4) }; },
@@ -204,25 +221,36 @@ export const mockSource: DataSource = {
   },
   async updateAgent(agId, patch) { await wait(300); const ag = state.agents.find((a) => a.id === agId)!; Object.assign(ag, patch); return { ...ag }; },
   async revokeAgent(agId) { await wait(300); state.agents = state.agents.filter((a) => a.id !== agId); },
-  async goals() { await wait(); return state.goals.map((g) => ({ ...g })); },
-  async goal(goalId) {
+  async jobs() { await wait(); return structuredClone(state.jobs); },
+  async job(jobId): Promise<JobDetail> {
     await wait(300);
-    const g = state.goals.find((x) => x.id === goalId)!;
+    const j = state.jobs.find((x) => x.id === jobId)!;
+    const search = jobId === 'goal_1';
     return {
-      stopWhen: 'You accept an offer', notes: g.notes, approvals: state.approvals.filter((a) => ['pending', 'calling'].includes(a.status)).slice(0, g.waiting),
-      answers: g.needs.map((n, i) => ({ question: n.question, answer: n.answered ? ['Resume.pdf', 'Backend engineer, remote in Europe'][i] : undefined })),
-      runs: Array.from({ length: g.runs }, (_, i) => ({ id: `run_${i}`, status: 'done' as const, at: ago(60 * (10 + 24 * i)), result: ['Two strong matches; emails are ready for your yes.', 'Nothing new since yesterday.'][i % 2] })),
+      does: !j.when ? undefined : search ? 'Search new backend roles, pick up to 3 strong matches, and draft a short tailored email to each hiring contact.' : j.news, stopWhen: search ? 'You accept an offer' : undefined, recipe: search ? 'Job search' : undefined,
+      answers: search ? [{ question: 'Please send your resume.', answer: 'File: Resume.pdf' }, { question: 'Which roles and locations?', answer: 'Backend engineer, remote in Europe' }] : [],
+      notes: search ? ['Applied: Acme, Senior backend engineer (acme.example/jobs/41)', 'Skipped: Beta Corp, needs on-site in Berlin'] : [], uses: search ? ['gmail'] : [], watching: search ? ['https://northwind.example/careers'] : [],
+      steps: j.when ? [] : state.tasks.find((t) => t.id === jobId)?.steps ?? [], approvals: state.approvals.filter((a) => ['pending', 'calling'].includes(a.status)).slice(0, j.waiting),
+      runs: j.when ? Array.from({ length: Math.min(4, j.runs) }, (_, i) => ({ id: `run_${i}`, status: 'done' as const, at: ago(60 * (10 + 24 * i)), result: search ? ['Two strong matches; emails are ready for your yes.', 'Nothing new since yesterday.'][i % 2] : j.news })) : [],
     };
   },
-  async createGoal(request) {
-    await wait(900);
-    const g: Goal = { id: id('goal'), title: request.slice(0, 40), request, status: 'setting_up', cadence: 'daily', runs: 0, createdAt: new Date().toISOString(), apps: [], eachRun: 'Planned from your request.', needs: [{ question: 'A few details first (sent to your WhatsApp).', answered: false }], notes: [], waiting: 0, watching: [] };
-    state.goals.unshift(g); return { id: g.id };
+  async jobAction(jobId, action) {
+    await wait(400);
+    const j = state.jobs.find((x) => x.id === jobId)!;
+    if (action === 'pause') Object.assign(j, { status: 'Paused', next: undefined, actions: ['resume', 'change', 'stop'] });
+    if (action === 'resume') Object.assign(j, { status: 'Scheduled', actions: ['pause', 'change', 'stop'] });
+    if (action === 'stop') Object.assign(j, { group: 'done', status: 'Stopped', next: undefined, waiting: 0, actions: [] });
+    return action === 'change' ? `"${j.title}", every day at 10:00 PM` : undefined;
   },
-  async goalAction(goalId, action) {
+  async knows() { await wait(); return structuredClone(state.knows); },
+  async editKnown(knownId, p) { await wait(300); const k = state.knows.records.find((r) => r.id === knownId)!; Object.assign(k, { name: p.name, amountValue: p.amount ?? undefined, date: p.date ?? undefined, onList: p.onList }); },
+  async forget(knownId) { await wait(300); state.knows.records = state.knows.records.filter((r) => r.id !== knownId); state.knows.recipes = state.knows.recipes.filter((r) => r.id !== knownId); },
+  async rules() { await wait(); return structuredClone(state.rules); },
+  async saveRules(patch) {
     await wait(300);
-    const g = state.goals.find((x) => x.id === goalId)!;
-    if (action !== 'run') g.status = action === 'pause' ? 'paused' : action === 'stop' ? 'stopped' : 'running';
+    const more = (patch.limit ?? 0) > state.rules.limit || patch.readEmail === true || (patch.currency !== undefined && patch.currency !== state.rules.currency) || (!!patch.never && state.rules.never.some((n) => !patch.never!.includes(n)));
+    if (more && !unlocked) return 'code_needed';
+    Object.assign(state.rules, patch); return 'saved';
   },
   async billing() { await wait(); return structuredClone(state.billing); },
   async changePlan(planId) { await wait(700); state.billing.plan = PLANS.find((p) => p.id === planId)!; return structuredClone(state.billing); },

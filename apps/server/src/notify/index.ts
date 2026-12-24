@@ -5,10 +5,10 @@ import { getUser } from '../core/users.ts';
 import { agentmail } from '../executors/email.ts';
 import { sendMessage, sendTemplate, twilioClient } from '../voice/twilio.ts';
 import { localize } from '../core/language.ts';
-import { claimNudge, holdMessage, mustNudge, whatsAppOpen } from './whatsapp.ts';
+import { channelOf, claimNudge, holdMessage, mustNudge, whatsAppOpen } from './whatsapp.ts';
 
 /** What to call the message channel in speech and copy ("I've sent it to your WhatsApp"). */
-export const channelName = () => (config.MESSAGE_CHANNEL === 'whatsapp' ? 'WhatsApp' : 'text messages');
+export const channelName = (userId?: string) => (channelOf(userId) === 'whatsapp' ? 'WhatsApp' : 'text messages');
 
 /**
  * Short message to the user: codes, receipts, recaps and sign-in links.
@@ -24,8 +24,9 @@ export async function messageUser(userId: string, text: string, opts: { subject?
   if (user.phone) {
     const report = statusUrl(userId);
     if (mustNudge(userId) && await nudge(userId, 'update')) { holdMessage(userId, text); return 'whatsapp'; }
-    try { await sendMessage(user.phone, text, config.MESSAGE_CHANNEL, report); return config.MESSAGE_CHANNEL; }
-    catch (e) { console.warn(`[notify] ${config.MESSAGE_CHANNEL} to user ${userId} failed: ${(e as Error).message}`); }
+    const channel = channelOf(userId);
+    try { await sendMessage(user.phone, text, channel, report); return channel; }
+    catch (e) { console.warn(`[notify] ${channel} to user ${userId} failed: ${(e as Error).message}`); }
   }
   return (await emailUser(userId, opts.subject ?? 'A message from kerr', text)) ? 'email' : 'none';
 }
@@ -43,8 +44,8 @@ export async function nudge(userId: string, about: 'ask' | 'update'): Promise<bo
 
 /** A code for the user's phone only: no email fallback, because an agent may be able to read the user's email. */
 export async function codeToPhone(userId: string, text: string, code?: string): Promise<void> {
-  if (code && config.MESSAGE_CHANNEL === 'whatsapp' && config.TWILIO_TEMPLATE_CODE && !whatsAppOpen(userId)) { await sendTemplate(getUser(userId)!.phone!, config.TWILIO_TEMPLATE_CODE, { 1: code }); return; }
-  await sendMessage(getUser(userId)!.phone!, text, config.MESSAGE_CHANNEL);
+  if (code && channelOf(userId) === 'whatsapp' && config.TWILIO_TEMPLATE_CODE && !whatsAppOpen(userId)) { await sendTemplate(getUser(userId)!.phone!, config.TWILIO_TEMPLATE_CODE, { 1: code }); return; }
+  await sendMessage(getUser(userId)!.phone!, text, channelOf(userId));
 }
 
 const io = { body: async (sid: string) => (await twilioClient().messages(sid).fetch()).body, email: emailUser };
@@ -55,7 +56,7 @@ export async function messageFailed(userId: string, sid: string, use: typeof io 
   if (run('INSERT OR IGNORE INTO kv (key, value) VALUES (?, ?)', `undelivered:${sid}`, userId).changes !== 1) return false;
   try {
     // The text is read back from Twilio, so codes and sign-in links are never stored here.
-    if (await use.email(userId, `kerr couldn't reach you on ${channelName()}`, await use.body(sid))) return true;
+    if (await use.email(userId, `kerr couldn't reach you on ${channelName(userId)}`, await use.body(sid))) return true;
     throw new Error('email not sent');
   } catch (e) {
     console.warn(`[notify] fallback email for user ${userId} failed: ${(e as Error).message}`);
@@ -67,7 +68,7 @@ export async function messageFailed(userId: string, sid: string, use: typeof io 
 /** Email to the user themselves (reports, things kerr made for them) from kerr's AgentMail inbox. */
 export async function emailUser(userId: string, subject: string, text: string): Promise<boolean> {
   const user = getUser(userId);
-  const to = user?.email ?? config.OWNER_EMAIL;
+  const to = user?.email; // only ever their own address: never fall back to anyone else's
   const inbox = user?.inbox_id ?? config.AGENTMAIL_OUTBOUND_INBOX_ID;
   if (!to || !inbox || !config.AGENTMAIL_API_KEY) return false;
   try {

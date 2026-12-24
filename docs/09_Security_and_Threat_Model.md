@@ -45,7 +45,11 @@ The user's consent; their phone number; the agent inbox's sending reputation; AP
 | Key leak | Agent key posted publicly | Revoke in dashboard; per-agent scope and policy; key prefix visible for identification |
 | Email abuse | Using the inbox to spam | Caps per task/day (week 5), one-to-one only, AI footer, first-time-recipient flag |
 | Voicemail leaks | Details left on a shared voicemail | AMD → neutral message only |
-| Dashboard exposure via tunnel | `/api` reachable publicly | `DASHBOARD_TOKEN`; required in production (week 5) |
+| Dashboard exposure via tunnel | `/api` reachable publicly | Everyone signs in with a code sent to their phone; HttpOnly cookie; the same answer whether or not a number has an account |
+| One user sees another's data | Shared number, shared server | User decided by the server from the number, session or key; every query scoped; database triggers; live events filtered by owner; a test tries every route as another user |
+| Joining with someone else's number | Caller ID and SMS senders can be faked | Those numbers are called back and must press 1; at most 2 such calls per number a day and 30 an hour; pressing 2 or sending STOP blocks further contact |
+| Someone else's email address | A typo or another person's address | Used only after the link sent to it is opened and confirmed; inbound mail is matched by its exact address |
+| One person uses up the budget | Open sign-up | Daily limits per person, a total lookup budget, `MAX_USERS`, at most two long jobs per person at once |
 
 ## Compliance checklist
 - Disclose AI in the first sentence of every call and in every email footer ✅
