@@ -32,7 +32,7 @@ Deadline **Mon Jan 25, 2027, 5:00 PM PST**. Record on **Jan 23**; Jan 24-25 are 
 | Scaling: Postgres + BullMQ/Redis, split api/relay/worker, load test 500 tasks | ⬜ Jan 4-10 | p95 < 2 s to call enqueued; 0 duplicate executions |
 | AI phones a business (third-party outbound call) | ✅ built, 🔜 real call | Books a table at a test number |
 | Coding-agent hook + `kerr` CLI | ✅ | Force-push blocked until approved |
-| Stripe test-mode demo | ⬜ Jan 11-17 | |
+| Payments demo | ✅ | Paddle test mode, see below |
 
 ## Frontend redesign (Dec 21) · see [03](03_Design_System.md)
 | Item | Status | Done when |
@@ -84,11 +84,14 @@ Deadline **Mon Jan 25, 2027, 5:00 PM PST**. Record on **Jan 23**; Jan 24-25 are 
 | Plain summaries everywhere: raw fields never reach the user on calls or in messages | ✅ | Tested with raw and failing model output |
 | Outgoing mail checks: guessed addresses and missing attachments go back to the agent | ✅ | 1 test |
 | Name your assistant: used in greetings, messages and when you address it; names that can't be spoken are refused | ✅ | Name rules and greeting tested |
-| Billing (Stripe test mode) | ⬜ later | Billing tab is a labelled preview |
+| Better conversations (Dec 26): follow-ups, buttons, "typing…", hello with things to try | ✅ | `test/talk.test.ts`; follow-ups checked with the real model. Buttons still to be seen on a phone |
+| Better calls (Dec 26): waits for finished sentences, several tasks in one call, answers on the call, "anything else?", silence | ✅ | Conversation checked with the real model; still to be tried on a real call |
+| Forwarded messages, and a reminder when an email isn't answered (Dec 26) | ✅ | Bill, invite and scam checked with the real model |
+| Billing: kerr Pro with Paddle (Dec 26) | ✅ test mode | Paid with the test card, seen as Pro after 6 s, cancelled, back to Free. Live mode needs kerr's own Paddle account |
 | Deployment (AWS standard plan) and domain | ⬜ later | |
 
 ## Week 2 · Dec 28-Jan 3 · Intake and worker
-- ⬜ Intake call polish: max 2 questions, confirmation wording, silence handling (reprompt after 6 s).
+- ✅ Intake call polish: several tasks, answers on the call, silence handling.
 - ⬜ Worker on real tasks: Acme-style cancellation (build a small "Acme" demo site with a terms page + support email we control), flight search report.
 - ⬜ Task progress in dashboard (SSE) with numbered tool steps.
 - ⬜ SMS intake end-to-end.

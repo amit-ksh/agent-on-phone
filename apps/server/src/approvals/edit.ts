@@ -5,7 +5,7 @@ import { chatJson } from '../llm/index.ts';
 import { applyEdit, effectiveAction, getApproval } from './engine.ts';
 
 /** Rewrites an action the way the user asked, by voice or message. The result has a new hash and needs its own yes. */
-export async function editByInstruction(id: string, instruction: string, channel: 'voice' | 'whatsapp') {
+export async function editByInstruction(id: string, instruction: string, channel: 'voice' | 'whatsapp' | 'dashboard') {
   const a = getApproval(id)!;
   const action = effectiveAction(a);
   if (action.type === 'order') throw new Error('orders are made again, not changed');

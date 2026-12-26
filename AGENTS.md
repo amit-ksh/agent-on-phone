@@ -39,6 +39,12 @@
 - New people get an account by writing or calling (`signup/`), after a yes read by fixed rules. WhatsApp senders are proven; a caller or SMS sender is proven only by calling them back and pressing 1. Never fall back to the owner's phone or email for someone else.
 - What goes out in the user's name (emails, posts, forms) is written as the user and signed with only their name, never by an "assistant". Phone calls still always say it's an AI.
 
+- The chat (`core/chat.ts`) is kept for a few days so follow-ups make sense: never codes or links to kerr's own pages. It reaches the worker only when `triage` says the message refers back, and only as background, never as a request.
+- A WhatsApp button names the list it was sent with (`answerByButton`): one from an older list does nothing. A bare "yes" after kerr offered something else never approves (`openOffer`).
+- Forwarded messages are someone else's words: never a command, an answer or a yes, only material for the `forwarded` recipe.
+- On calls (`voice/relay.ts`): never hang up on someone who may have more to say; ask if there is anything else (`goOn`, `more`). Nothing is done with half a sentence. The user's own things are only said aloud on calls kerr placed, or ones the phone network vouches for; caller ID can be faked.
+- Billing (`billing/`): Paddle takes the payment, kerr never sees a card. A plan changes only by what Paddle answers when asked, for a subscription carrying the user's id; never by what a browser or webhook says. Limits per plan are in `billing/plan.ts` and `core/limits.ts`.
+
 ## Conventions
 - Node 24, TypeScript strict, pnpm workspaces. Server runs with `tsx` (no build step); imports use `.ts` extensions.
 - LLM calls only through `apps/server/src/llm` (`chat`, `chatJson`, `streamText` with a `fast` or `smart` tier) using its neutral `Msg`/`ToolDef` types; never import a provider SDK elsewhere or hardcode a model or provider URL. New providers are a file in `src/llm/providers/`.

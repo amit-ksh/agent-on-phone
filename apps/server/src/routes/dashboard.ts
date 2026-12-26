@@ -19,6 +19,8 @@ import { speechService } from '../voice/transcribe.ts';
 import { validQuietHours, validTimeZone } from '../core/quiet.ts';
 import { fileKind, MAX_FILE_BYTES, readFileText } from '../agent/files.ts';
 import { deleteFile, listFiles, saveFile } from '../files/store.ts';
+import { billingView, checkPayment, invoiceUrl, portalUrl, startCheckout } from '../billing/index.ts';
+import { note } from '../core/chat.ts';
 import { createTask } from '../agent/tasks.ts';
 import { placeCall } from '../voice/calls.ts';
 import { APP_CATALOGUE, apps } from '../integrations/apps.ts';
@@ -124,7 +126,11 @@ export async function dashboardRoutes(app: FastifyInstance) {
       return c ?? reply.code(404).send({ error: 'not found' });
     });
 
-    api.post<{ Body: { prompt: string } }>('/tasks', async (req, reply) => answer(reply, () => ({ task_id: createTask({ userId: req.userId, prompt: String(req.body?.prompt ?? '').slice(0, 4000), source: 'dashboard' }).id })));
+    api.post<{ Body: { prompt: string } }>('/tasks', async (req, reply) => answer(reply, () => {
+      const prompt = String(req.body?.prompt ?? '').slice(0, 4000);
+      note(req.userId, 'user', prompt, 'dashboard');
+      return { task_id: createTask({ userId: req.userId, prompt, source: 'dashboard' }).id };
+    }));
 
     api.post('/test-call', async (req, reply) => answer(reply, () => placeCall({ userId: req.userId, purpose: 'test' })));
     /** "Call me" from the composer mic: an outbound intake call, so the user can speak a task without dialing. */
@@ -145,11 +151,12 @@ export async function dashboardRoutes(app: FastifyInstance) {
       const toolkit = String(req.body?.toolkit ?? '').toLowerCase();
       if (!/^[a-z0-9_]{2,60}$/.test(toolkit)) return reply.code(400).send({ error: 'bad toolkit' });
       forgetConnections(req.userId);
-      if (req.body?.via === 'message') {
+      return answer(reply, async () => {
+        if (req.body?.via !== 'message') return connectInBrowser(req.userId, toolkit);
         const sent = await offerConnect(req.userId, toolkit);
-        return sent ? { sent: true, channel: sent.channel } : reply.code(503).send({ error: 'apps are not configured' });
-      }
-      return connectInBrowser(req.userId, toolkit);
+        if (!sent) throw new ApiError(503, 'apps_off', 'apps are not configured');
+        return { sent: true, channel: sent.channel };
+      });
     });
     api.post<{ Params: { id: string } }>('/apps/:id/disconnect', async (req) => {
       await apps().disconnect(req.userId, req.params.id);
@@ -276,6 +283,13 @@ export async function dashboardRoutes(app: FastifyInstance) {
       return saveRules(req.userId, next.data);
     }));
 
+    /** The plan, what was used and paid, and Paddle's checkout and account pages (billing/index.ts). */
+    api.get('/billing', async (req) => billingView(req.userId));
+    api.post('/billing/checkout', async (req, reply) => answer(reply, () => startCheckout(req.userId)));
+    api.post<{ Body: { transaction_id?: string } }>('/billing/check', async (req, reply) => answer(reply, async () => ({ pro: await checkPayment(req.userId, String(req.body?.transaction_id ?? '')) })));
+    api.post('/billing/portal', async (req, reply) => answer(reply, async () => ({ url: await portalUrl(req.userId) })));
+    api.post<{ Params: { id: string } }>('/billing/invoices/:id', async (req, reply) => answer(reply, async () => ({ url: await invoiceUrl(req.userId, req.params.id) })));
+
     api.get('/audit', async (req) => all('SELECT * FROM audit_log WHERE user_id = ? ORDER BY id DESC LIMIT 100', req.userId));
 
     /** Server-sent events: live task progress, call status and transcripts. */
@@ -300,6 +314,8 @@ const EVENT_TEXT: Record<string, { kind: string; verb: string }> = {
   'action.executed': { kind: 'executed', verb: 'Done' },
   'action.failed': { kind: 'failed', verb: 'Failed' },
   'rules.changed': { kind: 'app', verb: 'Your rules were changed' },
+  'plan.started': { kind: 'app', verb: 'Pro started' },
+  'plan.ended': { kind: 'app', verb: 'Pro ended' },
   'phone.changed': { kind: 'app', verb: 'Your phone number was changed' },
   'phone.code_wrong': { kind: 'failed', verb: 'Wrong code while changing your number' },
 };

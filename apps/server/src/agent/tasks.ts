@@ -9,12 +9,12 @@ export interface TaskRow { id: string; user_id: string; agent_id: string | null;
 
 export const getTask = (id: string) => one<TaskRow>('SELECT * FROM tasks WHERE id = ?', id);
 
-export function createTask(t: { userId: string; prompt: string; source: string; deliver?: 'call' | 'sms' | 'email'; agentId?: string }) {
+export function createTask(t: { userId: string; prompt: string; source: string; deliver?: 'call' | 'sms' | 'email'; agentId?: string; /** Asked on a call that is waiting for the answer. */ quick?: boolean }) {
   if (t.source !== 'goal') checkTasks(t.userId);
   const id = newId('tsk');
   run('INSERT INTO tasks (id, user_id, agent_id, source, prompt, deliver) VALUES (?,?,?,?,?,?)', id, t.userId, t.agentId ?? null, t.source, t.prompt, t.deliver ?? 'sms');
   taskEvent(id, 'note', `Task received by ${t.source}`);
-  enqueue('task.run', { taskId: id }, { maxAttempts: 2 });
+  enqueue('task.run', { taskId: id, ...(t.quick ? { quick: true } : {}) }, { maxAttempts: 2 });
   bus.emit({ type: 'task.updated', taskId: id, status: 'queued' });
   return getTask(id)!;
 }

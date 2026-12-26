@@ -21,6 +21,7 @@ import { registerVoiceNoteJobs } from './goals/inbound.ts';
 import { registerRecipeJobs } from './recipes/index.ts';
 import { registerSignupJobs } from './signup/index.ts';
 import { emailRoutes } from './core/email.ts';
+import { billingRoutes, registerBillingJobs } from './billing/index.ts';
 
 export async function buildApp() {
   const app = Fastify({ logger: { level: config.NODE_ENV === 'test' ? 'silent' : 'info' }, trustProxy: true });
@@ -37,6 +38,7 @@ export async function buildApp() {
   await app.register(webhookRoutes);
   await app.register(connectRoutes);
   await app.register(emailRoutes);
+  await app.register(billingRoutes);
 
   // In production the built dashboard is served from the same origin.
   const web = fileURLToPath(new URL('../../web/dist', import.meta.url));
@@ -58,7 +60,7 @@ if (process.env.NODE_ENV !== 'test') {
   const owner = ensureOwner();
   registerJobHandlers();
   registerConnectJobs();
-  registerGoalJobs(); registerVoiceNoteJobs(); registerRecipeJobs(); registerSignupJobs();
+  registerGoalJobs(); registerVoiceNoteJobs(); registerRecipeJobs(); registerSignupJobs(); registerBillingJobs();
   registerEmailJobs();
   startQueue();
   const app = await buildApp();

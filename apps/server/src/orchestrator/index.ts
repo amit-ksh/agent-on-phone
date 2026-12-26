@@ -16,7 +16,9 @@ import { messageUser, nudge } from '../notify/index.ts';
 import { holdMessage, isJustOpening, mustNudge, whatsAppOpen } from '../notify/whatsapp.ts';
 import { holdFor } from '../core/quiet.ts';
 import { ASK_ONE, EXACT } from '../core/language.ts';
+import { openOffer } from '../core/chat.ts';
 import { placeCall } from '../voice/calls.ts';
+import type { Button } from '../voice/twilio.ts';
 import { messageText } from '../voice/speech.ts';
 import { registerOutboxJobs, tell } from './outbox.ts';
 import { parseReply, soundsLikeAnswer } from './replies.ts';
@@ -80,7 +82,7 @@ const has = (items: AskItem[], a: ApprovalRow) => items.some((i) => i.id === a.i
 const agentName = (id: string | null) => (id ? one<{ name: string }>('SELECT name FROM agents WHERE id = ?', id)?.name : undefined);
 
 /** Writes one message listing everything that waits, and remembers exactly which versions it showed. */
-async function composeAsk(userId: string, lead?: string): Promise<string | null> {
+async function composeAsk(userId: string, lead?: string): Promise<{ text: string; buttons: Button[] } | null> {
   const waiting = toAsk(userId);
   if (!waiting.length) return null;
   const shown = waiting.slice(0, MAX_ITEMS);
@@ -102,8 +104,12 @@ async function composeAsk(userId: string, lead?: string): Promise<string | null>
   const before = itemsOf(openAsk(userId));
   const replaced = before.some((i) => getApproval(i.id)?.status === 'pending') && !shown.every((a) => has(before, a));
   run("UPDATE asks SET status = 'closed' WHERE user_id = ? AND status = 'open'", userId);
-  run('INSERT INTO asks (user_id, items_json, replaced) VALUES (?,?,?)', userId, JSON.stringify(shown.map((a): AskItem => ({ id: a.id, hash: a.action_hash }))), replaced ? 1 : 0);
-  return `kerr: ${lead ? `${lead}\n\n` : ''}${one_ ? ASK_ONE : `${shown.length} things need your yes:`}\n${list}${more}\n\n${how}`;
+  const id = run('INSERT INTO asks (user_id, items_json, replaced) VALUES (?,?,?)', userId, JSON.stringify(shown.map((a): AskItem => ({ id: a.id, hash: a.action_hash }))), replaced ? 1 : 0).lastInsertRowid;
+  // Each button names the list it belongs to, so one tapped on an old message can't approve something newer.
+  const buttons = !canAnswer ? [] : !byMessage ? [{ title: 'CALL ME', id: `call:${id}` }, { title: one_ ? 'NO' : 'NO to all', id: `no:${id}` }]
+    : one_ ? [{ title: 'YES', id: `yes:${id}` }, { title: 'NO', id: `no:${id}` }, { title: 'SHOW', id: `show:${id}` }]
+    : [{ title: 'YES to all', id: `yes:${id}` }, { title: 'NO to all', id: `no:${id}` }];
+  return { text: `kerr: ${lead ? `${lead}\n\n` : ''}${one_ ? ASK_ONE : `${shown.length} things need your yes:`}\n${list}${more}\n\n${how}`, buttons };
 }
 
 /** Reaches out about anything the user hasn't been asked yet. `lead` is news to put on top, e.g. what a goal run found. */
@@ -135,9 +141,9 @@ export async function reachOut(userId: string, o: { lead?: string; by?: 'message
   if (mustNudge(userId) && await nudge(userId, 'ask')) {
     if (o.lead) holdMessage(userId, `kerr: ${o.lead}`.slice(0, 1200));
   } else {
-    const text = await composeAsk(userId, o.lead);
-    if (!text) return;
-    await messageUser(userId, text.slice(0, 1550), { subject: 'Your yes is needed' });
+    const ask = await composeAsk(userId, o.lead);
+    if (!ask) return;
+    await messageUser(userId, ask.text.slice(0, 1550), { subject: 'Your yes is needed', buttons: ask.buttons });
   }
 
   // If a one-off request gets no answer, one call later on is worth it. Goals just wait for the next message.
@@ -199,11 +205,12 @@ const FRESH_LIST_MS = 15_000;
  * unlike SMS and email. Each yes covers only the exact version that was shown. High risk still needs a call.
  * Returns the reply, or null if the message isn't an answer.
  */
-export async function answerByMessage(userId: string, text: string, source: 'whatsapp' | 'voice_note' | 'sms' | 'email'): Promise<string | null> {
+export async function answerByMessage(userId: string, text: string, source: 'whatsapp' | 'voice_note' | 'sms' | 'email', tapped = false): Promise<string | null> {
   const ask = openAsk(userId);
   const items = itemsOf(ask);
   const stillOpen = items.some((i) => { const a = getApproval(i.id); return a && ['pending', 'calling'].includes(a.status); });
   if (!ask || !stillOpen) {
+    if (openOffer(userId)) return null; // "yes" to something kerr just offered: a new request, not an approval
     const bare = parseReply(text, 1);
     return bare?.kind === 'decide' && !/\d/.test(text) ? 'Nothing is waiting for your answer right now.' : null;
   }
@@ -213,6 +220,13 @@ export async function answerByMessage(userId: string, text: string, source: 'wha
   if (source === 'voice_note' && r.kind === 'decide' && r.yes.length) return "To approve, please type YES. I can't take a yes from a voice message, in case I misheard.";
   if (source !== 'whatsapp' && source !== 'voice_note') return "I can't take a decision by text or email, because the sender can be faked. Answer on WhatsApp, in your dashboard, or reply CALL ME.";
   if (r.kind === 'unclear') return r.problem;
+
+  // kerr asked something else after the list ("Want a reminder too?"), so this yes may not be meant for it.
+  const offer = tapped || r.kind !== 'decide' || !r.yes.length || /\d/.test(text) ? undefined : openOffer(userId);
+  if (offer && offer.created_at > ask.created_at) {
+    enqueueOnce('reach.ask', { userId, by: 'message', again: true });
+    return "I've asked you two things, so I haven't done anything yet. Here is the one that needs your yes; for the other, tell me in a few words.";
+  }
 
   // The list changed moments ago: the user may be answering the one before it.
   if (ask.replaced && Date.now() - Date.parse(ask.created_at) < FRESH_LIST_MS) {
@@ -226,7 +240,7 @@ export async function answerByMessage(userId: string, text: string, source: 'wha
     if (typeof a === 'string') return a;
     const before = effectiveAction(a);
     try { await editByInstruction(a.id, r.text, 'whatsapp'); } catch { return "I couldn't make that change. Try saying it another way, or edit it in your dashboard."; }
-    return (await composeAsk(userId, whatChanged(before, effectiveAction(getApproval(a.id)!))))!.replace(/^kerr: /, '');
+    return (await composeAsk(userId, whatChanged(before, effectiveAction(getApproval(a.id)!))))!.text.replace(/^kerr: /, '');
   }
 
   const done: Record<'approved' | 'cancelled' | 'call' | 'problems', string[]> = { approved: [], cancelled: [], call: [], problems: [] };
@@ -251,6 +265,17 @@ export async function answerByMessage(userId: string, text: string, source: 'wha
     done.call.length && `I have to call you for: ${done.call.join(', ')}. Reply CALL ME when you have a minute.`,
     ...done.problems,
   ].filter(Boolean).join(' ') || 'Those are already decided.';
+}
+
+/** A tapped button. It only counts for the list it was sent with; WhatsApp tells us which one was tapped, not AI. */
+export async function answerByButton(userId: string, payload: string): Promise<string | null> {
+  const [, what, id] = /^(yes|no|show):(\d+)$/.exec(payload) ?? [];
+  if (!what) return null;
+  if (openAsk(userId)?.id !== Number(id)) {
+    if (toAsk(userId).length) enqueueOnce('reach.ask', { userId, by: 'message', again: true });
+    return 'That button belongs to an older message, so I haven\'t done anything.';
+  }
+  return answerByMessage(userId, what.toUpperCase(), 'whatsapp', true);
 }
 
 /** The approval as the user was shown it, or why it can't be decided now. */

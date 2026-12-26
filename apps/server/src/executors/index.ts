@@ -8,6 +8,7 @@ import { enqueue } from '../jobs/queue.ts';
 import { tell } from '../orchestrator/outbox.ts';
 import { plainError, resultLine } from '../orchestrator/summary.ts';
 import { appName } from '../integrations/apps.ts';
+import { expectReply } from '../goals/replies.ts';
 import { sendEmailAsUser } from './email.ts';
 import { runApprovedTool } from './apps.ts';
 import { submitForm } from '../forms/index.ts';
@@ -71,7 +72,7 @@ export async function reportResult(approvalId: string, execution: Record<string,
     const why = own ? String(execution.error) : plainError(execution.error, app);
     const outcome = said ? `${ran ? '✓' : '✗'} ${said}`
       : execution.status === 'unconfirmed' ? `• ${await resultLine(action)} ${action.type === 'order' ? 'The store' : 'The site'} didn't confirm it, so it's worth checking.`
-      : ran ? `✓ ${await resultLine(action)}` : execution.status === 'failed' ? `✗ ${await resultLine(action, why)}` : 'Approved.';
+      : ran ? `✓ ${await resultLine(action)}${action.type === 'send_email' && execution.status === 'sent' ? await expectReply(a.user_id, a.task_id, action.payload).catch(() => '') : ''}` : execution.status === 'failed' ? `✗ ${await resultLine(action, why)}` : 'Approved.';
     if (ran || execution.status === 'failed') tell(a.user_id, outcome);
     if (a.task_id) {
       const spoken = outcome.replace(/^[✓✗•] /, '');

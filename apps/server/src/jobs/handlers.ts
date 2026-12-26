@@ -6,6 +6,7 @@ import { getUser } from '../core/users.ts';
 import { isPublicUrl } from '../forms/browser.ts';
 import { executeApproval } from '../executors/index.ts';
 import { placeCall } from '../voice/calls.ts';
+import { tellOnCall } from '../voice/live.ts';
 import { emailUser, messageUser } from '../notify/index.ts';
 import { registerJob } from './queue.ts';
 
@@ -15,6 +16,8 @@ const REPORT_MIN = 400;
 /** Brings a finished task to the user once: by message, or by the call they asked for. Long reports also go to their inbox. */
 async function deliverResult(userId: string, taskId: string, deliver: string, spoken: string, details: string) {
   const user = getUser(userId)!;
+  // Asked on a call that is still going on: say it there.
+  if (tellOnCall(userId, taskId, spoken)) return void taskEvent(taskId, 'note', 'Told you on the call');
   const emailed = details.trim().length >= REPORT_MIN && await emailUser(userId, `kerr report: ${spoken.slice(0, 80)}`, `${spoken}\n\n${details}`).catch(() => false);
   let how = '';
   if (deliver === 'call' && callMode(user) !== 'never' && user.phone_verified_at) {
@@ -30,9 +33,9 @@ async function deliverResult(userId: string, taskId: string, deliver: string, sp
 
 export function registerJobHandlers() {
   registerOrchestratorJobs();
-  registerJob('task.run', async ({ taskId }) => {
+  registerJob('task.run', async ({ taskId, quick }) => {
     try {
-      const r = await runTask(taskId);
+      const r = await runTask(taskId, quick === true);
       if (r) await deliverResult(getTask(taskId)!.user_id, taskId, r.deliver, r.spoken, r.details);
     } catch (e) {
       setTaskStatus(taskId, 'failed', { spoken: 'Something went wrong while working on your task.' });
@@ -46,6 +49,9 @@ export function registerJobHandlers() {
     const t = getTask(taskId);
     if (t && ['queued', 'running'].includes(t.status)) await messageUser(t.user_id, "kerr: I'm on it. I'll message you when it's done.", { subject: "I'm on it" });
   });
+
+  /** "Call me back": from a call kerr placed, the user's own things can be said aloud. */
+  registerJob('call.back', async ({ userId }) => { await placeCall({ userId, purpose: 'intake' }); });
 
   registerJob('task.resume', async ({ taskId, approvalId }) => {
     const a = getApproval(approvalId)!;

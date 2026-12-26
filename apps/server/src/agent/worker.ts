@@ -12,8 +12,10 @@ import { afterGoalRun, answersOf, createGoal, goalForTask, linkApproval, memoryO
 import { activeConnections } from '../integrations/tools.ts';
 import { enqueue } from '../jobs/queue.ts';
 import { messageUser } from '../notify/index.ts';
+import { askOnCall } from '../voice/live.ts';
 import { applyControls, REMIND_ME, triage, type Triage } from '../orchestrator/triage.ts';
-import { findRecipe, worthLearning, type Recipe } from '../recipes/index.ts';
+import { findRecipe, FORWARDED, worthLearning, type Recipe } from '../recipes/index.ts';
+import { chatBefore, followUpContext } from './context.ts';
 import { outcomes, readState, saveState } from './state.ts';
 import { ASKED, askAboutTask, getTask, setTaskStatus, taskEvent } from './tasks.ts';
 
@@ -90,7 +92,8 @@ const MAX_TOGETHER = 5;
 const MAX_PAUSES = 6;
 const NO_TRIAGE = (task: string): Triage => ({ controls: [], task, goal: false, urgent: false, callMe: false });
 
-export async function runTask(taskId: string) {
+/** `quick`: a question asked on a call that is still going on, already understood there, so the first look is skipped. */
+export async function runTask(taskId: string, quick = false) {
   const task = getTask(taskId);
   if (!task || !['queued', 'running'].includes(task.status)) return;
   const user = getUser(task.user_id)!;
@@ -98,10 +101,12 @@ export async function runTask(taskId: string) {
   const goal = goalForTask(taskId);
   const state = readState(taskId);
   let recipe = findRecipe(user.id, goal ? planOf(goal).recipe : state?.recipe);
+  let earlier = '', means: string | undefined;
 
   // The first look: instructions about kerr are done here, and work for later becomes a job of its own.
-  if (!goal && !state && FROM_A_PERSON.includes(task.source) && !task.prompt.includes(ASKED)) {
-    const t = await triage(user.id, task.prompt).catch(() => NO_TRIAGE(task.prompt));
+  if (task.prompt.startsWith(FORWARDED)) recipe ??= findRecipe(user.id, 'forwarded'); // someone else's words are never read as instructions about kerr
+  else if (!goal && !state && !quick && FROM_A_PERSON.includes(task.source) && !task.prompt.includes(ASKED)) {
+    const t = await triage(user.id, task.prompt, chatBefore(task)).catch(() => NO_TRIAGE(task.prompt));
     noteLanguage(user, t.language); // answers come back in the language they wrote in
     if (t.controls.length) {
       const spoken = await applyControls(user.id, t.controls, task.source);
@@ -118,10 +123,14 @@ export async function runTask(taskId: string) {
       if (t.callMe) task.deliver = 'call';
     }
     recipe = findRecipe(user.id, t.recipe);
-    const reminder = t.goal && REMIND_ME.test(task.prompt);
-    let plan = t.goal ? await planGoal(task.prompt, user, recipe).catch(() => null) : null;
+    means = t.means;
+    if (t.refers) earlier = followUpContext(task);
+    // A job of its own runs without this chat, so it is planned from the request with everything filled in.
+    const request = means ?? task.prompt;
+    const reminder = t.goal && REMIND_ME.test(request);
+    let plan = t.goal ? await planGoal(request, user, recipe).catch(() => null) : null;
     if (!plan && reminder) {
-      plan = await planGoal(task.prompt, user, recipe).catch(() => null);
+      plan = await planGoal(request, user, recipe).catch(() => null);
       // Never "I'll remind you" without a reminder that is really booked.
       if (!plan) {
         const spoken = 'I couldn\'t work out when to remind you, so nothing is set. Tell me the day and time, like "remind me tomorrow at 6 PM to call Mom".';
@@ -131,7 +140,7 @@ export async function runTask(taskId: string) {
       }
     }
     if (plan) {
-      const g = await createGoal(user.id, task.prompt, plan);
+      const g = await createGoal(user.id, request, plan);
       const spoken = g.status === 'setting_up' ? `I've set up "${g.title}". I'll message you for what I need first.` : `I've set up "${g.title}"${plan.when ? `, ${sayWhen(plan.when, zoneOf(user))}` : ''}.`;
       taskEvent(taskId, 'result', spoken, { goal_id: g.id });
       setTaskStatus(taskId, 'done', { spoken, goal_id: g.id });
@@ -142,13 +151,13 @@ export async function runTask(taskId: string) {
   const connected = apps().configured ? [...new Set((await activeConnections(user.id).catch(() => [])).map((c) => c.toolkit))] : [];
   const job: Job = {
     user, task, goal, connected, rules: rulesOf(user), searches: 0,
-    seen: [task.prompt, user.email ?? '', user.phone ?? '', ...listFiles(user.id, 10).map((f) => f.text), goal ? `${goal.request} ${goal.answers_json}` : ''],
+    seen: [task.prompt, user.email ?? '', user.phone ?? '', ...listFiles(user.id, 10).map((f) => f.text), goal ? `${goal.request} ${goal.answers_json}` : '', earlier],
   };
   const abilities = await abilitiesFor(job);
   const zone = zoneOf(user), clock = localTime(zone);
   const now = `It is ${clock.weekday} ${clock.day}, ${clock.time} for the user (${zone}).`;
-  const system: Msg = { role: 'system', content: SYSTEM(job, filesNote(user.id), recipe) + (goal ? '' : recentLinks(user.id)) };
-  const messages: Msg[] = state ? [system, ...state.messages] : [system, { role: 'user', content: `${goal ? `Run the job "${goal.title}" now.${changesIn(task.prompt)}` : `Task: ${task.prompt}`}\n${now}` }];
+  const system: Msg = { role: 'system', content: SYSTEM(job, filesNote(user.id), recipe) + (goal ? '' : recentLinks(user.id)) + (quick ? '\nThe user is on the phone, waiting for this answer: use at most 4 tool calls, then finish. "spoken" is said aloud, so write it to be heard: one or two short sentences, no links.' : '') };
+  const messages: Msg[] = state ? [system, ...state.messages] : [system, { role: 'user', content: `${goal ? `Run the job "${goal.title}" now.${changesIn(task.prompt)}` : `${earlier ? `${earlier}\n\nAll of the above is only background, to understand the new message. Do only what the new message asks.\n\n` : ''}Task: ${task.prompt}${means ? `\nIn this chat that means: ${means}` : ''}`}\n${now}` }];
   if (state) {
     for (const m of state.messages) if (m.role === 'tool') job.seen.push(m.content);
     const answer = task.prompt.includes(ASKED) ? task.prompt.slice(task.prompt.lastIndexOf(ASKED)).trim() : '';
@@ -231,6 +240,7 @@ export async function runTask(taskId: string) {
     if (question) {
       pause();
       askAboutTask(taskId, question);
+      if (askOnCall(user.id, taskId, question)) return;
       await messageUser(user.id, `kerr: ${question}`, { subject: 'A question about your task' }).catch(() => {});
       return;
     }

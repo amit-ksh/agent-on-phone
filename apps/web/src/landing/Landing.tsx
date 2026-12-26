@@ -304,8 +304,8 @@ function Statement() {
 
 function Pricing() {
   const plans = [
-    { n: 'Free', p: '$0', d: 'For trying it with one agent.', f: ['50 approval calls a month', 'SMS receipts', '3 connected apps', 'MCP + REST'], cta: 'Start free' },
-    { n: 'Pro', p: '$12', d: 'For people who run agents every day.', f: ['500 approval calls a month', 'WhatsApp or SMS', 'All 250+ apps', 'Custom safety rules per agent', 'Quiet hours'], cta: 'Start 14-day trial', featured: true },
+    { n: 'Free', p: '$0', d: 'For everyday things.', f: ['50 calls a month', '3 connected apps', 'WhatsApp, texts and calls', 'Memory, reminders and rules'], cta: 'Start free' },
+    { n: 'Pro', p: '$12', d: 'For people who use it all day.', f: ['500 calls a month', 'All 250+ apps', 'Four times more tasks a day', '14 days free', 'Cancel any time'], cta: 'Start 14-day trial', featured: true },
     { n: 'Team', p: 'Talk to us', d: 'For teams sharing agents.', f: ['Pooled minutes', 'Approver rotations', 'Audit log export', 'SSO'], cta: 'Contact us' },
   ];
   return (

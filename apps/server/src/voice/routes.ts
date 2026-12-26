@@ -6,7 +6,7 @@ import { run } from '../db/index.ts';
 import { enqueue } from '../jobs/queue.ts';
 import { getCall, getCallBySid, issueRelayPass, recordCall, updateCall, type CallRow } from './calls.ts';
 import { callTopic, greeting } from './speech.ts';
-import { askKeyTwiml, conversationRelayTwiml, messageTwiml, sayTwiml, validTwilioSignature } from './twilio.ts';
+import { askKeyTwiml, conversationRelayTwiml, messageTwiml, sayTwiml, showTyping, validTwilioSignature } from './twilio.ts';
 import { beginSignup, block, handleStranger, provenByCall, saveSignup, signupOf, signupOnCall } from '../signup/index.ts';
 import { signupGreeting } from './signup.ts';
 import { messageFailed, messageUser } from '../notify/index.ts';
@@ -68,6 +68,8 @@ export async function voiceRoutes(app: FastifyInstance) {
     const user = userByPhone((req.body.From ?? '').replace(/^whatsapp:/, ''));
     if (!user) return xml(reply, strangerCalls((req.body.From ?? '').replace(/^whatsapp:/, ''), req.body.CallSid));
     const callId = recordCall({ direction: 'inbound', purpose: 'intake', userId: user.id, callSid: req.body.CallSid });
+    // The phone network itself vouches for the number (US and Canada), so it isn't a faked caller ID.
+    if (req.body.StirVerstat === 'TN-Validation-Passed-A') run('INSERT INTO kv (key, value) VALUES (?, ?)', `trusted-call:${callId}`, '1');
     return xml(reply, conversationRelayTwiml({ greeting: await inTheirs(user, greeting.intake(user.name, user.assistant_name)), assistant: user.assistant_name, code: callCode(user), params: { pass: issueRelayPass(callId) } }));
   });
 
@@ -128,7 +130,7 @@ export async function voiceRoutes(app: FastifyInstance) {
     if (call?.user_id && req.body.SessionStatus === 'failed' && ['initiated', 'queued', 'ringing', 'answered'].includes(call.status)) {
       const first = run('INSERT OR IGNORE INTO kv (key, value) VALUES (?, ?)', `call-retry:${call.id}`, req.body.ErrorCode ?? '').changes === 1;
       console.error(`[voice] relay failed (${req.body.ErrorCode ?? 'no code'})${first ? '; continuing in English' : ''}`);
-      if (first) return xml(reply, conversationRelayTwiml({ greeting: greetingFor(call), assistant: getUser(call.user_id!)!.assistant_name, params: { pass: issueRelayPass(call.id) } }));
+      if (first) return xml(reply, conversationRelayTwiml({ plain: true, greeting: greetingFor(call), assistant: getUser(call.user_id!)!.assistant_name, params: { pass: issueRelayPass(call.id) } }));
     }
     return xml(reply, '<?xml version="1.0" encoding="UTF-8"?><Response><Hangup/></Response>');
   });
@@ -166,7 +168,10 @@ export async function voiceRoutes(app: FastifyInstance) {
         const f = await readTwilioMedia(req.body[`MediaUrl${i}`] ?? '', req.body[`MediaContentType${i}`] ?? '', `attachment ${i + 1}`).catch(() => null);
         if (f) files.push(f);
       }
-      const answer = await handleUserMessage(user.id, (req.body.Body ?? '').trim(), files, from.startsWith('whatsapp:') ? 'whatsapp' : 'sms');
+      const onWhatsApp = from.startsWith('whatsapp:');
+      if (onWhatsApp) void showTyping(req.body.MessageSid);
+      const answer = await handleUserMessage(user.id, (req.body.Body ?? '').trim(), files, onWhatsApp ? 'whatsapp' : 'sms',
+        { button: onWhatsApp ? req.body.ButtonPayload : undefined, forwarded: req.body.Forwarded === 'true' || req.body.FrequentlyForwarded === 'true' });
       if (answer) await messageUser(user.id, answer).catch(() => {});
       return xml(reply, messageTwiml());
     }

@@ -184,6 +184,16 @@ CREATE TABLE IF NOT EXISTS held_messages ( -- WhatsApp messages waiting for the 
   created_at TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ','now'))
 );
 
+CREATE TABLE IF NOT EXISTS chat (    -- the last things said, so a follow-up makes sense (core/chat.ts); a few days, no codes or links
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  user_id TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+  role TEXT NOT NULL CHECK (role IN ('user','kerr')),
+  text TEXT NOT NULL,
+  channel TEXT NOT NULL,
+  created_at TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ','now'))
+);
+CREATE INDEX IF NOT EXISTS chat_user ON chat(user_id, id);
+
 CREATE TABLE IF NOT EXISTS files (   -- the user's own files, to attach to emails and forms (files/store.ts)
   id TEXT PRIMARY KEY,
   user_id TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
@@ -301,6 +311,16 @@ CREATE TABLE IF NOT EXISTS sessions (    -- signed in to the dashboard (core/ses
   user_id TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
   expires_at TEXT NOT NULL,
   created_at TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ','now'))
+);
+
+CREATE TABLE IF NOT EXISTS subscriptions ( -- who pays for kerr Pro, as Paddle last told us (billing/index.ts)
+  user_id TEXT PRIMARY KEY REFERENCES users(id) ON DELETE CASCADE,
+  subscription_id TEXT NOT NULL UNIQUE,
+  customer_id TEXT NOT NULL,
+  status TEXT NOT NULL,                  -- trialing | active | past_due | paused | canceled
+  renews_at TEXT,                        -- the next payment, or the end of the trial
+  ends_at TEXT,                          -- set once they have cancelled: Pro lasts until then
+  updated_at TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ','now'))
 );
 
 CREATE TABLE IF NOT EXISTS signups (     -- someone new who wrote or called, until their account exists (signup/index.ts)

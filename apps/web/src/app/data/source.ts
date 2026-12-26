@@ -1,5 +1,5 @@
 /** The one interface every screen talks to. Mock today; HTTP (same shape) when the backend lands. */
-import type { ActivityEvent, Agent, AppInfo, Approval, Billing, EventKind, Job, JobAction, JobDetail, Knows, Me, Page, PhoneStep, Plan, Rules, Stats, StoredFile, Task } from './types.ts';
+import type { ActivityEvent, Agent, AppInfo, Approval, Billing, Checkout, EventKind, Job, JobAction, JobDetail, Knows, Me, Page, PhoneStep, Rules, Stats, StoredFile, Task } from './types.ts';
 import type { Tier } from '@pah/ui';
 
 export type LiveEvent =
@@ -61,5 +61,10 @@ export interface DataSource {
   /** 'code_needed' when the change gives kerr more freedom and no code was entered yet. */
   saveRules(patch: Partial<Rules>): Promise<'saved' | 'code_needed'>;
   billing(): Promise<Billing>;
-  changePlan(plan: Plan['id']): Promise<Billing>;
+  startCheckout(): Promise<Checkout>;
+  /** Asks the server, which asks Paddle. True once Pro is on. */
+  checkPayment(transactionId: string): Promise<boolean>;
+  /** The address of Paddle's page to change the card or cancel. */
+  billingPortal(): Promise<string>;
+  invoice(id: string): Promise<string>;
 }

@@ -3,6 +3,7 @@ import type { FastifyInstance } from 'fastify';
 import { config, publicUrl } from '../config.ts';
 import { all, now, one, run } from '../db/index.ts';
 import { continueTask, taskEvent } from '../agent/tasks.ts';
+import { checkApps } from '../core/limits.ts';
 import { enqueue, registerJob } from '../jobs/queue.ts';
 import { messageUser } from '../notify/index.ts';
 import { appName, apps } from './apps.ts';
@@ -28,6 +29,8 @@ function createLink(userId: string, toolkit: string, taskId?: string | null): st
   return token;
 }
 
+const roomFor = async (userId: string, toolkit: string) => checkApps(userId, toolkit, (await activeConnections(userId).catch(() => [])).map((c) => c.toolkit));
+
 /** Sends a sign-in link to the user's phone, reusing a live one for the same app so they're never spammed. */
 export async function offerConnect(userId: string, toolkit: string, taskId?: string | null) {
   if (!apps().configured) return null;
@@ -36,6 +39,7 @@ export async function offerConnect(userId: string, toolkit: string, taskId?: str
     if (taskId && !live.task_id) run('UPDATE connect_links SET task_id = ? WHERE token = ?', taskId, live.token);
     return { url: linkUrl(live.token), channel: 'already_sent' as const };
   }
+  await roomFor(userId, toolkit);
   const url = linkUrl(createLink(userId, toolkit, taskId));
   const channel = await messageUser(userId, `kerr: tap to connect ${appName(toolkit)}: ${url}\nOne use, expires in ${TTL_MINUTES} minutes.`, { subject: `Connect ${appName(toolkit)}` });
   return { url, channel };
@@ -51,6 +55,7 @@ async function open(link: Link): Promise<string | null> {
 
 /** Dashboard "Sign in here": same watcher, so waiting tasks resume however the user connects. */
 export async function connectInBrowser(userId: string, toolkit: string) {
+  await roomFor(userId, toolkit);
   const token = createLink(userId, toolkit);
   return { redirect_url: await open(one<Link>('SELECT * FROM connect_links WHERE token = ?', token)!) };
 }

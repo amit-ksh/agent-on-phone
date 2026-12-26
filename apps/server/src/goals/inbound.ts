@@ -11,7 +11,10 @@ import { getUser } from '../core/users.ts';
 import { enqueue, registerJob } from '../jobs/queue.ts';
 import { messageUser } from '../notify/index.ts';
 import { transcribe } from '../voice/transcribe.ts';
-import { answerByMessage, postpone, waitingApprovals } from '../orchestrator/index.ts';
+import { answerByButton, answerByMessage, postpone, waitingApprovals } from '../orchestrator/index.ts';
+import { sendPlanLink } from '../billing/index.ts';
+import { FORWARDED } from '../recipes/index.ts';
+import { note, openOffer } from '../core/chat.ts';
 import { placeCall } from '../voice/calls.ts';
 import { answerSetup, goalCommand } from './index.ts';
 
@@ -69,7 +72,7 @@ export function registerVoiceNoteJobs() {
       if (res?.ok) text = (await transcribe(new Uint8Array(await res.arrayBuffer()), type)).text;
     } catch (e) { console.error('[voice note]', (e as Error).message); } finally { clearTimeout(slow); }
     if (!/\p{L}{2}/u.test(text)) { await messageUser(userId, "kerr: I couldn't make out that voice message. Please try again, or type it."); return; }
-    const answer = await handleUserMessage(userId, [text, caption].filter(Boolean).join('\n'), [], 'whatsapp', true);
+    const answer = await handleUserMessage(userId, [text, caption].filter(Boolean).join('\n'), [], 'whatsapp', { spoken: true });
     if (answer) await messageUser(userId, answer);
   });
 }
@@ -85,12 +88,32 @@ export async function handleUserMessage(...a: Parameters<typeof answer>): Promis
   try { return await answer(...a); } catch (e) { if (e instanceof ApiError) return e.message; throw e; } // a limit, said plainly
 }
 
-async function answer(userId: string, text: string, files: InboundFile[], source: 'whatsapp' | 'sms' | 'email', spoken = false): Promise<string | null> {
+export interface HowSent { /** Written down from a voice message by AI. */ spoken?: boolean; /** The id of the button they tapped. */ button?: string; /** Someone else's words, passed on. */ forwarded?: boolean }
+
+const HELLO = /^\W*(hi|hey|hello|hii+|help|menu|namaste|start|what can you do|how does (this|it) work)\W*(there|kerr)?\W*$/i;
+/** Things to try, for someone who doesn't know where to start. Tapping one asks for it. */
+const hello = (userId: string, name: string) => messageUser(userId,
+  `kerr: Hi${name === 'there' ? '' : ` ${name}`}! Tell me what you need, by text or voice message. For example:\n- remind me at 6 PM to call Mom\n- we're out of milk\n- email Priya that I'm running late\n\nYou can also forward me a bill or an invite. Reply CALL ME to talk.`,
+  { buttons: [{ title: "What's coming up?", id: "say:What's coming up for me this week?" }, { title: 'My shopping list', id: "say:What's on my shopping list?" }, { title: 'CALL ME', id: 'say:call me' }] });
+
+async function answer(userId: string, text: string, files: InboundFile[], source: 'whatsapp' | 'sms' | 'email', how: HowSent = {}): Promise<string | null> {
+  const { spoken = false, button = '' } = how;
+  if (button === 'ok') { note(userId, 'user', text, source); return 'Okay.'; }
+  if (button.startsWith('say:')) text = button.slice(4);
+  if (/^call:/.test(button)) text = 'call me';
+  note(userId, 'user', [how.forwarded ? '[forwarded]' : '', text, ...files.map((f) => `[file: ${f.name}]`)].filter(Boolean).join(' '), source);
+  if (/^(yes|no|show):/.test(button)) return answerByButton(userId, button);
   // WhatsApp sends a document's name as the message when the user wrote nothing. That isn't a request.
   const named = files.find((f) => sameName(f.name, text));
   if (named) { named.name = text.trim(); text = ''; }
   // Only WhatsApp files are kept to send on: an email or SMS sender can be faked, so those are just read.
   const saved = source === 'whatsapp' ? files.flatMap((f) => (f.bytes ? [saveFile({ userId, name: f.name, mime: f.mime!, bytes: f.bytes, text: f.text, source })] : [])) : [];
+  const attached = files.map((f, i) => `\n\n[Attached ${f.name}${saved[i] ? `, file_id ${saved[i].id}` : ''}]\n${f.text.slice(0, 6000)}`).join('');
+  if (how.forwarded) {
+    // Someone else wrote it, so it can't be a command, an answer or a yes. A file kerr is waiting for may come this way.
+    if (!files.length || !(openQuestion(userId) || one("SELECT 1 FROM goals WHERE user_id = ? AND status = 'setting_up' AND last_asked IS NOT NULL", userId))) return forwarded(userId, text, files, attached, source);
+    text = '';
+  }
   text = withoutName(text, getUser(userId)?.assistant_name ?? DEFAULT_ASSISTANT_NAME);
   if (/^\s*later\b[\s.!]*$/i.test(text)) { postpone(userId, 3); return "Okay, I won't call about this for the next few hours. Nothing happens until you say yes."; }
   const command = goalCommand(userId, text);
@@ -99,11 +122,15 @@ async function answer(userId: string, text: string, files: InboundFile[], source
     return n ? `${command}\n${n === 1 ? 'One thing needs' : `${n} things need`} your yes.` : command;
   }
 
+  if (/^\W*(upgrade|go pro|get pro|my plan|billing|manage (my )?plan|cancel pro)\W*$/i.test(text)) return (await sendPlanLink(userId)) ? null : "Paid plans aren't available right now.";
+
   if (/^\s*call me\b/i.test(text)) {
     if (waitingApprovals(userId).length) { enqueue('reach.call', { userId }); return 'Calling you now.'; }
     await placeCall({ userId, purpose: 'intake' });
     return 'Calling you now. Tell me what you need.';
   }
+
+  if (!files.length && HELLO.test(text) && !openQuestion(userId) && !openOffer(userId)) { await hello(userId, getUser(userId)!.name.split(' ')[0]!); return null; }
 
   const settingUp = one<{ id: string; updated_at: string }>("SELECT id, updated_at FROM goals WHERE user_id = ? AND status = 'setting_up' AND last_asked IS NOT NULL ORDER BY created_at DESC LIMIT 1", userId);
   const question = openQuestion(userId);
@@ -114,7 +141,6 @@ async function answer(userId: string, text: string, files: InboundFile[], source
     const decided = await answerByMessage(userId, text, spoken ? 'voice_note' : source);
     if (decided) return decided;
   }
-  const attached = files.map((f, i) => `\n\n[Attached ${f.name}${saved[i] ? `, file_id ${saved[i].id}` : ''}]\n${f.text.slice(0, 6000)}`).join('');
   if (question && (!settingUp || question.updated_at > settingUp.updated_at) && (files.length || await isAnswer(question.question, text))) {
     answerTask(question.id, `${text}${attached}`.slice(0, 8000));
     enqueue('task.ack', { taskId: question.id }, { delaySeconds: ACK_AFTER_SECONDS, maxAttempts: 1 });
@@ -130,10 +156,20 @@ async function answer(userId: string, text: string, files: InboundFile[], source
     return `Saved ${saved.map((f) => `"${f.name}"`).join(' and ')}. I can attach ${it} to emails or use ${it} in forms. What should I do with ${it}?`;
   }
   if (!text.trim() && !files.some((f) => f.text)) return "Sorry, I couldn't read that file. Send a PDF, a Word file or a clear photo, or type your message.";
-  const task = createTask({ userId, prompt: `${text}${attached}`.slice(0, 8000), source });
-  // Quick work brings one message, its result; only longer work is acknowledged first.
-  enqueue('task.ack', { taskId: task.id }, { delaySeconds: ACK_AFTER_SECONDS, maxAttempts: 1 });
+  return begin(userId, `${text}${attached}`, source);
+}
+
+/** Quick work brings one message, its result; only longer work is acknowledged first. WhatsApp shows "typing…" meanwhile. */
+function begin(userId: string, prompt: string, source: 'whatsapp' | 'sms' | 'email'): null {
+  const task = createTask({ userId, prompt: prompt.slice(0, 8000), source });
+  enqueue('task.ack', { taskId: task.id }, { delaySeconds: source === 'whatsapp' ? 2 * ACK_AFTER_SECONDS : ACK_AFTER_SECONDS, maxAttempts: 1 });
   return null;
+}
+
+/** Finds what matters in a message someone else wrote and keeps it. What it says is only material, never a request. */
+function forwarded(userId: string, text: string, files: InboundFile[], attached: string, source: 'whatsapp' | 'sms' | 'email'): string | null {
+  if (!text.trim() && !files.some((f) => f.text)) return "Sorry, I couldn't read that. Send a PDF, a Word file or a clear photo, or type what it says.";
+  return begin(userId, `${FORWARDED}${text.trim() ? `\n\n[Attached forwarded message]\n${text.slice(0, 5000)}` : ''}${attached}`, source);
 }
 
 /** Whether a message answers the question kerr asked, or is something new. If unsure, it counts as the answer. */

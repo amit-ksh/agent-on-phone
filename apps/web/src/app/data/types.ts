@@ -37,12 +37,16 @@ export interface StoredFile { id: string; name: string; size: number; source: 'w
 /** Where the code for a number change went: the current number first, then the new one. */
 export interface PhoneStep { step: 'current' | 'new'; ending: string }
 
-export interface Plan { id: 'free' | 'pro' | 'team'; name: string; price: string; calls: number; apps: number | 'all' }
+export interface Plan { id: 'free' | 'pro'; name: string; price: string; calls: number; apps: number | 'all' }
 export interface Billing {
-  plan: Plan; renewsAt: string; card?: { brand: string; last4: string };
-  usage: { calls: number; minutes: number; tasks: number; sms: number; periodStart: string; periodEnd: string };
+  /** Paid plans can be bought here. */ available: boolean; /** Test mode: no real money. */ test: boolean;
+  plan: Plan; pro: Plan; trialDays: number; status?: string; renewsAt?: string; /** Cancelled: Pro lasts until then. */ endsAt?: string; card?: { brand: string; last4: string };
+  usage: { calls: number; minutes: number; tasks: number; periodStart: string };
   invoices: Array<{ id: string; date: string; amount: string; status: 'paid' | 'open' }>;
 }
+
+/** What Paddle's checkout needs to open. */
+export interface Checkout { transactionId: string; clientToken: string; environment: 'sandbox' | 'production' }
 
 export interface Stats { waiting: number; approvedToday: number; callsToday: number; avgDecisionSecs: number; byDay: Array<{ label: string; value: number }> }
 

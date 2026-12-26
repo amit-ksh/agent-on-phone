@@ -3,7 +3,8 @@ import { config, publicUrl } from '../config.ts';
 import { run } from '../db/index.ts';
 import { getUser } from '../core/users.ts';
 import { agentmail } from '../executors/email.ts';
-import { sendMessage, sendTemplate, twilioClient } from '../voice/twilio.ts';
+import { BUTTON_BODY, sendButtons, sendMessage, sendTemplate, twilioClient, type Button } from '../voice/twilio.ts';
+import { note } from '../core/chat.ts';
 import { localize } from '../core/language.ts';
 import { channelOf, claimNudge, holdMessage, mustNudge, whatsAppOpen } from './whatsapp.ts';
 
@@ -15,7 +16,7 @@ export const channelName = (userId?: string) => (channelOf(userId) === 'whatsapp
  * WhatsApp (or SMS) to their verified phone; if that fails or there's no phone, email through AgentMail.
  * Failures Twilio reports later arrive at /sms/status and are emailed by `messageFailed`.
  */
-export async function messageUser(userId: string, text: string, opts: { subject?: string } = {}): Promise<'whatsapp' | 'sms' | 'email' | 'none'> {
+export async function messageUser(userId: string, text: string, opts: { subject?: string; /** Up to three things to tap instead of typing. */ buttons?: Button[] } = {}): Promise<'whatsapp' | 'sms' | 'email' | 'none'> {
   const user = getUser(userId);
   if (!user) return 'none';
   // Messages are written as "kerr: …"; the user sees the name they chose.
@@ -25,10 +26,18 @@ export async function messageUser(userId: string, text: string, opts: { subject?
     const report = statusUrl(userId);
     if (mustNudge(userId) && await nudge(userId, 'update')) { holdMessage(userId, text); return 'whatsapp'; }
     const channel = channelOf(userId);
-    try { await sendMessage(user.phone, text, channel, report); return channel; }
-    catch (e) { console.warn(`[notify] ${channel} to user ${userId} failed: ${(e as Error).message}`); }
+    try {
+      // Buttons only work in an open WhatsApp chat. Without them the words still say how to answer.
+      const tapped = opts.buttons?.length && text.length <= BUTTON_BODY && whatsAppOpen(userId)
+        && await sendButtons(user.phone, text, opts.buttons, report).then(() => true, (e) => { console.warn(`[notify] buttons failed: ${(e as Error).message}`); return false; });
+      if (!tapped) await sendMessage(user.phone, text, channel, report);
+      note(userId, 'kerr', rest, channel); // in English, the way kerr wrote it
+      return channel;
+    } catch (e) { console.warn(`[notify] ${channel} to user ${userId} failed: ${(e as Error).message}`); }
   }
-  return (await emailUser(userId, opts.subject ?? 'A message from kerr', text)) ? 'email' : 'none';
+  if (!(await emailUser(userId, opts.subject ?? 'A message from kerr', text))) return 'none';
+  note(userId, 'kerr', rest, 'email');
+  return 'email';
 }
 
 const statusUrl = (userId: string) => (config.PUBLIC_BASE_URL ? publicUrl(`/sms/status?user=${encodeURIComponent(userId)}`) : undefined);

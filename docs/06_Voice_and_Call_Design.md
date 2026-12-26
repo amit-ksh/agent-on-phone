@@ -41,9 +41,10 @@ stateDiagram-v2
   decision --> decision: "edit: mention order 1234" → rewrite → new hash → new summary
   edit_collect --> decision: instruction → rewrite → new hash
   decision --> sms_code: approve (high tier) → SMS code sent
-  decision --> [*]: approve (medium) → decide(voice) → recap
-  decision --> [*]: cancel / 3
-  sms_code --> [*]: correct code → decide(voice+sms)
+  decision --> talking: approve (medium) → decide(voice) → recap
+  decision --> talking: cancel / 3
+  sms_code --> talking: correct code → decide(voice+sms)
+  talking --> [*]: nothing else / goodbye / silence
   sms_code --> sms_code: wrong (≤3) / expired → resend
   decision --> [*]: unclear ×3 → SMS fallback
 ```
@@ -51,8 +52,13 @@ stateDiagram-v2
 - **Hang-up mid-call**: socket close returns the approval to `pending` (never approved by default).
 - **Edits**: the smart model rewrites the action JSON; it must keep the same `type` and pass strict schema validation, otherwise "Sorry, I couldn't apply that change."
 
-## Intake call
-Fast model, JSON reply `{say, task|null}`; at most two clarifying questions; once `task` is set we create it, speak the confirmation ("…I'll call you back, so feel free to hang up.") and end. Inbound callers must match a verified phone; others hear a refusal. Inbound calls can never approve.
+## Talking (`voice/relay.ts`, `turns.ts`, `live.ts`)
+Fast model, one JSON reply per turn: tasks (up to five at once), a question to look up, an app to connect, the plan, call me back, or done.
+- **When have they finished?** Twilio's turn detection listens for a finished sentence (`turnDetection`, at least 0.6 s of quiet, at most 3 s). If they still go on after a pause, the parts are joined and nothing is done with the half. "Remind me to…" gets 2 more seconds.
+- **Quick answers**: the shopping list, dates, plans and what is waiting are answered at once. Anything else is looked up by the ordinary worker while they wait; after 40 seconds the answer is sent instead.
+- **Privacy**: caller ID can be faked, so on calls the user places, answers go to their phone as a message, unless the network vouches for the number (`StirVerstat` A). "Call me back" makes kerr ring them.
+- **Ending**: after a task, an answer or an approval kerr asks "Is there anything else, or shall we end the call?". Silence is asked about once, then kerr says goodbye.
+- Inbound callers must match a verified phone; others are offered an account. Inbound calls can never approve.
 
 ## Languages and accents (`core/language.ts`)
 A call uses the user's language with a native voice for it (Hindi `hi-IN`, Tamil `ta-IN`, ...). English follows the country of the user's number: Indian English for +91, British for +44. Lines are written in English and translated as they are spoken; `approve`, `edit` and `cancel` stay as they are and 1, 2 and 3 always work. If a voice can't start, the same call goes on in English.

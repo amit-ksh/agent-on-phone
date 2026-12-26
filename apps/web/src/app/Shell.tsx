@@ -62,8 +62,7 @@ export function Shell() {
   const { data: me } = useMe();
   const { data: waiting } = useApprovals({ status: 'waiting' });
   const { data: billing } = useBilling();
-  // Billing isn't built yet: only the offline demo shows plan and usage.
-  const showBilling = data.kind === 'mock';
+  const showBilling = !!billing?.available;
   useLive();
   const create = useAction((p: string) => data.createTask(p), [keys.tasks, keys.jobs], () => "Got it. I'll message you if it needs your yes.");
   const ring = useAction(() => data.ringMe('intake'), [], () => 'Calling you now. Pick up to give your task.');
@@ -135,9 +134,9 @@ export function Shell() {
           </nav>
           <div className="side-bottom">
             {showBilling && billing && (
-              <Link to="/app/account?tab=billing" className="usage-mini" aria-label={`${billing.usage.calls} of ${billing.plan.calls} approval calls used this month`}>
-                <span className="row-between small"><span style={{ color: 'var(--ink)' }}>Approval calls</span><span className="num muted">{billing.usage.calls}/{billing.plan.calls}</span></span>
-                <Meter value={(billing.usage.calls / billing.plan.calls) * 100} label="Approval calls used" />
+              <Link to="/app/account?tab=billing" className="usage-mini" aria-label={`${billing.usage.calls} of ${billing.plan.calls} calls used in the last 30 days`}>
+                <span className="row-between small"><span style={{ color: 'var(--ink)' }}>Calls to you</span><span className="num muted">{billing.usage.calls}/{billing.plan.calls}</span></span>
+                <Meter value={Math.min(100, (billing.usage.calls / billing.plan.calls) * 100)} label="Calls used" />
               </Link>
             )}
             {userMenu}

@@ -1,13 +1,14 @@
 import { useRef, useState } from 'react';
 import { useQueryClient } from '@tanstack/react-query';
-import { Badge, Button, Card, Dialog, DialogClose, Empty, Field, Input, Meter, Skeleton, Stagger, StaggerItem, TabPanel, Tabs, toast } from '@pah/ui';
+import { Badge, Button, Card, Dialog, DialogClose, Empty, Field, Input, Meter, Skeleton, TabPanel, Tabs, toast } from '@pah/ui';
 import { checkAssistantName } from '@pah/core/names';
 import { PhoneInput, formatPhone } from '@pah/ui/phone';
 import { CreditCard, Download, ExternalLink, FileText, ShieldCheck, Trash2, Upload, Volume2 } from 'lucide-react';
 import { PageHeader } from '../Shell.tsx';
 import { useRouter } from '../router.tsx';
 import { Load } from '../components.tsx';
-import { PLANS, data, keys, useAction, useBilling, useFiles, useMe, type Me, type PhoneStep, type Plan, type StoredFile } from '../data/index.ts';
+import { data, keys, useAction, useBilling, useFiles, useMe, type Me, type PhoneStep, type Plan, type StoredFile } from '../data/index.ts';
+import { pay } from '../data/paddle.ts';
 import { fmtDate } from '../util.ts';
 
 export default function Account() {
@@ -161,59 +162,66 @@ function AssistantName({ current }: { current: string }) {
   );
 }
 
+const appsIn = (p: Plan) => (p.apps === 'all' ? 'any app' : `${p.apps} apps`);
+const STATUS: Record<string, string> = { trialing: 'Free trial', active: 'Active', past_due: 'Payment failed', paused: 'Paused', canceled: 'Ended' };
+
 function BillingTab() {
   const billingQ = useBilling();
   const b = billingQ.data;
-  const [choose, setChoose] = useState(false);
-  const change = useAction((p: Plan['id']) => data.changePlan(p), [keys.billing], (r) => `You're on ${r.plan.name}`);
+  const upgrade = useAction(async () => {
+    const c = await data.startCheckout();
+    if (!(await pay(c))) return 'closed' as const;
+    // Paddle needs a few seconds to turn a payment into a subscription.
+    for (let i = 0; i < 20; i++) { if (await data.checkPayment(c.transactionId).catch(() => false)) return 'pro' as const; await new Promise((r) => setTimeout(r, 2000)); }
+    return 'soon' as const;
+  }, [keys.billing], (r) => (r === 'pro' ? "You're on Pro" : r === 'soon' ? 'Paid. Pro turns on in a minute.' : undefined));
+  const portal = useAction(async () => { window.location.href = await data.billingPortal(); }, []);
+  const invoice = useAction(async (id: string) => { window.location.href = await data.invoice(id); }, []);
   if (!b) return <Load q={billingQ} what="your plan" skeleton={<TwoCards />}>{() => null}</Load>;
-  const u = b.usage;
-  const meters: Array<[string, number, number, string]> = [['Approval calls', u.calls, b.plan.calls, 'calls'], ['Call minutes', u.minutes, b.plan.calls / 2, 'min'], ['Tasks', u.tasks, 2000, 'tasks'], ['Texts (receipts, links)', u.sms, 1000, 'SMS']];
+  const pro = b.plan.id === 'pro', u = b.usage;
+  const line = b.endsAt ? `Ends on ${fmtDate(b.endsAt)}. You keep Pro until then.` : b.status === 'past_due' ? "Your last payment didn't go through. Update your card to keep Pro."
+    : b.renewsAt ? `${b.status === 'trialing' ? 'Free until' : 'Renews on'} ${fmtDate(b.renewsAt)}` : `${b.plan.calls} calls a month · ${appsIn(b.plan)}`;
   return (
     <div className="stack" style={{ ['--gap' as string]: '16px' }}>
       <div className="two-col">
         <Card tone="night" className="stack plan-card">
-          <div className="row-between"><span className="caption" style={{ color: 'var(--on-night-2)' }}>Current plan · preview</span><Badge tone="night">Billing comes later</Badge></div>
+          <div className="row-between"><span className="caption" style={{ color: 'var(--on-night-2)' }}>Your plan</span>{(pro || b.test) && <span className="row">{pro && b.status && <Badge tone="night">{STATUS[b.status] ?? b.status}</Badge>}{b.available && b.test && <Badge tone="night">Test mode</Badge>}</span>}</div>
           <p className="mega grad-text">{b.plan.name}</p>
-          <p className="small" style={{ color: 'var(--on-night-2)' }}>{b.plan.price}{b.plan.price.startsWith('$') ? ' / month' : ''} · {b.plan.calls} approval calls · {b.plan.apps === 'all' ? 'all apps' : `${b.plan.apps} apps`}</p>
-          <div className="row"><Button variant="primary" arrow onClick={() => setChoose(true)}>Change plan</Button><Button variant="glass" onClick={() => toast('Opening Stripe customer portal…', { description: 'Test mode: no real charges.' })}><ExternalLink /> Manage billing</Button></div>
+          <p className="small" style={{ color: 'var(--on-night-2)' }}>{line}</p>
+          {b.available && (pro
+            ? <div className="row"><Button variant="glass" loading={portal.isPending} onClick={() => portal.mutate([])}><ExternalLink /> Change card or cancel</Button></div>
+            : <>
+                <p className="small" style={{ color: 'var(--on-night-2)' }}>Pro is {b.pro.price} a month: {b.pro.calls} calls, {appsIn(b.pro)} and four times more tasks a day.</p>
+                <div className="row"><Button variant="primary" arrow loading={upgrade.isPending} onClick={() => upgrade.mutate([])}>{b.trialDays ? `Try Pro free for ${b.trialDays} days` : 'Get Pro'}</Button></div>
+              </>)}
+          {!b.available && <p className="small" style={{ color: 'var(--on-night-2)' }}>Paid plans aren't available on this server yet.</p>}
         </Card>
         <Card className="stack">
-          <div className="row-between"><h2 className="h4">Usage this period</h2><span className="caption">{fmtDate(u.periodStart)} – {fmtDate(u.periodEnd)}</span></div>
-          <Stagger className="stack" inView={false}>
-            {meters.map(([label, used, cap, unit]) => (
-              <StaggerItem key={label} className="stack" >
-                <div className="row-between small"><span style={{ color: 'var(--ink)' }}>{label}</span><span className="num muted">{used} / {cap} {unit}</span></div>
-                <Meter value={(used / cap) * 100} label={`${label}: ${used} of ${cap}`} />
-              </StaggerItem>
-            ))}
-          </Stagger>
+          <div className="row-between"><h2 className="h4">Last 30 days</h2><span className="caption">Since {fmtDate(u.periodStart)}</span></div>
+          <div className="stack">
+            <div className="row-between small"><span style={{ color: 'var(--ink)' }}>Calls to you</span><span className="num muted">{u.calls} / {b.plan.calls}</span></div>
+            <Meter value={Math.min(100, (u.calls / b.plan.calls) * 100)} label={`Calls to you: ${u.calls} of ${b.plan.calls}`} />
+          </div>
+          <div className="row-between small"><span style={{ color: 'var(--ink)' }}>Time on those calls</span><span className="num muted">{u.minutes} min</span></div>
+          <div className="row-between small"><span style={{ color: 'var(--ink)' }}>Tasks</span><span className="num muted">{u.tasks}</span></div>
         </Card>
       </div>
-      <div className="two-col">
-        <Card className="stack">
-          <h2 className="h4">Payment method</h2>
-          {b.card ? <div className="row"><CreditCard aria-hidden="true" /><span>{b.card.brand} ending {b.card.last4}</span></div> : <p className="caption">No card on file.</p>}
-          <p className="caption">Cards are handled by Stripe. We never see or store the number.</p>
-        </Card>
-        <Card flush>
-          <table className="table">
-            <caption className="sr-only">Invoices</caption>
-            <thead><tr><th>Date</th><th>Amount</th><th>Status</th><th><span className="sr-only">Download</span></th></tr></thead>
-            <tbody>{b.invoices.map((i) => <tr key={i.id}><td>{fmtDate(i.date)}</td><td className="num">{i.amount}</td><td><Badge tone={i.status === 'paid' ? 'ok' : 'warn'}>{i.status === 'paid' ? 'Paid' : 'Open'}</Badge></td><td><Button size="sm" variant="ghost" aria-label={`Download invoice from ${fmtDate(i.date)}`}><Download /></Button></td></tr>)}</tbody>
-          </table>
-        </Card>
-      </div>
-      <Dialog open={choose} onOpenChange={setChoose} title="Choose a plan" description="Changes apply now; we prorate the difference. Test mode: no real charges.">
-        <div className="stack" style={{ ['--gap' as string]: '10px' }}>
-          {PLANS.map((p) => (
-            <button key={p.id} className="choice" aria-pressed={b.plan.id === p.id} onClick={() => { if (p.id !== b.plan.id) change.mutate([p.id]); setChoose(false); }}>
-              <span className="choice-price">{p.price}</span>
-              <span><b>{p.name}{b.plan.id === p.id ? ' (current)' : ''}</b><span className="caption">{p.calls} approval calls · {p.apps === 'all' ? 'all apps' : `${p.apps} apps`}</span></span>
-            </button>
-          ))}
+      {(b.card || b.invoices.length > 0) && (
+        <div className="two-col">
+          <Card className="stack">
+            <h2 className="h4">Payment method</h2>
+            {b.card ? <div className="row"><CreditCard aria-hidden="true" /><span><span style={{ textTransform: 'capitalize' }}>{b.card.brand.replace(/_/g, ' ')}</span> ending {b.card.last4}</span></div> : <p className="caption">No card on file.</p>}
+            <p className="caption">Paddle takes the payment and keeps the card. kerr never sees the number.</p>
+          </Card>
+          <Card flush>
+            <table className="table">
+              <caption className="sr-only">Invoices</caption>
+              <thead><tr><th>Date</th><th>Amount</th><th>Status</th><th><span className="sr-only">Download</span></th></tr></thead>
+              <tbody>{b.invoices.map((i) => <tr key={i.id}><td>{fmtDate(i.date)}</td><td className="num">{i.amount}</td><td><Badge tone={i.status === 'paid' ? 'ok' : 'warn'}>{i.status === 'paid' ? 'Paid' : 'Open'}</Badge></td><td><Button size="sm" variant="ghost" loading={invoice.isPending && invoice.variables?.[0] === i.id} onClick={() => invoice.mutate([i.id])} aria-label={`Download the invoice from ${fmtDate(i.date)}`}><Download /></Button></td></tr>)}</tbody>
+            </table>
+          </Card>
         </div>
-      </Dialog>
+      )}
     </div>
   );
 }

@@ -16,6 +16,7 @@ import { callMode, hold, reachOut } from '../orchestrator/index.ts';
 import type { Recipe } from '../recipes/index.ts';
 import { placeCall } from '../voice/calls.ts';
 import { mailSince, watchMail } from './mail.ts';
+import { checkReply } from './replies.ts';
 import { enqueue, registerJob } from '../jobs/queue.ts';
 import { chatJson } from '../llm/index.ts';
 import { messageUser } from '../notify/index.ts';
@@ -37,6 +38,8 @@ export const GoalPlan = z.object({
   /** 'always': a summary they want every time. 'news': stay quiet unless something came up. */
   report: z.enum(['always', 'news']).default('news'),
   recipe: z.string().max(60).optional(),
+  /** One look whether an email was answered (replies.ts). Set by code only, never by AI. */
+  reply: z.object({ to: z.string(), subject: z.string(), sent: z.string() }).optional(),
   /** Dates they told us along with the request ("mom's birthday is 14 March, remind me"); saved when the job is made. */
   save: z.array(Note).max(10).optional(),
   needs: z.array(z.object({ key: z.string().regex(/^[a-z][a-z0-9_]{1,30}$/), question: z.string().max(200), file: z.boolean().default(false) })).max(6).default([]),
@@ -113,7 +116,7 @@ function readPlan(r: Partial<GoalPlan>, user: User): GoalPlan | null {
   const watch = (Array.isArray(r.watch) ? r.watch : []).filter((w) => GoalPlan.shape.watch.safeParse([w]).success).slice(0, 2);
   const drop = <T>(v: T | null | undefined | '') => v || undefined;
   const plan = GoalPlan.safeParse({
-    ...r, watch, stop_when: drop(r.stop_when), say: drop(r.say), when: readWhen(r.when, zoneOf(user)), by_call: r.by_call === true, report: r.report === 'always' ? 'always' : 'news',
+    ...r, reply: undefined, watch, stop_when: drop(r.stop_when), say: drop(r.say), when: readWhen(r.when, zoneOf(user)), by_call: r.by_call === true, report: r.report === 'always' ? 'always' : 'news',
     needs: r.say ? [] : r.needs ?? undefined, each_run: r.each_run || r.say || undefined, save: readNotes(r.save), max_actions_per_run: r.max_actions_per_run || undefined, apps: r.say ? [] : (r.apps ?? []).filter((a) => APP_IDS.includes(a)),
   });
   if (!plan.success) return null;
@@ -148,6 +151,14 @@ export async function createGoal(userId: string, request: string, plan: GoalPlan
   run('INSERT INTO goals (id, user_id, title, request, plan_json) VALUES (?,?,?,?,?)', id, userId, plan.title, request.slice(0, 4000), JSON.stringify(plan));
   await advanceSetup(id);
   return getGoal(id)!;
+}
+
+/** Books one look for an answer to an email. Nothing to ask, and the user hears about it with "Email sent". */
+export function bookReplyCheck(userId: string, day: string, reply: NonNullable<GoalPlan['reply']>) {
+  const id = newId('goal'), title = `An answer from ${reply.to}`.slice(0, 80);
+  const plan: GoalPlan = GoalPlan.parse({ title, when: { type: 'once', at: `${day}T10:00` }, each_run: `Look whether ${reply.to} answered "${reply.subject}", and tell the user if not.`, reply });
+  run('INSERT INTO goals (id, user_id, title, request, plan_json) VALUES (?,?,?,?,?)', id, userId, title, `Tell me if ${reply.to} doesn't answer "${reply.subject}"`, JSON.stringify(plan));
+  start(getGoal(id)!);
 }
 
 /* ── Setup: ask for what's missing, then start ──────────── */
@@ -255,6 +266,11 @@ async function runGoal(goalId: string, scheduled: boolean) {
     due = soon.map(line);
   }
   run('UPDATE goals SET runs = runs + 1, last_run_at = ?, updated_at = ? WHERE id = ?', now(), now(), goalId);
+  if (plan.reply) {
+    await checkReply(g, plan.reply);
+    if (!more) setGoal(goalId, { status: 'done' });
+    return;
+  }
   if (plan.say) {
     const said = due.length ? due.join('\n') : plan.say;
     if (!more) setGoal(goalId, { status: 'done' });
@@ -355,7 +371,7 @@ export async function changeGoal(goalId: string, instruction: string): Promise<s
   ], 1500);
   const next = readPlan(r, user);
   if (!next) return null;
-  setGoal(goalId, { title: next.title, plan_json: JSON.stringify({ ...next, recipe: plan.recipe }) });
+  setGoal(goalId, { title: next.title, plan_json: JSON.stringify({ ...next, recipe: plan.recipe, reply: plan.reply }) });
   if (plan.watch.length || next.watch.length) syncWatches(goalId);
   const changed = getGoal(goalId)!;
   if (g.status === 'setting_up') await advanceSetup(goalId);

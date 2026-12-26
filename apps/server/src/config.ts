@@ -58,6 +58,12 @@ const Env = z.object({
   USER_DAILY_TASKS: z.coerce.number().int().positive().default(50),
   USER_DAILY_CALLS: z.coerce.number().int().positive().default(15),
 
+  // Paid plans (src/billing). Off without both. The client token is public by design; the API key is not.
+  PADDLE_ENV: z.enum(['sandbox', 'production']).default('sandbox'),
+  PADDLE_API_KEY: opt,
+  PADDLE_CLIENT_TOKEN: opt,
+  PADDLE_WEBHOOK_SECRET: opt,
+
   // LLM: see src/llm/index.ts. Each tier is "provider:model"; the legacy LLM_*_MODEL vars apply to LLM_PROVIDER.
   LLM_PROVIDER: z.string().default('openai'),
   LLM_FAST: opt,

@@ -7,7 +7,6 @@ import type { DataSource, LiveEvent } from './source.ts';
 import type { EventKind } from './types.ts';
 
 export * from './types.ts';
-export { PLANS } from './mock.ts';
 export { SIGNED_OUT } from './http.ts';
 /** Real server by default; add ?mock to the URL (or VITE_DATA=mock) for the offline demo data. */
 const useMock = import.meta.env.VITE_DATA === 'mock' || new URLSearchParams(window.location.search).has('mock');

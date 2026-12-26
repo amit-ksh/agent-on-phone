@@ -1,10 +1,8 @@
 /**
  * The real data source: the kerr server's dashboard API (/api, proxied by Vite in development).
- * Billing stays on mock data until billing is built.
  */
-import type { ActivityEvent, Agent, AppInfo, Approval, Job, Known, Knows, Me, PhoneStep, Rules, Stats, StoredFile, Task, TaskStatus } from './types.ts';
+import type { ActivityEvent, Agent, AppInfo, Approval, Billing, Checkout, Job, Known, Knows, Me, PhoneStep, Plan, Rules, Stats, StoredFile, Task, TaskStatus } from './types.ts';
 import type { DataSource, LiveEvent } from './source.ts';
-import { mockSource } from './mock.ts';
 
 const OFFLINE = "Can't reach kerr right now. Check your connection, or that the server is running.";
 
@@ -43,6 +41,10 @@ const toMe = (u: ServerUser): Me => ({
   quietHours: u.quiet_hours_json ? JSON.parse(u.quiet_hours_json) as Me['quietHours'] : undefined,
 });
 
+interface ServerBilling {
+  available: boolean; test: boolean; plan: Plan['id']; plans: Array<Omit<Plan, 'apps'> & { apps: number | null }>; trial_days: number; status: string | null; renews_at: string | null; ends_at: string | null;
+  card: Billing['card'] | null; usage: { calls: number; minutes: number; tasks: number; period_start: string }; invoices: Billing['invoices'];
+}
 interface ServerFile { id: string; name: string; size: number; source: StoredFile['source']; created_at: string }
 const toFile = ({ created_at, ...f }: ServerFile): StoredFile => ({ ...f, createdAt: created_at });
 
@@ -229,7 +231,16 @@ export const httpSource: DataSource = {
       return 'code_needed';
     }
   },
-  // Billing is built last; until then the account page shows a preview.
-  billing: () => mockSource.billing(),
-  changePlan: (plan) => mockSource.changePlan(plan),
+  async billing() {
+    const b = await api<ServerBilling>('/billing');
+    const plan = (id: string): Plan => { const p = b.plans.find((x) => x.id === id)!; return { ...p, apps: p.apps ?? 'all' }; };
+    return {
+      available: b.available, test: b.test, plan: plan(b.plan), pro: plan('pro'), trialDays: b.trial_days, status: b.status ?? undefined, renewsAt: b.renews_at ?? undefined, endsAt: b.ends_at ?? undefined, card: b.card ?? undefined,
+      usage: { calls: b.usage.calls, minutes: b.usage.minutes, tasks: b.usage.tasks, periodStart: b.usage.period_start }, invoices: b.invoices,
+    };
+  },
+  async startCheckout() { const c = await api<{ transaction_id: string; client_token: string; environment: Checkout['environment'] }>('/billing/checkout', { method: 'POST' }); return { transactionId: c.transaction_id, clientToken: c.client_token, environment: c.environment }; },
+  checkPayment: async (id) => (await api<{ pro: boolean }>('/billing/check', { json: { transaction_id: id } })).pro,
+  billingPortal: async () => (await api<{ url: string }>('/billing/portal', { method: 'POST' })).url,
+  invoice: async (id) => (await api<{ url: string }>(`/billing/invoices/${id}`, { method: 'POST' })).url,
 };

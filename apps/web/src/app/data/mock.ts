@@ -11,11 +11,7 @@ const ahead = (mins: number) => new Date(Date.now() + mins * 60_000).toISOString
 const id = (p: string) => `${p}_${Math.random().toString(36).slice(2, 10)}`;
 const hash = () => `sha256:${Array.from({ length: 16 }, () => Math.floor(Math.random() * 16).toString(16)).join('')}`;
 
-export const PLANS: Plan[] = [
-  { id: 'free', name: 'Free', price: '$0', calls: 50, apps: 3 },
-  { id: 'pro', name: 'Pro', price: '$12', calls: 500, apps: 'all' },
-  { id: 'team', name: 'Team', price: 'Custom', calls: 5000, apps: 'all' },
-];
+const PRO: Plan = { id: 'pro', name: 'Pro', price: '$12', calls: 500, apps: 'all' };
 
 const CATALOGUE: Array<[string, string, string]> = [
   ['gmail', 'Gmail', 'Email & chat'], ['outlook', 'Outlook', 'Email & chat'], ['slack', 'Slack', 'Email & chat'], ['discord', 'Discord', 'Email & chat'], ['microsoft_teams', 'Teams', 'Email & chat'],
@@ -75,8 +71,8 @@ const state = {
     gaps: [{ missing: 'ordering from Blinkit', times: 2 }],
   } as Knows,
   rules: { limit: 2000, currency: 'INR', readEmail: false, never: ['Never email boss@acme.com'] } as Rules,
-  billing: { plan: PLANS[1]!, renewsAt: ahead(60 * 24 * 12), card: { brand: 'Visa', last4: '4242' },
-    usage: { calls: 138, minutes: 41, tasks: 212, sms: 96, periodStart: ago(60 * 24 * 18), periodEnd: ahead(60 * 24 * 12) },
+  billing: { available: true, test: true, plan: PRO, pro: PRO, trialDays: 0, status: 'active', renewsAt: ahead(60 * 24 * 12), card: { brand: 'Visa', last4: '4242' },
+    usage: { calls: 138, minutes: 41, tasks: 212, periodStart: ago(60 * 24 * 30) },
     invoices: [{ id: 'in_3', date: ago(60 * 24 * 18), amount: '$12.00', status: 'paid' }, { id: 'in_2', date: ago(60 * 24 * 48), amount: '$12.00', status: 'paid' }, { id: 'in_1', date: ago(60 * 24 * 79), amount: '$12.00', status: 'paid' }] } as Billing,
 };
 
@@ -253,7 +249,10 @@ export const mockSource: DataSource = {
     Object.assign(state.rules, patch); return 'saved';
   },
   async billing() { await wait(); return structuredClone(state.billing); },
-  async changePlan(planId) { await wait(700); state.billing.plan = PLANS.find((p) => p.id === planId)!; return structuredClone(state.billing); },
+  async startCheckout() { await wait(); throw new Error('The demo has no payments.'); },
+  async checkPayment() { return false; },
+  async billingPortal() { await wait(); throw new Error('The demo has no payments.'); },
+  async invoice() { await wait(); throw new Error('The demo has no invoices.'); },
 };
 function finishConnect(slug: string) {
   const app = state.apps.find((a) => a.slug === slug)!;
