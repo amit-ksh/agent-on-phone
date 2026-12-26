@@ -4,8 +4,12 @@ export interface LiveCall {
   tell(taskId: string, text: string): boolean;
   /** Asks a task's question; what they say next is the answer. */
   ask(taskId: string, question: string): boolean;
+  /** Says that a payment they are making right now went through. */
+  paid(text: string): boolean;
 }
 const live = new Map<string, LiveCall>();
 export const goLive = (userId: string, c: LiveCall) => { live.set(userId, c); return () => { if (live.get(userId) === c) live.delete(userId); }; };
+export const onLiveCall = (userId: string) => live.has(userId);
+export const paidOnCall = (userId: string, text: string) => live.get(userId)?.paid(text) ?? false;
 export const tellOnCall = (userId: string, taskId: string, text: string) => live.get(userId)?.tell(taskId, text) ?? false;
 export const askOnCall = (userId: string, taskId: string, question: string) => live.get(userId)?.ask(taskId, question) ?? false;

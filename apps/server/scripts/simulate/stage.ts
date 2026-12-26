@@ -34,7 +34,7 @@ Object.assign(process.env, {
   NODE_ENV: 'production', PORT: String(PORT), PUBLIC_BASE_URL: PUBLIC, WEB_ORIGIN: BASE, DATABASE_URL: `file:${join(home, 'kerr.db')}`, BACKUP_DIR: join(home, 'backups'),
   TWILIO_ACCOUNT_SID: 'ACsimulated', TWILIO_AUTH_TOKEN: TOKEN, TWILIO_PHONE_NUMBER: '+14155550199', TWILIO_WHATSAPP_FROM: '+14155550199', MESSAGE_CHANNEL: 'whatsapp',
   TWILIO_TEMPLATE_ASK: 'HXask', TWILIO_TEMPLATE_UPDATE: 'HXupdate', TWILIO_TEMPLATE_CODE: 'HXcode',
-  AGENTMAIL_API_KEY: 'simulated', AGENTMAIL_OUTBOUND_INBOX_ID: 'kerr@mail.invalid', AGENTMAIL_WEBHOOK_SECRET: MAIL_SECRET, COMPOSIO_API_KEY: '', STT_API_KEY: '', PADDLE_API_KEY: '', TREG_TOKEN: '', CONTEXT_DEV_API_KEY: '',
+  AGENTMAIL_API_KEY: 'simulated', AGENTMAIL_OUTBOUND_INBOX_ID: 'kerr@mail.invalid', AGENTMAIL_WEBHOOK_SECRET: MAIL_SECRET, COMPOSIO_API_KEY: '', STT_API_KEY: '', PADDLE_API_KEY: 'simulated', PADDLE_CLIENT_TOKEN: 'simulated', TREG_TOKEN: '', CONTEXT_DEV_API_KEY: '',
   OWNER_PHONE_NUMBER: '+14155550100', OWNER_EMAIL: 'owner@mail.invalid', OWNER_NAME: 'Owner', DASHBOARD_TOKEN: '', BACKUP_S3_URL: '', BACKUP_S3_KEY: '', BACKUP_S3_SECRET: '', BACKUP_PASSWORD: '',
   API_KEY_PEPPER: secret(), WEBHOOK_SIGNING_SECRET: secret(), JWT_SIGNING_KEY: '', ENCRYPTION_KEY: '', SHOPPING: 'off',
   USER_DAILY_CALLS: '100', USER_DAILY_TASKS: '200',
@@ -333,13 +333,33 @@ const pretendApps = {
   disconnect: async () => {},
 };
 
+/* ── Paddle ─────────────────────────────────────────────── */
+
+const id = (p: string) => `${p}_${randomBytes(13).toString('hex')}`;
+const checkouts = new Map<string, { id: string; subscription_id: string | null; custom_data: { kerr_user: string }; [k: string]: unknown }>();
+const subscriptions = new Map<string, object>();
+const pretendPaddle = {
+  createTransaction: async (o: { userId: string }) => { const t = { id: id('txn'), status: 'draft', subscription_id: null, customer_id: null, custom_data: { kerr_user: o.userId }, billed_at: null, created_at: new Date().toISOString(), currency_code: 'USD' }; checkouts.set(t.id, t); return t; },
+  transaction: async (x: string) => checkouts.get(x), subscription: async (x: string) => subscriptions.get(x), payments: async () => [], invoice: async () => 'https://paddle.invalid', portal: async () => 'https://paddle.invalid', cancel: async () => {},
+};
+/** Opens the payment link from a message, as a phone would. `pays` goes on to fill in a card on Paddle's page. */
+export async function opensPayment(text: string, pays = true): Promise<string> {
+  const page = await (await fetch(local(/https:\S+\/pay\/\S+/.exec(text)![0]))).text();
+  const t = checkouts.get(/txn_\w+/.exec(page)?.[0] ?? '');
+  if (!t) throw new Error(`no payment on the page: ${page.replace(/<[^>]+>/g, ' ').slice(0, 200)}`);
+  if (pays) { const sub = { id: id('sub'), status: 'trialing', customer_id: id('ctm'), custom_data: t.custom_data, next_billed_at: new Date(Date.now() + 14 * 86400_000).toISOString(), scheduled_change: null }; subscriptions.set(sub.id, sub); t.subscription_id = sub.id; }
+  return page;
+}
+
 /* ── Curtain up ─────────────────────────────────────────── */
 
 export async function open() {
   const { config } = await import('../../src/config.ts');
-  if (config.TWILIO_AUTH_TOKEN !== TOKEN || !config.DATABASE_URL.includes('kerr-simulate-') || config.COMPOSIO_API_KEY || config.PADDLE_API_KEY || config.CONTEXT_DEV_API_KEY || config.AGENTMAIL_API_KEY !== 'simulated') throw new Error('not sealed: a real setting was loaded');
+  if (config.TWILIO_AUTH_TOKEN !== TOKEN || !config.DATABASE_URL.includes('kerr-simulate-') || config.COMPOSIO_API_KEY || config.PADDLE_API_KEY !== 'simulated' || config.CONTEXT_DEV_API_KEY || config.AGENTMAIL_API_KEY !== 'simulated') throw new Error('not sealed: a real setting was loaded');
   const { setAppsProvider } = await import('../../src/integrations/apps.ts');
   setAppsProvider(pretendApps as never);
+  const { setPaddle } = await import('../../src/billing/paddle.ts');
+  setPaddle(pretendPaddle as never);
   // The server's own request log would drown the conversations.
   const log = console.log, write = process.stdout.write.bind(process.stdout);
   process.stdout.write = ((s: string, ...r: never[]) => (typeof s === 'string' && s.startsWith('{"level":') ? true : write(s, ...r))) as typeof process.stdout.write;

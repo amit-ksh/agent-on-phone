@@ -97,6 +97,8 @@ Only you can do these:
 **Port note (this machine):** another local web server (Apache) already listens on `127.0.0.1:8080`, so run kerr with `PORT=8787 pnpm dev` (and point the tunnel at 8787: `cloudflared tunnel --url http://localhost:8787`).
 
 ## Paid plans (Paddle)
+People start or manage Pro in the dashboard, by writing UPGRADE, or by saying "upgrade" on a call. On a call the card is entered on Paddle's page on their phone, never spoken.
+
 Set `PADDLE_API_KEY` and `PADDLE_CLIENT_TOKEN` (both from Paddle > Developer tools) and restart; without them plans are off and the free plan's app and monthly limits don't apply. The product and price are sent with each checkout, so nothing has to be created in Paddle, but its default payment link must be set (Checkout > Checkout settings). `PADDLE_ENV=sandbox` is test mode: pay with 4242 4242 4242 4242, any future date, code 100.
 
 Until January the test keys are borrowed from the klarity project's Paddle account, so its name shows on the payment page. Before taking real money: an account for kerr, live keys, `PADDLE_ENV=production`, and the domain approved in Paddle. With a fixed address, also point a notification for `subscription.*` at `/webhooks/paddle` and set `PADDLE_WEBHOOK_SECRET`; without it kerr asks Paddle after a checkout, when the plan page opens, and once a day.

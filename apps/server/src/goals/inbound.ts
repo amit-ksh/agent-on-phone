@@ -13,6 +13,7 @@ import { messageUser } from '../notify/index.ts';
 import { transcribe } from '../voice/transcribe.ts';
 import { answerByButton, answerByMessage, buttonsFor, postpone, waitingApprovals } from '../orchestrator/index.ts';
 import { sendPlanLink } from '../billing/index.ts';
+import { asksForPlan } from '../billing/plan.ts';
 import { FORWARDED } from '../recipes/index.ts';
 import { note, openOffer } from '../core/chat.ts';
 import { placeCall } from '../voice/calls.ts';
@@ -126,7 +127,7 @@ async function answer(userId: string, text: string, files: InboundFile[], source
     return n ? `${command}\n${n === 1 ? 'One thing needs' : `${n} things need`} your yes.` : command;
   }
 
-  if (/^\W*(upgrade|go pro|get pro|my plan|billing|manage (my )?plan|cancel pro)\W*$/i.test(text)) return (await sendPlanLink(userId)) ? null : "Paid plans aren't available right now.";
+  if (asksForPlan(text)) return (await sendPlanLink(userId)) ? null : "Paid plans aren't available right now.";
 
   // Deleting takes a code on a page that says what will go; a message alone could be a slip.
   if (/^\W*(please )?(delete|close|remove|erase) (my |the )?(kerr )?(account|data)( please)?\W*$/i.test(text)) {

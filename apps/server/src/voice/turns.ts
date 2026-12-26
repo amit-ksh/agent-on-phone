@@ -1,3 +1,5 @@
+import { secretIn } from '../memory/index.ts';
+
 /**
  * Small rules for talking on the phone, without AI so they take no time. Twilio decides when someone has stopped
  * speaking (voice/twilio.ts); these catch what it misses.
@@ -22,6 +24,19 @@ export function wantsToEnd(t: string, offered: boolean): boolean {
 
 /** "priya at acme dot com" → "priya@acme.com", so nobody has to guess what was meant. */
 export const writeAddresses = (t: string) => t.replace(/\b([\w-]+(?:(?: dot |\.)[\w-]+)*) at ((?:[\w-]+(?: dot |\.))+[a-z]{2,})\b/gi, (_, name: string, host: string) => `${name}@${host}`.replace(/ dot /gi, '.').toLowerCase());
+
+const DIGITS: Record<string, string> = { zero: '0', oh: '0', one: '1', two: '2', three: '3', four: '4', five: '5', six: '6', seven: '7', eight: '8', nine: '9' };
+/**
+ * They are reading out a card, which kerr never takes. While they pay, pieces of one count too ("4242", "expires 12 28"),
+ * because people pause between the groups. The caller must not keep, log or pass on what was said.
+ */
+export function saysACard(t: string, paying: boolean): boolean {
+  const d = t.toLowerCase().replace(/\b(zero|oh|one|two|three|four|five|six|seven|eight|nine)\b/g, (w) => DIGITS[w]!).replace(/[,.\s]+/g, ' ').trim();
+  if (secretIn(d) === 'a card number') return true;
+  const n = d.replace(/\D/g, '').length;
+  return paying && n >= 3 && (n >= 12 || !/\p{L}/u.test(d) || /\b(card|cvv|cvc|expir\w*|security code)\b/.test(d));
+}
+export const claimsPaid = (t: string) => /^\W*(okay[ ,]*|yes[ ,]*)?((i('?ve| have|'?m| am)?|it'?s|it is|that'?s|the payment is|payment|all) )?(just )?(paid|done|finished|completed|complete|हो गया|ho gaya)( it| now| the payment)?\W*$/iu.test(t);
 
 /** Whether one text is only about things another already says. */
 export function covers(all: string, part: string): boolean {

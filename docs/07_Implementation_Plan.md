@@ -88,6 +88,7 @@ Deadline **Mon Jan 25, 2027, 5:00 PM PST**. Record on **Jan 23**; Jan 24-25 are 
 | Better calls (Dec 26): waits for finished sentences, several tasks in one call, answers on the call, "anything else?", silence | ✅ | Conversation checked with the real model; still to be tried on a real call |
 | Forwarded messages, and a reminder when an email isn't answered (Dec 26) | ✅ | Bill, invite and scam checked with the real model |
 | Billing: kerr Pro with Paddle (Dec 26) | ✅ test mode | Paid with the test card, seen as Pro after 6 s, cancelled, back to Free. Live mode needs kerr's own Paddle account |
+| Paying for Pro during a call (Dec 26): the link goes to their phone, kerr stays on the line and says when Paddle confirms it; card numbers are refused | ✅ test mode, 🔜 on a real phone | `test/billing.test.ts`, and acted out in `simulate billing` |
 | Deployment (AWS standard plan) and domain | ⬜ later | |
 
 ## Ready for real people (Dec 26)
@@ -111,7 +112,7 @@ Deadline **Mon Jan 25, 2027, 5:00 PM PST**. Record on **Jan 23**; Jan 24-25 are 
 | Finding things to buy, with a link to the shop's checkout | ✅ off by default, 🔜 Shopify id | Tests; a real search for the US and India, two checkouts opened |
 | Locked backups away from the server, and a command to get them back | ✅, 🔜 a bucket | Tests against a stand-in for S3, restore included |
 | Dockerfile, CI, Render blueprint | ✅, 🔜 first deploy | GitHub builds the image on every push |
-| Whole product acted out: 34 scenes of calls, chats, emails and dashboard with the real AI model (`simulate`), or played by hand (`simulate --play`) | ✅, 🔜 the same on a real phone | All scenes pass; see [docs/10](10_Testing_and_Demo.md#acting-it-out-calls-and-chats-without-a-phone) |
+| Whole product acted out: 35 scenes of calls, chats, emails and dashboard with the real AI model (`simulate`), or played by hand (`simulate --play`) | ✅, 🔜 the same on a real phone | All scenes pass; see [docs/10](10_Testing_and_Demo.md#acting-it-out-calls-and-chats-without-a-phone) |
 
 ## Week 2 · Dec 28-Jan 3 · Intake and worker
 - ✅ Intake call polish: several tasks, answers on the call, silence handling.

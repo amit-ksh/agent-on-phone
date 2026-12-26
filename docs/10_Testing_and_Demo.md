@@ -11,15 +11,15 @@
 Planned: relay state-machine tests with a fake WebSocket (approve, edit-then-approve, cancel, not now, unclear ×3, SMS code wrong/expired/locked, hang-up mid-call → pending); executor tests with a fake AgentMail; worker tests with a fake LLM.
 
 ## Acting it out: calls and chats without a phone
-`pnpm --filter @pah/server simulate` starts the real server on a pretend database and plays 34 scenes against it in one to two minutes: people call and write, agents ask for things, phones ring, and the real AI model answers. Only the model's settings are read from `.env`. Twilio, Gmail, Calendar and AgentMail are played by `scripts/simulate/stage.ts`, and every other connection is refused, so nothing is really called, sent or bought. It costs a little AI usage.
+`pnpm --filter @pah/server simulate` starts the real server on a pretend database and plays 35 scenes against it in one to two minutes: people call and write, agents ask for things, phones ring, and the real AI model answers. Only the model's settings are read from `.env`. Twilio, Gmail, Calendar and AgentMail are played by `scripts/simulate/stage.ts`, and every other connection is refused, so nothing is really called, sent or bought. It costs a little AI usage.
 
 | Command | What it does |
 |---|---|
 | `simulate` | Every scene, with the whole conversation written out |
 | `simulate high,review` | Only scenes whose name has one of these words |
-| `simulate --play` | You are the one on the phone: type to write or speak, `/call`, `/answer`, `/press 1`, `/agent`, `/pay`. The dashboard is at http://localhost:8791/app |
+| `simulate --play` | You are the one on the phone: type to write or speak, `/call`, `/answer`, `/press 1`, `/agent`, `/pay`, `/paid`. The dashboard is at http://localhost:8791/app |
 
-Scenes: joining by call and by WhatsApp; several tasks in one call; pauses and silence; approving, changing, cancelling, "not now", mumbling, hanging up; voicemail, busy, no answer; payments with right and wrong codes; three requests in one call; SHOW, CHANGE and old buttons; Hindi; voice notes; a reminder that really comes; kerr phoning a bakery; signing in and approving in the dashboard; forged requests and faked callers; undelivered messages.
+Scenes: joining by call and by WhatsApp; several tasks in one call; pauses and silence; approving, changing, cancelling, "not now", mumbling, hanging up; voicemail, busy, no answer; payments with right and wrong codes; paying for Pro during a call; three requests in one call; SHOW, CHANGE and old buttons; Hindi; voice notes; a reminder that really comes; kerr phoning a bakery; signing in and approving in the dashboard; forged requests and faked callers; undelivered messages.
 
 Run it after changing calls, messages or anything the AI is told. The AI answers a little differently each time, so read the conversations too. What it can't show: how the voices sound, how well speech is understood, delays on a real line, and real delivery by WhatsApp and Gmail.
 

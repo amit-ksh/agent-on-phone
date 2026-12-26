@@ -1,6 +1,7 @@
 import { beforeEach, test } from 'node:test';
 import assert from 'node:assert/strict';
 import { createHmac } from 'node:crypto';
+import { EventEmitter } from 'node:events';
 
 process.env.NODE_ENV = 'test';
 process.env.PUBLIC_BASE_URL = 'https://example.test';
@@ -17,7 +18,10 @@ const { setPaddle, signedByPaddle } = await import('../src/billing/paddle.ts');
 const { isPro, subscriptionOf } = await import('../src/billing/plan.ts');
 const { checkPayment, billingView, invoiceUrl, portalUrl, registerBillingJobs, sendPlanLink, startCheckout } = await import('../src/billing/index.ts');
 const { callsLeft, checkApps, checkTasks } = await import('../src/core/limits.ts');
-const { recordCall } = await import('../src/voice/calls.ts');
+const { getCall, issueRelayPass, recordCall } = await import('../src/voice/calls.ts');
+const { handleRelaySocket } = await import('../src/voice/relay.ts');
+const { claimsPaid, saysACard } = await import('../src/voice/turns.ts');
+const { heardOnWhatsApp } = await import('../src/orchestrator/index.ts');
 const { createTask } = await import('../src/agent/tasks.ts');
 const { recentChat } = await import('../src/core/chat.ts');
 const { drainJobs } = await import('../src/jobs/queue.ts');
@@ -131,4 +135,73 @@ test('the link sent to the phone opens the payment page, once it is theirs, and 
   assert.ok(!recentChat('usr_ann').some((s) => /pay\/[\w-]{20}/.test(s.text)), 'the link is not kept in the chat');
   assert.equal((await app.inject({ url: '/pay/guess' })).statusCode, 410);
   await app.close();
+});
+
+/* ── Paying during a call ── */
+
+async function phone(direction: 'inbound' | 'outbound' = 'outbound') {
+  const sent: string[] = [];
+  const ws = Object.assign(new EventEmitter(), { OPEN: 1, readyState: 1, send(x: string) { const m = JSON.parse(x); sent.push(m.token ?? m.type); }, close() {} });
+  handleRelaySocket(ws as never);
+  const id = recordCall({ direction, purpose: 'intake', userId: 'usr_ann' });
+  const send = async (m: object) => { ws.emit('message', JSON.stringify(m)); await new Promise((x) => setTimeout(x, 30)); return sent.at(-1) ?? ''; };
+  await send({ type: 'setup', customParameters: { pass: issueRelayPass(id) } });
+  return { id, sent, say: (voicePrompt: string) => send({ type: 'prompt', voicePrompt, last: true }), press: (digit: string) => send({ type: 'dtmf', digit }), hangUp: () => ws.emit('close') };
+}
+
+test('someone can pay during a call, and hears it once Paddle says so', async () => {
+  heardOnWhatsApp('usr_ann');
+  const c = await phone();
+  assert.match(await c.say('Upgrade me to Pro'), /\$12 a month, and the first 14 days are free\. I've sent a payment link/);
+  assert.equal(all("SELECT 1 FROM kv WHERE key LIKE 'pay:%'").length, 1);
+  assert.match(await c.say("I've paid"), /link was opened/);
+  await startCheckout('usr_ann'); // the link was opened
+  const next = one<{ s: number }>("SELECT (julianday(run_at) - julianday('now')) * 86400 s FROM jobs WHERE kind = 'billing.check'")!.s;
+  assert.ok(next < 4, `asked sooner while they wait: ${next} s`);
+  assert.match(await c.say('It is done'), /can't see it yet/);
+  assert.match(await c.say('okay'), /Take your time/);
+  pay();
+  run("UPDATE jobs SET run_at = ? WHERE kind = 'billing.check'", now());
+  await drainJobs(['billing.check']);
+  assert.match(c.sent.at(-1)!, /you're on Pro now, free for 14 days and then \$12 a month.*anything else/);
+  assert.match(await c.say('No thanks'), /^Okay\. Goodbye!$/);
+  c.hangUp();
+});
+
+test('a card number is refused on a call, by voice and by key, and kept nowhere', async () => {
+  const c = await phone();
+  await c.say('upgrade');
+  for (const said of ['4242 4242 4242 4242', 'four two four two', 'it expires 12 28', 'the CVV is one two three']) assert.match(await c.say(said), /don't tell me your card number.*payment page/, said);
+  const before = c.sent.length;
+  for (const d of '42424242') await c.press(d);
+  assert.equal(c.sent.length, before + 1, 'said once, not for each key');
+  const kept = getCall(c.id)!.transcript_json;
+  assert.ok(!/4242|four two|12 28|pressed/.test(kept), kept);
+  assert.match(kept, /a card number, not kept/);
+  c.hangUp();
+  const other = await phone();
+  assert.match(await other.say('My card is 4242-4242-4242-4242'), /I never need it/);
+  other.hangUp();
+});
+
+test('changing their mind ends the wait, and an incoming call says nothing about their plan', async () => {
+  const c = await phone();
+  await c.say('upgrade');
+  assert.match(await c.say('Never mind'), /works for an hour/);
+  pay(); await checkPayment('usr_ann', TXN);
+  assert.ok(!/on Pro/.test(c.sent.at(-1)!), 'they are told by message');
+  c.hangUp();
+  const own = await phone('inbound');
+  assert.match(await own.say('upgrade'), /^I've sent a link for your plan.*call me back/);
+  own.hangUp();
+  const mine = await phone();
+  assert.match(await mine.say('my plan'), /You're on Pro\. I've sent a link/);
+  mine.hangUp();
+});
+
+test('other numbers are not taken for a card', () => {
+  for (const s of ['call me at 98200 00037', 'remind me at 4 30 on the 12th', 'my order is 1234']) assert.ok(!saysACard(s, false), s);
+  assert.ok(!saysACard('remind me in 20 minutes', true));
+  for (const s of ['done', "It's done", 'I have paid', 'okay, paid', "I'm done", 'payment completed']) assert.ok(claimsPaid(s), s);
+  for (const s of ['done with the shopping list', 'have you paid', 'is it done?']) assert.ok(!claimsPaid(s), s);
 });

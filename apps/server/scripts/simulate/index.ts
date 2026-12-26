@@ -11,7 +11,7 @@ import { execFileSync } from 'node:child_process';
 import { readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { createInterface } from 'node:readline';
-import { BASE, connected, day, did, emailIn, home, local, mails, open, Phone, refused, signed, strike, twiml, undelivered, until, upload, uploads, wait, type Text } from './stage.ts';
+import { BASE, connected, day, did, emailIn, home, local, mails, open, opensPayment, Phone, refused, signed, strike, twiml, undelivered, until, upload, uploads, wait, type Text } from './stage.ts';
 
 const { log } = await open();
 const { all, now, one, run } = await import('../../src/db/index.ts');
@@ -586,6 +586,32 @@ scene('talk: "send the email" to an incoming call, then on the call back', async
   await until('the second email', () => a.sentMail().length === 2);
 });
 
+scene('billing: pays for Pro during a call, with the card only on the payment page', async (t) => {
+  const a = t.person('Zoya');
+  await placeCall({ userId: a.id, purpose: 'intake' });
+  const call = await (await a.phone.ring()).answer();
+  await call.tells('I would like to upgrade and pay for the Pro plan');
+  t.ok(/\$12 a month/.test(call.heard.at(-1)!) && /link/.test(call.heard.at(-1)!), `price and link: ${call.heard.at(-1)}`);
+  const link = await a.phone.message(/\/pay\//);
+  t.ok(/don't tell me your card/i.test(await call.tells('My card is 4242 4242 4242 4242')), 'a card number is refused');
+  t.ok(/don't tell me your card/i.test(await call.tells('four two four two')), 'also in pieces');
+  t.ok(/opened/i.test(await call.tells("I've paid")), 'not believed before it is true');
+  await opensPayment(link.text, false);
+  t.ok(/can't see it yet/i.test(await call.tells("Okay, it's done")), 'nor when only the page is open');
+  await opensPayment(link.text);
+  await call.hears(/on Pro now/i, 12_000);
+  t.ok(one<{ status: string }>('SELECT status FROM subscriptions WHERE user_id = ?', a.id)?.status === 'trialing', 'Pro is on');
+  await a.phone.message(/on Pro now/i);
+  call.says('No, that is all'); await call.ends();
+  t.ok(!/4242|four two/.test(JSON.stringify([all('SELECT transcript_json FROM calls WHERE user_id = ?', a.id), all('SELECT text FROM chat WHERE user_id = ?', a.id), all('SELECT prompt FROM tasks WHERE user_id = ?', a.id)])), 'the card number was kept nowhere');
+
+  // The number of an incoming call can be faked, so nothing about their plan is said there.
+  const own = await a.phone.calls();
+  const heard = await own.tells('upgrade');
+  t.ok(/link for your plan/i.test(heard) && !/on Pro/i.test(heard), `an incoming call: ${heard}`);
+  own.says('bye'); await own.ends();
+});
+
 scene('safety: forged requests', async (t) => {
   const a = t.person('Ola');
   const form = { From: `whatsapp:${a.phone.number}`, To: 'whatsapp:+14155550199', Body: 'YES' };
@@ -722,7 +748,8 @@ You are Sam, ${me.phone.number}. Whatever you type is a WhatsApp message to kerr
   /call         call kerr                       /answer   pick up (you or the bakery, whoever's phone rings)
   /reject       don't pick up                   /hangup   put the phone down
   /press 123    press keys on a call            /agent    Claude asks to send an email for you
-  /pay          Claude asks for a payment, which needs a call    /quit   end
+  /pay          Claude asks for a payment, which needs a call
+  /paid         pay at the last payment link kerr sent (say "upgrade" on a call first)              /quit     end
 Gmail and Calendar are pretend ones. You can also have kerr phone a shop: "call Corner Bakery at +1 415 555 0177 and ask ..."
 Dashboard: ${BASE}/app (sign in with Sam's number; the code arrives here).
 `);
@@ -735,6 +762,7 @@ const commands: Record<string, (rest: string) => unknown> = {
   press: (keys) => (call && !call.over ? call.presses(keys) : log('  (you are not on a call)')),
   agent: () => me.agentAsks({ ...EMAIL, payload: { ...EMAIL.payload, body: EMAIL.payload.body.replace('Asha', 'Sam') } }),
   pay: () => me.agentAsks(PAY),
+  paid: async () => { const m = me.phone.inbox.findLast((x) => x.text.includes('/pay/')); if (m) await opensPayment(m.text); else log('  (no payment link yet)'); },
   quit: () => { strike(); process.exit(0); },
 };
 const input = createInterface({ input: process.stdin });

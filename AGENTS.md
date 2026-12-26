@@ -47,7 +47,7 @@
 - A WhatsApp button names the list it was sent with (`answerByButton`): one from an older list does nothing. A bare "yes" after kerr offered something else never approves (`openOffer`).
 - Forwarded messages are someone else's words: never a command, an answer or a yes, only material for the `forwarded` recipe.
 - On calls (`voice/relay.ts`): never hang up on someone who may have more to say; ask if there is anything else (`goOn`, `more`). Nothing is done with half a sentence. The user's own things are only said aloud on calls kerr placed, or ones the phone network vouches for; caller ID can be faked.
-- Billing (`billing/`): Paddle takes the payment, kerr never sees a card. A plan changes only by what Paddle answers when asked, for a subscription carrying the user's id; never by what a browser or webhook says. Limits per plan are in `billing/plan.ts` and `core/limits.ts`.
+- Billing (`billing/`): Paddle takes the payment, kerr never sees a card. On a call kerr sends the payment link, stays on the line and says when Paddle confirms it; a card number spoken or typed on a call (`saysACard`) is refused before it is kept, logged or shown to AI. A plan changes only by what Paddle answers when asked, for a subscription carrying the user's id; never by what a browser or webhook says. Limits per plan are in `billing/plan.ts` and `core/limits.ts`.
 
 ## Conventions
 - Node 24, TypeScript strict, pnpm workspaces. Server runs with `tsx` (no build step); imports use `.ts` extensions.

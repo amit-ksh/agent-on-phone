@@ -17,5 +17,7 @@ const PAID = ['trialing', 'active', 'past_due'];
 export const isPro = (userId: string) => PAID.includes(subscriptionOf(userId)?.status ?? '');
 export const planOf = (userId: string) => PLANS[isPro(userId) ? 'pro' : 'free'];
 export const billingOn = () => !!config.PADDLE_API_KEY && !!config.PADDLE_CLIENT_TOKEN;
+/** The whole message asks for the plan: "upgrade", "go pro", "my plan". The same words work in a chat and on a call. */
+export const asksForPlan = (text: string) => /^\W*(please |i want to |i'd like to |can i )?(upgrade( me)?( to (kerr )?pro)?|go pro|get pro|my plan|billing|manage (my )?plan|cancel pro)( please)?\W*$/i.test(text);
 /** Said when a limit of the free plan is reached. */
 export const upgradeHint = (userId: string) => (billingOn() && !isPro(userId) ? ' Reply UPGRADE for more with Pro.' : '');

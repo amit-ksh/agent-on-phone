@@ -8,6 +8,7 @@ import { audit, now, one, run } from '../db/index.ts';
 import { page } from '../integrations/connect.ts';
 import { enqueue, enqueueOnce, registerJob } from '../jobs/queue.ts';
 import { messageUser } from '../notify/index.ts';
+import { onLiveCall, paidOnCall } from '../voice/live.ts';
 import { paddle, signedByPaddle, type PaddleSubscription } from './paddle.ts';
 import { billingOn, isPro, planOf, PLANS, PRO, subscriptionOf } from './plan.ts';
 
@@ -18,6 +19,8 @@ import { billingOn, isPro, planOf, PLANS, PRO, subscriptionOf } from './plan.ts'
  * subscription that carries this user's id. It works without webhooks (there is no fixed address yet); one only makes it faster.
  */
 const CHECK_EVERY_S = 10;
+/** Someone waiting on the phone hears it sooner. */
+const checkAgainIn = (userId: string) => (onLiveCall(userId) ? 3 : CHECK_EVERY_S);
 const CHECK_FOR_MS = 45 * 60_000;
 const STALE_MS = 10 * 60_000;
 const MONTH_MS = 30 * 24 * 3600_000;
@@ -38,7 +41,7 @@ export async function startCheckout(userId: string): Promise<{ transaction_id: s
     try { ({ id } = await paddle().createTransaction({ userId, customerId: before?.customer_id, trial: !before })); }
     catch (e) { console.error('[billing]', (e as Error).message); throw new ApiError(502, 'billing_failed', "The payment page couldn't be opened. Please try again in a minute."); }
     run('INSERT OR REPLACE INTO kv (key, value) VALUES (?, ?)', checkoutKey(userId), JSON.stringify({ id, at: Date.now() }));
-    enqueue('billing.check', { userId, transactionId: id, until: Date.now() + CHECK_FOR_MS }, { delaySeconds: CHECK_EVERY_S, maxAttempts: 3 });
+    enqueue('billing.check', { userId, transactionId: id, until: Date.now() + CHECK_FOR_MS }, { delaySeconds: checkAgainIn(userId), maxAttempts: 3 });
   }
   return { transaction_id: id, client_token: config.PADDLE_CLIENT_TOKEN!, environment: config.PADDLE_ENV };
 }
@@ -52,6 +55,13 @@ export async function checkPayment(userId: string, transactionId: string): Promi
   if (!t.subscription_id) return false;
   save(await paddle().subscription(t.subscription_id));
   return isPro(userId);
+}
+
+/** "I've paid", said on a call: asks Paddle about the page they opened. Null when they haven't opened it yet. */
+export async function checkOpenPayment(userId: string): Promise<boolean | null> {
+  if (isPro(userId)) return true;
+  const open = one<{ value: string }>('SELECT value FROM kv WHERE key = ?', checkoutKey(userId));
+  return open ? checkPayment(userId, (JSON.parse(open.value) as { id: string }).id) : null;
 }
 
 /** Keeps what Paddle says about a subscription, for the user it was made for. */
@@ -69,6 +79,8 @@ function save(s: PaddleSubscription) {
   if (is) run('DELETE FROM kv WHERE key = ?', checkoutKey(userId));
   if (is === was) return;
   audit({ userId, event: is ? 'plan.started' : 'plan.ended', actor: 'system', detail: { status: s.status } });
+  // Said at once if they are on the phone, and written down as well.
+  if (is) paidOnCall(userId, `It went through: you're on Pro now${s.status === 'trialing' ? `, free for ${PRO.trialDays} days and then ${PRO.price} a month` : ''}. You have ${PLANS.pro.calls} calls a month and can connect any app.`);
   void messageUser(userId, is ? `kerr: you're on Pro now${s.status === 'trialing' ? `, free for ${PRO.trialDays} days` : ''}. You have ${PLANS.pro.calls} calls a month and can connect any app.`
     : `kerr: your Pro plan has ended, so you're on Free. Everything I know is still here.`, { subject: is ? "You're on kerr Pro" : 'Your Pro plan ended' }).catch(() => {});
 }
@@ -121,16 +133,17 @@ const LINK_MS = 60 * 60_000;
 const linkKey = (token: string) => `pay:${createHash('sha256').update(token).digest('hex')}`;
 
 /** Sends a private link to pay for Pro, or to manage it for someone who already has it. False when billing is off. */
-export async function sendPlanLink(userId: string): Promise<boolean> {
+export async function sendPlanLink(userId: string): Promise<'pay' | 'manage' | false> {
   if (!billingOn()) return false;
   const token = randomBytes(24).toString('base64url'), path = `/pay/${token}`;
   run("DELETE FROM kv WHERE key LIKE 'pay:%' AND json_extract(value, '$.expires') < ?", Date.now());
   run('INSERT INTO kv (key, value) VALUES (?, ?)', linkKey(token), JSON.stringify({ userId, expires: Date.now() + LINK_MS }));
   const url = config.PUBLIC_BASE_URL ? publicUrl(path) : `http://localhost:${config.PORT}${path}`;
   const s = subscriptionOf(userId);
-  await messageUser(userId, isPro(userId) ? `kerr: change your card or cancel Pro here: ${url}\nThe link is only for you and works for an hour.`
+  const has = isPro(userId);
+  await messageUser(userId, has ? `kerr: change your card or cancel Pro here: ${url}\nThe link is only for you and works for an hour.`
     : `kerr: Pro is ${PRO.price} a month${s ? '' : `, free for the first ${PRO.trialDays} days`}: ${PLANS.pro.calls} calls a month and any app. Start here: ${url}\nThe link is only for you and works for an hour.`, { subject: 'Your kerr plan' });
-  return true;
+  return has ? 'manage' : 'pay';
 }
 
 const payPage = (nonce: string, o: { transaction: string; token: string; environment: string; trial: boolean }) => page('kerr Pro',
@@ -142,7 +155,7 @@ const o = ${JSON.stringify(o).replace(/</g, '\\u003c')}, done = document.getElem
 const open = () => Paddle.Checkout.open({ transactionId: o.transaction });
 if (window.Paddle) {
   if (o.environment !== 'production') Paddle.Environment.set('sandbox');
-  Paddle.Initialize({ token: o.token, eventCallback: (e) => { if (e.name === 'checkout.completed') { go.remove(); done.textContent = "Thank you! I'll message you as soon as Pro is on. You can close this page."; } } });
+  Paddle.Initialize({ token: o.token, eventCallback: (e) => { if (e.name === 'checkout.completed') { go.remove(); done.textContent = "Thank you! I'll tell you as soon as Pro is on. You can close this page."; } } });
   go.onclick = open; open();
 } else { go.disabled = true; done.textContent = "The payment page couldn't load. Check your connection and reload."; }
 </script>`);
@@ -182,7 +195,7 @@ export function registerBillingJobs() {
   /** After a checkout was opened: has it been paid? */
   registerJob('billing.check', async (p: { userId: string; transactionId: string; until: number }) => {
     if (await checkPayment(p.userId, p.transactionId)) return;
-    if (Date.now() < p.until) enqueue('billing.check', p, { delaySeconds: CHECK_EVERY_S, maxAttempts: 3 });
+    if (Date.now() < p.until) enqueue('billing.check', p, { delaySeconds: checkAgainIn(p.userId), maxAttempts: 3 });
   });
   registerJob('billing.sync', async ({ subscriptionId }: { subscriptionId: string }) => save(await paddle().subscription(subscriptionId)));
   /** Once a day, so a renewal, a failed card or a cancellation is noticed even without webhooks. */
