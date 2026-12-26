@@ -11,7 +11,7 @@
 Planned: relay state-machine tests with a fake WebSocket (approve, edit-then-approve, cancel, not now, unclear ×3, SMS code wrong/expired/locked, hang-up mid-call → pending); executor tests with a fake AgentMail; worker tests with a fake LLM.
 
 ## Acting it out: calls and chats without a phone
-`pnpm --filter @pah/server simulate` starts the real server on a pretend database and plays 39 scenes against it in one to two minutes: people call and write, agents ask for things, phones ring, and the real AI model answers. Only the model's settings are read from `.env`. Twilio, Gmail, Calendar and AgentMail are played by `scripts/simulate/stage.ts`, and every other connection is refused, so nothing is really called, sent or bought. It costs a little AI usage.
+`pnpm --filter @pah/server simulate` starts the real server on a pretend database and plays 46 scenes against it in one to two minutes: people call and write, agents ask for things, phones ring, and the real AI model answers. Only the model's settings are read from `.env`. Twilio, Gmail, Calendar and AgentMail are played by `scripts/simulate/stage.ts`, and every other connection is refused, so nothing is really called, sent or bought. It costs a little AI usage.
 
 | Command | What it does |
 |---|---|
@@ -19,7 +19,7 @@ Planned: relay state-machine tests with a fake WebSocket (approve, edit-then-app
 | `simulate high,review` | Only scenes whose name has one of these words |
 | `simulate --play` | You are the one on the phone: type to write or speak, `/call`, `/answer`, `/press 1`, `/agent`, `/pay`, `/paid`. The dashboard is at http://localhost:8791/app |
 
-Scenes: joining by call and by WhatsApp; several tasks in one call; pauses and silence; approving, changing, cancelling, "not now", mumbling, hanging up; voicemail, busy, no answer; payments with right and wrong codes; paying for Pro during a call; three requests in one call; SHOW, CHANGE and old buttons; Hindi; voice notes; a reminder that really comes; kerr phoning a bakery; signing in and approving in the dashboard; forged requests and faked callers; undelivered messages.
+Scenes: joining by call and by WhatsApp; several tasks in one call; pauses and silence; approving, changing, cancelling, "not now", mumbling, hanging up; voicemail, busy, no answer; payments with right and wrong codes; paying for Pro during a call; three requests in one call; SHOW, CHANGE and old buttons; Hindi; voice notes; a reminder that really comes; kerr phoning a bakery; signing in and approving in the dashboard; forged requests and faked callers; undelivered messages; going from the chat to a call and typing during it; hanging up halfway; email answered by email; ringing back after a missed call; the demo for someone new. At the end it says how long people waited for answers on calls.
 
 Run it after changing calls, messages or anything the AI is told. The AI answers a little differently each time, so read the conversations too. What it can't show: how the voices sound, how well speech is understood, delays on a real line, and real delivery by WhatsApp and Gmail.
 
@@ -32,7 +32,7 @@ Run it after changing calls, messages or anything the AI is told. The AI answers
 | High risk | Wrong code, expired code, correct code, code by keypad |
 | Email | Send, bounce, reply received, malicious reply (injection text), reply from spoofed sender |
 | Agents | MCP request from Claude, REST request, webhook result verified, revoked key, policy limit exceeded |
-| Latency | End of user speech → first assistant audio, 20 samples, report p50/p90 |
+| Latency | End of user speech → first assistant audio, 20 samples, with `calls:speed` for our part and a stopwatch for the whole |
 
 ## Demo script (under 3 minutes)
 | Time | Shot |
@@ -51,6 +51,7 @@ Rules: live call in the first 15 seconds, scripted, no dead air; record phone au
 - [ ] Text description: what, who, how it uses Twilio
 - [ ] Public repo, MIT license visible at the top
 - [ ] Demo video < 3 min, public on YouTube
+- [ ] Tell judges they can call and say "show me": two minutes, no account, app or WhatsApp needed
 - [ ] Phone number judges can dial + hosted "call me" trigger; any login details
 - [ ] Architecture write-up (adapt docs/02)
 - [ ] Re-check judging criteria and rules on https://twilio.devpost.com/ (our fetcher got 403)

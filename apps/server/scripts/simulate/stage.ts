@@ -77,6 +77,8 @@ const attr = (xml: string, name: string) => { const m = new RegExp(`\\b${name}="
 
 export interface Text { text: string; via: 'whatsapp' | 'sms'; buttons: { title: string; id: string }[]; template?: string; sid: string; report?: string }
 export const twiml: string[] = [];
+/** How long people waited for the first word of each answer on a call. */
+export const waits: number[] = [];
 const sent = new Map<string, string>();
 const phones = new Map<string, Phone>();
 export const phoneAt = (n: string) => phones.get(n);
@@ -160,6 +162,8 @@ export class Line {
   keys = '';
   over = false;
   private seen = 0;
+  private part = '';
+  private asked = 0;
   private started = Date.now();
   private ws?: WebSocket;
   private constructor(readonly phone: Phone, public xml: string, readonly sid: string, private done?: (seconds: number) => void) {}
@@ -183,8 +187,14 @@ export class Line {
     const ws = this.ws = new WebSocket(url);
     await new Promise<void>((ok, no) => { ws.onopen = () => ok(); ws.onerror = () => no(new Error("the call line didn't open")); });
     ws.onmessage = (e) => {
-      const m = JSON.parse(String(e.data)) as { type: string; token?: string; digits?: string };
-      if (m.type === 'text') { this.hear(m.token ?? ''); this.event('agentSpeaking', 'on'); setTimeout(() => this.event('agentSpeaking', 'off'), 150); }
+      const m = JSON.parse(String(e.data)) as { type: string; token?: string; last?: boolean; digits?: string };
+      if (m.type === 'text') {
+        // An answer comes in parts, spoken as they arrive; here it is read as one.
+        if (this.asked && m.token) { waits.push(Date.now() - this.asked); this.asked = 0; }
+        this.part += m.token ?? '';
+        this.event('agentSpeaking', 'on');
+        if (m.last !== false) { this.spoken(); setTimeout(() => this.event('agentSpeaking', 'off'), 150); }
+      }
       if (m.type === 'sendDigits') { this.keys += m.digits; this.phone.story.push(`  kerr presses ${m.digits}`); }
       if (m.type === 'end') { ws.close(); void this.ended(); }
     };
@@ -192,12 +202,14 @@ export class Line {
     const parameters = Object.fromEntries([...xml.matchAll(/<Parameter name="([^"]*)" value="([^"]*)"\/>/g)].map((m) => [unesc(m[1]!), unesc(m[2]!)]));
     this.send({ type: 'setup', sessionId: sid('VX'), callSid: this.sid, from: this.phone.number, to: KERR, customParameters: parameters });
   }
+  private spoken() { const t = this.part.trim(); this.part = ''; this.hear(t); }
   private hear(t: string) { if (!t) return; this.heard.push(t); this.phone.story.push(`  kerr: ${t}`); }
   private send(m: object) { if (this.ws?.readyState === WebSocket.OPEN) this.ws.send(JSON.stringify(m)); }
   private event(name: string, value: string) { this.send({ type: 'info', name, value }); }
   private async ended() {
     if (this.over) return;
     this.over = true;
+    if (this.part) this.spoken();
     this.phone.story.push('  (call ends)');
     const r = await signed('/voice/connect-action', { CallSid: this.sid, SessionStatus: 'completed' }).catch(() => null);
     if (r) twiml.push(r.body);
@@ -216,7 +228,9 @@ export class Line {
     }, ms).catch((e: Error) => { throw new Error(`${e.message}; heard: ${this.heard.slice(from).join(' | ') || 'nothing'}`); });
   }
   says(text: string) {
+    if (this.part) this.spoken();
     this.seen = this.heard.length;
+    this.asked = Date.now();
     this.phone.story.push(`  ${this.phone.owner}: ${text}`);
     this.event('clientSpeaking', 'on');
     this.send({ type: 'prompt', voicePrompt: text, lang: 'en-US', last: true });
@@ -282,7 +296,7 @@ export function upload(bytes: Uint8Array, type: string, name?: string) {
   media.set(url, { bytes, type, name });
   return { url, type };
 }
-export const mails: { to: string; subject: string; text: string }[] = [];
+export const mails: { to: string; subject: string; text: string; /** The email it answers. */ answers?: string }[] = [];
 const webFetch = globalThis.fetch;
 globalThis.fetch = async (input, init) => {
   const url = typeof input === 'string' ? input : input instanceof URL ? input.href : input.url;
@@ -291,9 +305,10 @@ globalThis.fetch = async (input, init) => {
   if (file) return new Response(new Uint8Array(file.bytes), { headers: { 'content-type': file.type, ...(file.name ? { 'content-disposition': `attachment; filename="${encodeURIComponent(file.name)}"` } : {}) } });
   if (host === 'messaging.twilio.com') return new Response('{"success":true}', { status: 200 });
   if (host.endsWith('agentmail.to')) {
-    if (!/\/messages\/send$/.test(new URL(url).pathname)) return new Response('{}', { status: 404 });
+    const reply = /\/messages\/([^/]+)\/reply$/.exec(new URL(url).pathname);
+    if (!reply && !/\/messages\/send$/.test(new URL(url).pathname)) return new Response('{}', { status: 404 });
     const b = JSON.parse(String(init?.body ?? (input instanceof Request ? await input.text() : '{}'))) as { to: string[]; subject: string; text: string };
-    mails.push({ to: b.to[0]!, subject: b.subject, text: b.text });
+    mails.push({ to: b.to[0]!, subject: b.subject ?? '', text: b.text, ...(reply ? { answers: reply[1]! } : {}) });
     return Response.json({ message_id: sid('m'), thread_id: sid('t') });
   }
   return webFetch(input, init);

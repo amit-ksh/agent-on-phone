@@ -27,11 +27,14 @@ export const callsLeft = (userId: string) => userId === OWNER_ID || (count(CALLS
 /** How many people kerr phones regularly for one user (goals/checkins.ts). */
 export const peopleToCall = (userId: string) => (userId === OWNER_ID || !billingOn() ? PLANS.pro.people : planOf(userId).people);
 
+/** Gmail, Calendar, Drive and the rest of Google are one account to people, so they count as one app. */
+const accountOf = (app: string) => (app === 'gmail' || app.startsWith('google') ? 'google' : app);
+
 /** Throws when connecting one more app is more than the plan allows. */
 export function checkApps(userId: string, app: string, connected: string[]) {
-  const { apps, name } = planOf(userId), have = new Set(connected);
-  if (userId === OWNER_ID || !billingOn() || apps === null || have.has(app) || have.size < apps) return;
-  throw new ApiError(402, 'plan_limit', `The ${name} plan connects ${apps} apps, and you have ${have.size}. Disconnect one first, or get Pro for all of them.${upgradeHint(userId)}`);
+  const { apps, name } = planOf(userId), have = new Set(connected.map(accountOf));
+  if (userId === OWNER_ID || !billingOn() || apps === null || have.has(accountOf(app)) || have.size < apps) return;
+  throw new ApiError(402, 'plan_limit', `The ${name} plan connects ${apps} apps, and you have ${have.size}. All of Google counts as one. Disconnect one first, or get Pro for all of them.${upgradeHint(userId)}`);
 }
 
 export const userCount = () => count('SELECT COUNT(*) n FROM users');

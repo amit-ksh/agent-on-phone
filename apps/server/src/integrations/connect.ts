@@ -53,7 +53,7 @@ export async function offerConnect(userId: string, toolkits: string | string[], 
     ? `to ${why}, sign in once to the one you use:\n${wanted.map((t, i) => `${appName(t)}: ${urls[i]}`).join('\n')}\nBoth are free and one is enough. The links work once, ${once}.`
     : why ? `to ${why}, sign in to ${appName(app)} once: ${urls[0]}\nIt's free. The link works once, ${once}.${other ? ` If you use ${appName(other)} instead, just tell me.` : ''}`
       : `tap to sign in to ${appName(app)}: ${urls[0]}\nThe link works once, ${once}.`;
-  const channel = await messageUser(userId, `kerr: ${text}`, { subject: `Connect ${appNames(wanted)}` });
+  const channel = await messageUser(userId, `kerr: ${text}`, { subject: `Connect ${appNames(wanted)}`, usual: true });
   return { url: urls[0]!, channel };
 }
 

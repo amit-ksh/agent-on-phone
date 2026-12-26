@@ -165,7 +165,7 @@ export async function sendApprovalCode(id: string) {
   run('UPDATE approvals SET sms_code_hash = ?, sms_code_expires_at = ?, sms_code_attempts = 0 WHERE id = ?', codeHash(id + a.action_hash, code), new Date(Date.now() + 5 * 60_000).toISOString(), id);
   // On WhatsApp's template if it has been quiet for a day; otherwise a normal message, with email as the fallback.
   if (config.TWILIO_TEMPLATE_CODE && !whatsAppOpen(user.id)) { try { return await codeToPhone(user.id, code, code); } catch { /* use the normal way */ } }
-  await messageUser(user.id, `kerr code: ${code}. Read it to your assistant to approve. Never share it with anyone else.`, { subject: 'Your kerr code' });
+  await messageUser(user.id, `kerr code: ${code}. Read it to your assistant to approve. Never share it with anyone else.`, { subject: 'Your kerr code', usual: true });
 }
 
 export function checkSmsCode(id: string, code: string): 'ok' | 'wrong' | 'expired' | 'locked' {

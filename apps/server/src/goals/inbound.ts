@@ -9,7 +9,7 @@ import { agentmail } from '../executors/email.ts';
 import { ApiError } from '../core/errors.ts';
 import { getUser } from '../core/users.ts';
 import { enqueue, registerJob } from '../jobs/queue.ts';
-import { messageUser } from '../notify/index.ts';
+import { answeringOn, askedFrom, messageUser, type Where } from '../notify/index.ts';
 import { transcribe } from '../voice/transcribe.ts';
 import { answerByButton, answerByMessage, buttonsFor, postpone, waitingApprovals } from '../orchestrator/index.ts';
 import { sendPlanLink } from '../billing/index.ts';
@@ -17,6 +17,7 @@ import { asksForPlan } from '../billing/plan.ts';
 import { FORWARDED } from '../recipes/index.ts';
 import { unblock } from '../signup/index.ts';
 import { note, openOffer } from '../core/chat.ts';
+import { wroteOnCall } from '../voice/live.ts';
 import { placeCall } from '../voice/calls.ts';
 import { switchApp } from '../integrations/connect.ts';
 import { answerSetup, goalAsking, goalCommand } from './index.ts';
@@ -91,6 +92,19 @@ const ACK_AFTER_SECONDS = 10;
 export async function handleUserMessage(...a: Parameters<typeof answer>): Promise<string | null> {
   try { return await answer(...a); } catch (e) { if (e instanceof ApiError) return e.message; throw e; } // a limit, said plainly
 }
+/** The same, with the answer sent back to where they wrote. */
+export const answerMessage = (where: Where | undefined, ...a: Parameters<typeof answer>) => answeringOn(a[0], where, async () => {
+  const text = await handleUserMessage(...a);
+  if (text) await messageUser(a[0], text).catch(() => {});
+});
+
+/**
+ * They want to talk now. "Call me when it's done" and "call me tomorrow at nine" are something else: those are work to do,
+ * not a call at once.
+ */
+const CALL_ME = /^\W*(?:(?:hey|hi|kerr|please|can you|could you|just|ok|okay|yes)\W+)*(?:call|phone|ring) me(?: back| up)?(?:\W+(?:now|please|right now|right away|asap|instead|then|quickly|thanks|(?:about|for|regarding) (?<about>.{2,80})))*\W*$/i;
+const NOT_NOW = /\b(tomorrow|tonight|later|when|once|after|before|every|if|until|at \d|in (?:\d|an?|half)|on (?:mon|tues|wednes|thurs|fri|satur|sun)day|(?:mon|tues|wednes|thurs|fri|satur|sun)day|morning|evening|noon|midnight)\b/i;
+export const wantsACall = (t: string) => CALL_ME.test(t) && !NOT_NOW.test(t);
 
 export interface HowSent { /** Written down from a voice message by AI. */ spoken?: boolean; /** The id of the button they tapped. */ button?: string; /** Someone else's words, passed on. */ forwarded?: boolean }
 
@@ -142,7 +156,7 @@ async function answer(userId: string, text: string, files: InboundFile[], source
     return `You can delete your account and everything I know about you${config.PUBLIC_BASE_URL ? ` here: ${publicUrl('/app/account?tab=data')}` : ' in your dashboard, under Account, "Your data"'}\nSign in with this number. You can also download a copy there first.`;
   }
 
-  if (/^\s*call me\b/i.test(text)) {
+  if (wantsACall(text)) {
     if (waitingApprovals(userId).length) { enqueue('reach.call', { userId }); return 'Calling you now.'; }
     await placeCall({ userId, purpose: 'intake' });
     return 'Calling you now. Tell me what you need.';
@@ -161,8 +175,11 @@ async function answer(userId: string, text: string, files: InboundFile[], source
     if (decided && buttons.length) { await messageUser(userId, decided, { buttons }); return null; }
     if (decided) return decided;
   }
+  // They are on the phone with kerr right now, so what they type or send is part of that talk ("I'll text you the address").
+  if (source === 'whatsapp' && !files.length && text.trim() && wroteOnCall(userId, text.trim())) return null;
   if (question && (!settingUp || question.updated_at > settingUp.updated_at) && (files.length || await isAnswer(question.question, text))) {
     answerTask(question.id, `${text}${attached}`.slice(0, 8000));
+    askedFrom(question.id); // the talk moved here
     enqueue('task.ack', { taskId: question.id }, { delaySeconds: ACK_AFTER_SECONDS, maxAttempts: 1 });
     return null;
   }
@@ -170,6 +187,8 @@ async function answer(userId: string, text: string, files: InboundFile[], source
     await answerSetup(settingUp.id, text, files);
     return null; // setup replies with its next question or "all set"
   }
+
+  if (saved.length && wroteOnCall(userId, `${text.trim()} (sent ${saved.map((f) => `"${f.name}"`).join(' and ')})`.trim())) return null;
 
   if (!text.trim() && saved.length) {
     const it = saved.length === 1 ? 'it' : 'them';
@@ -182,6 +201,7 @@ async function answer(userId: string, text: string, files: InboundFile[], source
 /** Quick work brings one message, its result; only longer work is acknowledged first. WhatsApp shows "typing…" meanwhile. */
 function begin(userId: string, prompt: string, source: 'whatsapp' | 'sms' | 'email'): null {
   const task = createTask({ userId, prompt: prompt.slice(0, 8000), source });
+  askedFrom(task.id);
   enqueue('task.ack', { taskId: task.id }, { delaySeconds: source === 'whatsapp' ? 2 * ACK_AFTER_SECONDS : ACK_AFTER_SECONDS, maxAttempts: 1 });
   return null;
 }

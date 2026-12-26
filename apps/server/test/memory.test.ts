@@ -34,7 +34,7 @@ test('times are worked out on the user\'s own clock, also across daylight saving
 
 test('"on Friday" is a Friday, even when AI counted wrong', () => {
   const sat = new Date('2026-12-26T14:00:00Z');
-  assert.match(comingDays(IST, sat), /^sun 2026-12-27, mon 2026-12-28, .*fri 2027-01-01, .*sat 2027-01-09$/);
+  assert.match(comingDays(IST, sat), /^sun 2026-12-27, mon 2026-12-28, .*fri 2027-01-01, sat 2027-01-02 \(a weekday said alone.*\); the week after that: sun 2027-01-03, .*sat 2027-01-09$/);
   const day = (said: string, at: string) => (onSaidDay({ type: 'once', at }, said, IST, sat) as { at: string }).at;
   assert.equal(day('Remind me on Friday at 10 am to renew my passport', '2026-12-31T10:00'), '2027-01-01T10:00');
   assert.equal(day('remind me on friday', '2027-01-01T10:00'), '2027-01-01T10:00', 'right stays right');

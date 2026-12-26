@@ -19,11 +19,16 @@ const NO_MORE = /^\W*((no|nope|nah)[ ,.]*)*(i'?m (good|fine|okay)|all good|that'
 /** They are finished. `offered`: kerr just asked if there is anything else, so a plain "no" means goodbye. */
 export function wantsToEnd(t: string, offered: boolean): boolean {
   if (words(t) > 8 || /\b(but|also|one more|before|and (then )?(can|could|please|remind|send|add|call))\b/i.test(t)) return false;
-  return BYE.test(t) || (offered && NO_MORE.test(t));
+  return BYE.test(t) || (offered && (NO_MORE.test(t) || (/^\W*(no|nope|nah)\b/i.test(t) && justTalk(t))));
 }
 
 /** "priya at acme dot com" → "priya@acme.com", so nobody has to guess what was meant. */
 export const writeAddresses = (t: string) => t.replace(/\b([\w-]+(?:(?: dot |\.)[\w-]+)*) at ((?:[\w-]+(?: dot |\.))+[a-z]{2,})\b/gi, (_, name: string, host: string) => `${name}@${host}`.replace(/ dot /gi, '.').toLowerCase());
+
+/** Nothing in it to do or answer: "okay, thanks". */
+export const justTalk = (t: string) => /^\W*(?:(?:ok(?:ay)?|thanks?|thank you|so much|very much|great|perfect|alright|sure|yes|yeah|no|hi|hello|hey|bye|good|nice|cool|kerr|got it|that'?s (?:it|all|great|fine|good)|हाँ|हां|नहीं|ठीक है|धन्यवाद)\W*)*$/iu.test(t);
+/** kerr adds this question itself, once. */
+export const offersMore = (t: string) => /\b(?:anything|something) else\b[^.!]*\?\s*$/i.test(t);
 
 const DIGITS: Record<string, string> = { zero: '0', oh: '0', one: '1', two: '2', three: '3', four: '4', five: '5', six: '6', seven: '7', eight: '8', nine: '9' };
 /**

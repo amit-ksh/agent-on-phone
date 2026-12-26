@@ -47,10 +47,14 @@ export function addMonths(day: string, n: number, keepDay = Number(day.slice(8))
   return `${y}-${pad(m)}-${pad(Math.min(keepDay, lastDay(y, m)))}`;
 }
 
-/** The dates of the next days, so AI looks a weekday up instead of counting: 'sun 2026-12-27, mon 2026-12-28, ...'. */
-export function comingDays(zone: string, from = new Date(), n = 14): string {
+/**
+ * The dates of the next two weeks, so AI looks a weekday up instead of counting: 'sun 2026-12-27, mon 2026-12-28, ...'.
+ * The first seven are kept apart: "on Friday" is the coming one, and in one long list the later one was picked at times.
+ */
+export function comingDays(zone: string, from = new Date()): string {
   const first = localTime(zone, from), start = WEEKDAYS.indexOf(first.weekday);
-  return Array.from({ length: n }, (_, i) => `${WEEKDAYS[(start + i + 1) % 7]} ${addDays(first.day, i + 1)}`).join(', ');
+  const days = Array.from({ length: 14 }, (_, i) => `${WEEKDAYS[(start + i + 1) % 7]} ${addDays(first.day, i + 1)}`);
+  return `${days.slice(0, 7).join(', ')} (a weekday said alone, like "on Friday", is the one in this list); the week after that: ${days.slice(7).join(', ')}`;
 }
 
 /** A time on the user's clock as a UTC timestamp. A time skipped by daylight saving moves on by an hour. */

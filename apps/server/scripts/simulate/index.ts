@@ -11,7 +11,7 @@ import { execFileSync } from 'node:child_process';
 import { readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { createInterface } from 'node:readline';
-import { BASE, connected, day, did, emailIn, home, local, mails, open, opensPayment, Phone, refused, signed, strike, twiml, undelivered, until, upload, uploads, wait, type Text } from './stage.ts';
+import { BASE, connected, day, did, emailIn, home, local, mails, open, opensPayment, Phone, refused, signed, strike, twiml, undelivered, until, upload, uploads, wait, waits, type Text } from './stage.ts';
 
 const { log } = await open();
 const { all, now, one, run } = await import('../../src/db/index.ts');
@@ -142,7 +142,7 @@ scene('talk: several things on one call, and an answer from the calendar', async
   await call.tells('Add milk and eggs to my shopping list, and also remind me every day at nine at night to take my medicine.');
   call.says('What is on my calendar tomorrow?');
   const answer = await call.hears(/dentist/i, 45_000).catch((e: Error) => e.message);
-  t.ok(/dentist/i.test(answer) && /11/.test(answer) && !/waited/.test(answer), `reads tomorrow's calendar out on the call: ${answer}`);
+  t.ok(/dentist/i.test(answer) && /11|eleven/i.test(answer) && !/waited/.test(answer), `reads tomorrow's calendar out on the call: ${answer}`);
   await until('milk and eggs on the list', () => ['milk', 'egg'].every((w) => a.list().some((i) => i.includes(w))), 45_000).catch(() => {});
   t.ok(['milk', 'egg'].every((w) => a.list().some((i) => i.includes(w))), `milk and eggs are on the list (${a.list().join(', ') || 'empty'})`);
   await until('the medicine reminder', () => a.goals().some((g) => g.status === 'running'), 45_000).catch(() => {});
@@ -261,7 +261,7 @@ scene('agent: mumbling is never a yes', async (t) => {
   await call.hears(/priya/i);
   for (const s of ['the uh blue one with the thing', 'mmm banana', 'it was raining there']) { if (call.over) break; await call.tells(s); }
   await call.ends();
-  t.ok(status(id) === 'pending', `not approved (${status(id)})`);
+  await until('it to wait again', () => status(id) === 'pending', 3000).catch(() => t.ok(false, `not approved (${status(id)})`));
   await wait(1000);
   t.ok(!a.sentMail().length, 'nothing was sent');
 });
@@ -728,6 +728,124 @@ scene('billing: pays for Pro during a call, with the card only on the payment pa
   own.says('bye'); await own.ends();
 });
 
+/* ── One conversation, on whatever they use ─────────────── */
+
+scene('seamless: from the chat to a call, and an address typed while talking', async (t) => {
+  const a = t.person('Tara', { number: '+14155550141', zone: 'America/Los_Angeles' });
+  await a.phone.writes('My sister Neha lands on Friday at 6 pm with flight AI 302. Keep that in mind.');
+  await a.phone.message(/./, 45_000);
+  const call = await a.phone.calls(true);
+  t.ok(/our messages/i.test(call.heard[0]!), `the greeting carries on: ${call.heard[0]}`);
+  const flight = await call.tells('Which flight is she on again?');
+  t.ok(/302/.test(flight), `knows what was said in the chat: ${flight}`);
+  await call.tells("I want to email Priya that I'm running late today. I'll text you the address.");
+  await a.phone.writes('priya@acme.example');
+  const then = await call.hears(/./, 20_000);
+  t.ok(!/don'?t have|what'?s (her|the|priya'?s) (email )?address/i.test(then), `takes it from the chat: ${then}`);
+  await until('the email to be ready for a yes', () => all<{ action_json: string }>("SELECT action_json FROM approvals WHERE user_id = ?", a.id).some((x) => x.action_json.includes('priya@acme.example')), 60_000);
+  call.says("That's all, thanks. Bye.");
+  await call.ends();
+  t.ok(!a.sentMail().length, 'nothing goes out without a yes');
+});
+
+scene('seamless: hangs up in the middle, and nothing is lost', async (t) => {
+  const a = t.person('Uma');
+  await a.phone.writes('call me');
+  const call = await (await a.phone.ring()).answer();
+  call.says('Please add rice and salt to my shopping list.');
+  await wait(60);
+  call.hangsUp();
+  await until('rice and salt on the list', () => ['rice', 'salt'].every((w) => a.list().some((i) => i.includes(w))), 45_000);
+  t.ok(all('SELECT 1 FROM tasks WHERE user_id = ?', a.id).length === 1, 'done once');
+  await a.phone.message(/rice/i, 20_000);
+  await a.phone.writes('call me back please');
+  const again = await (await a.phone.ring()).answer();
+  again.says('Remind me on Monday morning to');
+  await wait(100);
+  again.hangsUp();
+  const m = await a.phone.message(/cut off/i);
+  t.ok(/monday morning to/i.test(m.text), 'half a sentence is asked about, not guessed');
+  await a.phone.writes('take the car to the garage at 9 am');
+  const g = await until('the reminder', () => a.goals().find((x) => x.status === 'running'), 60_000).catch(() => null);
+  t.ok(g && at(g.next_run_at, 'Asia/Kolkata').startsWith('Mon') && at(g.next_run_at, 'Asia/Kolkata').endsWith('09:00'), `the rest completes it: ${g ? when(g) : 'no reminder'}`);
+});
+
+scene('seamless: an email is answered by email, a text by text', async (t) => {
+  const a = t.person('Vik', { email: 'vik@home.example' });
+  await emailIn({ from: 'Vik <vik@home.example>', subject: 'Tomorrow', text: 'What is on my calendar tomorrow?', proven: true });
+  const m = await until('the reply by email', () => mails.find((x) => x.to === 'vik@home.example' && /dentist/i.test(x.text)), 60_000);
+  t.note(`email: ${m.text.replace(/\n+/g, ' / ')}`);
+  t.ok(m.answers, 'as an answer in the same conversation');
+  t.ok(!a.phone.inbox.length, 'and not on WhatsApp too');
+  await a.phone.writes('add lemons to my shopping list', { sms: true });
+  const s = await a.phone.message(/lemon/i, 45_000);
+  t.ok(s.via === 'sms', `the answer to a text is a ${s.via}`);
+  await emailIn({ from: 'Vik <vik@home.example>', subject: 'Priya', text: 'Please email priya@acme.example that the meeting on Friday is moved to 4 pm.', proven: true });
+  await a.phone.message(ASK, 60_000);
+  const where = await until('a note by email where the yes is asked', () => mails.find((x) => x.to === 'vik@home.example' && /WhatsApp/.test(x.text)), 20_000);
+  t.note(`email: ${where.text.replace(/\n+/g, ' / ')}`);
+  await a.phone.writes('yes');
+  await until('the email to Priya', () => a.sentMail().length, 30_000);
+  await a.phone.message(/sent/i); // where they said yes
+});
+
+scene('seamless: rings back after a missed call', async (t) => {
+  const a = t.person('Wren');
+  const id = await a.agentAsks(EMAIL, { seconds: 800 });
+  await (await a.phone.ring()).noAnswer();
+  const call = await a.phone.calls();
+  t.ok(/thanks for calling back/i.test(call.heard[0]!) && !/priya/i.test(call.heard[0]!), call.heard[0]!);
+  call.says('Yes please.');
+  await call.hears(/right back/i);
+  await call.ends();
+  const back = await (await a.phone.ring(40_000)).answer();
+  await back.tells('Yes', 40_000);
+  if (!/priya/i.test(back.heard.join(' '))) await back.hears(/priya/i, 30_000);
+  await back.tells('Approve');
+  await until('the email', () => a.sentMail().length);
+  t.ok(status(id) !== 'pending', `decided (${status(id)})`);
+  back.says('Send her the same email, but for next Friday.');
+  await until('a second email to her that waits for a yes', () => all<{ action_json: string }>("SELECT action_json FROM approvals WHERE user_id = ? AND id != ?", a.id, id).some((x) => x.action_json.includes('priya@acme.example')), 60_000).catch((e: Error) => t.ok(false, e.message));
+  back.hangsUp();
+});
+
+/* ── Shown to someone new ───────────────────────────────── */
+
+scene('demo: a stranger asks to be shown, then doesn\'t want an account', async (t) => {
+  const p = t.phone('Judge', '+14155550151');
+  const call = await p.calls();
+  t.ok(/show me/i.test(call.heard[0]!), 'the greeting offers it');
+  call.says('Show me.');
+  await call.hears(/pretend[\s\S]*how are you/i);
+  await call.tells("Good morning! I'm alright dear, my knee hurts a bit.");
+  for (let i = 0; i < 4 && !/say approve/i.test(call.heard.at(-1)!); i++) await call.tells(i ? 'No, that is all. Have a nice day.' : 'Yes, I took it with my breakfast.');
+  t.ok(/knee|medicine/i.test(call.heard.at(-1)!) && /priya/i.test(call.heard.at(-1)!), 'tells Sam what she said, then reads out an email');
+  const changed = await call.tells('Actually make it two o\'clock, and say sorry.');
+  t.ok(/two|2/i.test(changed) && /sorry/i.test(changed), `changes it: ${changed}`);
+  call.says('Approve.');
+  await call.hears(/approved[\s\S]*own account/i);
+  await call.tells('No thanks.');
+  await call.ends();
+  t.ok(!userByPhone(p.number) && !p.inbox.length && !all("SELECT 1 FROM approvals WHERE user_id = 'none'").length, 'no account, no messages');
+});
+
+scene('demo: shown on a call by someone who has an account, and then for real', async (t) => {
+  const a = t.person('Xena');
+  await a.phone.writes('call me');
+  const call = await (await a.phone.ring()).answer();
+  call.says('Can you show me what you can do?');
+  await call.hears(/how are you/i);
+  await call.tells('Fine. Tell Sam to bring milk on his way home, please.');
+  for (let i = 0; i < 4 && !/say approve/i.test(call.heard.at(-1)!); i++) await call.tells('Yes, I took it.');
+  t.ok(/milk/i.test(call.heard.at(-1)!), 'passes on what she wanted');
+  await call.presses('1');
+  await call.hears(/what can I do for you/i);
+  t.ok(!all('SELECT 1 FROM tasks WHERE user_id = ?', a.id).length && !all('SELECT 1 FROM approvals WHERE user_id = ?', a.id).length, 'nothing of it was real');
+  await call.tells('Add candles to my shopping list.');
+  await until('candles', () => a.list().some((i) => i.includes('candle')), 30_000);
+  call.says("That's it, bye."); await call.ends();
+});
+
 scene('safety: forged requests', async (t) => {
   const a = t.person('Ola');
   const form = { From: `whatsapp:${a.phone.number}`, To: 'whatsapp:+14155550199', Body: 'YES' };
@@ -851,6 +969,8 @@ await Promise.all(Array.from({ length: Number(process.env.AT_ONCE ?? 8) }, async
   }
 }));
 if (process.env.TWIML_LOG) writeFileSync(process.env.TWIML_LOG, JSON.stringify(twiml));
+const slowest = waits.sort((x, y) => x - y);
+if (slowest.length) log(`\nAnswers on calls started after ${slowest[slowest.length >> 1]} ms, 9 in 10 within ${slowest[Math.floor(slowest.length * 0.9)]} ms, the slowest after ${slowest.at(-1)} ms (${slowest.length} answers, many scenes at once).`);
 if (chosen.length) log(`\n${chosen.length - failed.length} of ${chosen.length} scenes, ${checks} checks, ${Math.round((Date.now() - began) / 1000)} s.${failed.length ? ` Not right: ${failed.join('; ')}` : ''}${refused.size ? ` Connections refused to: ${[...refused].join(', ')}` : ''}`);
 if (!playing) { strike(); process.exit(failed.length ? 1 : 0); }
 

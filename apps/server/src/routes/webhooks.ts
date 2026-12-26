@@ -3,10 +3,13 @@ import { Webhook } from 'svix';
 import { config } from '../config.ts';
 import { newId, one, run } from '../db/index.ts';
 import { taskEvent } from '../agent/tasks.ts';
-import { handleUserMessage, readEmailFiles, type EmailAttachment } from '../goals/inbound.ts';
+import { answerMessage, readEmailFiles, type EmailAttachment } from '../goals/inbound.ts';
 import { enqueue, registerJob } from '../jobs/queue.ts';
 import { messageUser } from '../notify/index.ts';
 import { userByEmail } from '../core/users.ts';
+
+/** What they wrote. In a reply the subject is only a copy of the old one, and would hide a plain "yes" or "the second one". */
+const wordsOf = (m: { subject?: string; extracted_text?: string; text?: string }) => { const body = String(m.extracted_text ?? m.text ?? '').trim(); return /^\s*(re|aw|sv|antw|rv)\s*:/i.test(m.subject ?? '') && body ? body : `${m.subject ?? ''}\n\n${body}`.trim(); };
 
 export const senderOf = (from: string) => (/<([^<>]+)>\s*$/.exec(from)?.[1] ?? from).trim().toLowerCase();
 
@@ -34,8 +37,7 @@ async function leftAlone(userId: string) {
 export function registerEmailJobs() {
   registerJob('email.inbound', async (p: { userId: string; text: string; inboxId: string; messageId: string; attachments: EmailAttachment[] }) => {
     const files = p.attachments.length ? await readEmailFiles(p.inboxId, p.messageId, p.attachments) : [];
-    const answer = await handleUserMessage(p.userId, p.text, files, 'email');
-    if (answer) await messageUser(p.userId, answer).catch(() => {});
+    await answerMessage(p.inboxId && p.messageId ? { by: 'email', inbox: p.inboxId, message: p.messageId } : undefined, p.userId, p.text, files, 'email');
   });
 }
 
@@ -71,7 +73,7 @@ export async function webhookRoutes(app: FastifyInstance) {
       else if (user && !provenSender(m)) await leftAlone(user.id);
       else if (user) {
         // Reading attachments can take a while, so it happens in a job and the webhook answers at once.
-        enqueue('email.inbound', { userId: user.id, text: `${m.subject ?? ''}\n\n${m.extracted_text ?? m.text ?? ''}`.slice(0, 4000), inboxId: m.inbox_id, messageId: m.message_id, attachments: m.attachments ?? [] }, { maxAttempts: 2 });
+        enqueue('email.inbound', { userId: user.id, text: wordsOf(m).slice(0, 4000), inboxId: m.inbox_id, messageId: m.message_id, attachments: m.attachments ?? [] }, { maxAttempts: 2 });
       }
       return reply.code(204).send();
     });

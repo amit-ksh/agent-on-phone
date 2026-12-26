@@ -15,6 +15,7 @@ import { config } from '../config.ts';
 import { anthropicProvider } from './providers/anthropic.ts';
 import { mockProvider } from './providers/mock.ts';
 import { openAiCompatible } from './providers/openai-compatible.ts';
+import { Saying } from './saying.ts';
 import type { ChatOptions, ChatResult, Effort, LlmProvider, Msg } from './types.ts';
 import { LlmError } from './types.ts';
 
@@ -108,9 +109,9 @@ export async function chat(tier: Tier, messages: Msg[], opts: Omit<ChatOptions, 
 }
 
 /** Streams text. Falls back only if the primary fails before the first token. */
-export async function* streamText(tier: Tier, messages: Msg[], maxTokens = 300): AsyncGenerator<string> {
+export async function* streamText(tier: Tier, messages: Msg[], maxTokens = 300, more: Pick<ChatOptions, 'json' | 'temperature' | 'signal'> = {}): AsyncGenerator<string> {
   const r = routes();
-  const opts = { ...tierDefaults(tier), maxTokens };
+  const opts = { ...tierDefaults(tier), maxTokens, ...more };
   let started = false;
   try {
     for await (const t of provider(r[tier].provider).stream(r[tier].model, messages, opts)) { started = true; yield t; }
@@ -125,6 +126,28 @@ export async function chatJson<T>(tier: Tier, messages: Msg[], maxTokens = 800, 
   const res = await chat(tier, messages, { json: true, maxTokens, temperature: 0.1, ...opts });
   if (res.stop === 'refusal') throw new LlmError('The model declined this request', res.provider, false);
   return parseJsonObject<T>(res.text);
+}
+
+/**
+ * One JSON object, like `chatJson`, but the sentences of its "say" are handed over as soon as each is written. `may` is
+ * asked once, with the fields written before it, whether they can be said yet; otherwise nothing is handed over.
+ */
+export async function chatJsonSaying<T>(tier: Tier, messages: Msg[], maxTokens: number, o: { may: (before: Record<string, unknown>) => boolean; say: (sentence: string) => void; said?: (whole: string) => void; signal?: AbortSignal }): Promise<T> {
+  const s = new Saying('say');
+  let may: boolean | undefined, told = false;
+  try {
+    for await (const t of streamText(tier, messages, maxTokens, { json: true, temperature: 0.1, signal: o.signal })) {
+      const parts = s.push(t);
+      if (s.started) may ??= o.may(s.before());
+      if (may && !o.signal?.aborted) for (const p of parts) { told = true; o.say(p); }
+      if (may && told && s.complete) { may = false; o.said?.(s.whole); }
+    }
+    return parseJsonObject<T>(s.all);
+  } catch (e) {
+    // Nothing usable came: ask once more the ordinary way, unless something was already said.
+    if (told || o.signal?.aborted) throw e;
+    return chatJson<T>(tier, messages, maxTokens);
+  }
 }
 
 export function parseJsonObject<T>(text: string): T {

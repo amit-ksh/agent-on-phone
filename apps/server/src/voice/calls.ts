@@ -31,13 +31,21 @@ export function updateCall(id: string, fields: Partial<Pick<CallRow, 'status' | 
   if (c && fields.status) bus.emit({ type: 'call.updated', callId: id, status: fields.status, purpose: c.purpose });
 }
 
-export function appendTranscript(id: string, role: 'user' | 'assistant', text: string) {
+/** `ms`: how long they waited for this answer. */
+export function appendTranscript(id: string, role: 'user' | 'assistant', text: string, ms?: number) {
   const c = getCall(id);
   if (!c) return;
   const t = JSON.parse(c.transcript_json) as unknown[];
-  t.push({ role, text, at: now() });
+  t.push({ role, text, at: now(), ...(ms === undefined ? {} : { ms }) });
   run('UPDATE calls SET transcript_json = ? WHERE id = ?', JSON.stringify(t), id);
   bus.emit({ type: 'call.transcript', callId: id, role, text });
+}
+
+const RANG_LATELY_MS = 2 * 3600_000;
+/** kerr rang about something and they didn't pick up, so a call from them now is most likely about that. */
+export function triedToReach(userId: string): boolean {
+  const last = one<{ status: string; answered_by: string | null }>("SELECT status, answered_by FROM calls WHERE user_id = ? AND direction = 'outbound' AND purpose IN ('approval','review') AND created_at > ? ORDER BY created_at DESC, rowid DESC LIMIT 1", userId, new Date(Date.now() - RANG_LATELY_MS).toISOString());
+  return !!last && (['no-answer', 'busy', 'failed', 'canceled'].includes(last.status) || !!last.answered_by?.startsWith('machine'));
 }
 
 const PASS_TTL_MS = 5 * 60_000;

@@ -122,7 +122,7 @@ test('by phone: name, yes, then a call back to prove the number', async () => {
 test('when kerr is full, nobody new gets in, and members are not affected', async () => {
   run("INSERT INTO users (id, name) VALUES ('f1','F'), ('f2','F'), ('f3','F')");
   assert.match(await message('whatsapp:+919812345677', 'hi'), /can't take new people/);
-  assert.match((await post('/voice/inbound', { From: '+919812345677', CallSid: 'CAf' })).body, /new people/);
+  assert.match((await post('/voice/inbound', { From: '+919812345677', CallSid: 'CAf' })).body, /can&apos;t open an account/);
   assert.equal(signupOf('+919812345677'), undefined);
   assert.match((await post('/voice/inbound', { From: '+919812345670', CallSid: 'CAm' })).body, /Priya/);
 });

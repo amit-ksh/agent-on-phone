@@ -7,26 +7,33 @@ import { getUser } from '../core/users.ts';
 import { isPublicUrl } from '../forms/browser.ts';
 import { executeApproval } from '../executors/index.ts';
 import { placeCall } from '../voice/calls.ts';
-import { tellOnCall } from '../voice/live.ts';
-import { emailUser, messageUser } from '../notify/index.ts';
+import { mentionOnCall, tellOnCall } from '../voice/live.ts';
+import { answeringOn, emailUser, messageUser, whereAsked } from '../notify/index.ts';
 import { registerJob } from './queue.ts';
 
 /** A full report is emailed only when there is more to it than the message already says. */
 const REPORT_MIN = 400;
 
 /** Brings a finished task to the user once: by message, or by the call they asked for. Long reports also go to their inbox. */
-async function deliverResult(userId: string, taskId: string, deliver: string, spoken: string, details: string) {
+export async function deliverResult(userId: string, taskId: string, deliver: string, spoken: string, details: string) {
   const user = getUser(userId)!;
   // Asked on a call that is still going on: say it there.
   if (tellOnCall(userId, taskId, spoken)) return void taskEvent(taskId, 'note', 'Told you on the call');
+  // Asked by email: the whole answer goes in the reply.
+  if (deliver !== 'call' && whereAsked(taskId)?.by === 'email') {
+    const how = await messageUser(userId, `kerr: ${spoken}${details.trim() && details.trim() !== spoken.trim() ? `\n\n${details.trim()}` : ''}`.slice(0, 20_000), { taskId, subject: 'Your task is done' }).catch(() => 'none' as const);
+    return void taskEvent(taskId, 'note', how === 'none' ? 'Result saved here' : `Result sent by ${how}`);
+  }
   const emailed = details.trim().length >= REPORT_MIN && await emailUser(userId, `kerr report: ${spoken.slice(0, 80)}`, `${spoken}\n\n${details}`).catch(() => false);
   let how = '';
   if (deliver === 'call' && callMode(user) !== 'never' && user.phone_verified_at) {
     await placeCall({ userId, purpose: 'report', taskId }).then(() => { how = 'call'; }, (e) => taskEvent(taskId, 'note', `Couldn't call you: ${(e as Error).message}`));
   }
   if (!how) {
-    const sent = await messageUser(userId, `kerr: ${spoken}${emailed ? ' The full report is in your email.' : ''}`.slice(0, 600), { subject: 'Your task is done' }).catch(() => 'none' as const);
+    const sent = await messageUser(userId, `kerr: ${spoken}${emailed ? ' The full report is in your email.' : ''}`.slice(0, 600), { taskId, subject: 'Your task is done' }).catch(() => 'none' as const);
     if (sent !== 'none') how = sent;
+    // Asked in the chat a moment ago, and now they are on the phone with kerr.
+    if (Date.parse(getTask(taskId)?.created_at ?? '') > Date.now() - 20 * 60_000) mentionOnCall(userId, spoken);
   }
   const used = [how, emailed && how !== 'email' ? 'email' : ''].filter(Boolean);
   taskEvent(taskId, 'note', used.length ? `Result sent by ${used.join(' and ')}` : 'Result saved here. Add your phone or email in Account to get results sent to you.', { details_len: details.length });
@@ -49,14 +56,14 @@ async function taskBroke(taskId: string, why: string) {
   const short = asked.length > 80 ? `${asked.slice(0, 80)}…` : asked;
   // The button sends the same words again. Its id has a limit, and a file or a longer text wouldn't fit in it.
   const again = !attached && asked.length <= 190 && FROM_A_PERSON.includes(t.source) ? [{ title: 'Try again', id: `say:${asked}` }] : [];
-  await messageUser(t.user_id, `kerr: Something went wrong on my side with "${short}", so I stopped. Please send it again in a few minutes.`, { subject: "I couldn't finish that", buttons: again }).catch(() => {});
+  await messageUser(t.user_id, `kerr: Something went wrong on my side with "${short}", so I stopped. Please send it again in a few minutes.`, { taskId, subject: "I couldn't finish that", buttons: again }).catch(() => {});
 }
 
 export function registerJobHandlers() {
   registerOrchestratorJobs();
   registerJob('task.run', async ({ taskId, quick }) => {
     try {
-      const r = await runTask(taskId, quick === true);
+      const r = await answeringOn(getTask(taskId)?.user_id ?? '', whereAsked(taskId), () => runTask(taskId, quick === true));
       if (r) await deliverResult(getTask(taskId)!.user_id, taskId, r.deliver, r.spoken, r.details);
     } catch (e) {
       console.error(`[task ${taskId}]`, (e as Error).message);
@@ -67,7 +74,7 @@ export function registerJobHandlers() {
   /** Still working after a few seconds: say so once. Anything quicker already sent its result or its question. */
   registerJob('task.ack', async ({ taskId }) => {
     const t = getTask(taskId);
-    if (t && ['queued', 'running'].includes(t.status)) await messageUser(t.user_id, "kerr: I'm on it. I'll message you when it's done.", { subject: "I'm on it" });
+    if (t && ['queued', 'running'].includes(t.status)) await messageUser(t.user_id, whereAsked(taskId)?.by === 'email' ? "kerr: I'm on it. I'll reply here when it's done." : "kerr: I'm on it. I'll message you when it's done.", { taskId, subject: "I'm on it" });
   });
 
   /** "Call me back": from a call kerr placed, the user's own things can be said aloud, and what waits for a yes can get one. */

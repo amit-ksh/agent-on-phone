@@ -15,6 +15,7 @@
     "twilio:configure": "tsx scripts/configure-twilio.ts",
     "try:requests": "tsx scripts/try-requests.ts",
     "simulate": "tsx scripts/simulate/index.ts",
+    "calls:speed": "tsx scripts/call-speed.ts",
     "agentmail:setup": "tsx scripts/setup-agentmail.ts"
   },
   "dependencies": {

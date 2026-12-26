@@ -35,7 +35,8 @@ export function tidy() {
   run("DELETE FROM asks WHERE status = 'closed' AND created_at < ?", old);
   run('DELETE FROM connect_links WHERE expires_at < ?', old);
   run('DELETE FROM sessions WHERE expires_at < ?', new Date().toISOString());
-  run("DELETE FROM kv WHERE (key LIKE 'signin:%' OR key LIKE 'email:%' OR key LIKE 'pay:%' OR key LIKE 'buy:%' OR key LIKE 'relay:%' OR key LIKE 'dash-unlock:%') AND json_extract(value, '$.expires') < ?", Date.now() - DAY_S * 1000);
+  run("DELETE FROM kv WHERE (key LIKE 'signin:%' OR key LIKE 'email:%' OR key LIKE 'pay:%' OR key LIKE 'buy:%' OR key LIKE 'relay:%' OR key LIKE 'asked-from:%' OR key LIKE 'dash-unlock:%') AND json_extract(value, '$.expires') < ?", Date.now() - DAY_S * 1000);
+  run("DELETE FROM kv WHERE key LIKE 'demo:%' AND value < ?", ago(1));
   run('DELETE FROM push_devices WHERE seen_at < ?', ago(DEVICE_DAYS));
   forgetOld();
 }

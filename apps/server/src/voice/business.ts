@@ -7,8 +7,9 @@ import { numberProblem } from '../core/numbers.ts';
 import { getUser } from '../core/users.ts';
 import { now, one, run } from '../db/index.ts';
 import { reportResult } from '../executors/index.ts';
-import { chatJson, type Msg } from '../llm/index.ts';
+import { chatJson, chatJsonSaying, type Msg } from '../llm/index.ts';
 import { appendTranscript, getCall, recordCall, updateCall, type CallRow } from './calls.ts';
+import { speaker } from './speaker.ts';
 import { twilioClient } from './twilio.ts';
 
 /**
@@ -71,7 +72,7 @@ Rules:
 - If asked, say plainly that you are an AI. If they don't want to talk to an AI or ask you to stop, thank them and end.
 - For a phone menu, put the key to press in "digits" and leave "say" empty.
 - Before you end, repeat the key details once (time, name, reference). End as soon as it's settled or can't be done.
-Reply JSON {"say": string, "digits": string|null, "end": true|false}.`;
+Reply JSON, with the keys in this order: {"digits": string|null, "say": string, "end": true|false}.`;
 
 /** Runs the conversation on an open relay socket. */
 export function handleBusinessCall(ws: WebSocket, call: CallRow) {
@@ -82,7 +83,8 @@ export function handleBusinessCall(ws: WebSocket, call: CallRow) {
   appendTranscript(call.id, 'assistant', businessGreeting(call.user_id, p.name));
   let turns = 0, ended = false, heard = '', busy = false;
   const send = (m: object) => { if (ws.readyState === ws.OPEN) ws.send(JSON.stringify(m)); };
-  const say = (text: string) => { send({ type: 'text', token: text, last: true }); appendTranscript(call.id, 'assistant', text); history.push({ role: 'assistant', content: text }); };
+  const voice = speaker(ws, () => call.id);
+  const say = (text: string) => { voice.say(text); history.push({ role: 'assistant', content: text }); };
   const end = (after: number) => { ended = true; setTimeout(() => send({ type: 'end', handoffData: '{"outcome":"business_done"}' }), after); };
 
   async function turn(): Promise<void> {
@@ -92,12 +94,13 @@ export function handleBusinessCall(ws: WebSocket, call: CallRow) {
     const said = heard; heard = '';
     history.push({ role: 'user', content: said });
     try {
+      let told = false;
       const r = ++turns > MAX_TURNS ? { say: `Thank you. I'll let ${caller} know. Goodbye.`, end: true }
-        : await chatJson<{ say?: string; digits?: string | null; end?: boolean }>('smart', history, 250);
+        : await chatJsonSaying<{ say?: string; digits?: string | null; end?: boolean }>('smart', history, 250, { may: (b) => 'digits' in b && !b.digits, say: (s) => { if (!ended) { told = true; voice.say(s, false); } } });
       const digits = String(r.digits ?? '').replace(/[^\d*#]/g, '').slice(0, 8);
       if (digits) { send({ type: 'sendDigits', digits }); appendTranscript(call.id, 'assistant', `[pressed ${digits}]`); history.push({ role: 'assistant', content: `[pressed ${digits}]` }); }
       const text = String(r.say ?? '').trim();
-      if (text) say(text);
+      if (told) { voice.say(''); history.push({ role: 'assistant', content: text }); } else if (text) say(text);
       if (r.end) end(1500 + text.length * 65); // let the goodbye finish
     } catch (e) {
       console.error('[business]', (e as Error).message);
@@ -111,11 +114,12 @@ export function handleBusinessCall(ws: WebSocket, call: CallRow) {
     let m: { type?: string; voicePrompt?: string; last?: boolean };
     try { m = JSON.parse(String(raw)); } catch { return; }
     if (m.type !== 'prompt' || m.last === false || !m.voicePrompt || ended) return;
+    voice.heard();
     appendTranscript(call.id, 'user', m.voicePrompt);
     heard = `${heard} ${m.voicePrompt}`.trim();
     void turn();
   });
-  ws.on('close', () => void finishBusinessCall(call.id));
+  ws.on('close', () => { voice.close(); void finishBusinessCall(call.id); });
 }
 
 const NO_TALK: Record<string, string> = { 'no-answer': "didn't answer", busy: 'was busy', failed: "couldn't be reached", canceled: "couldn't be reached", voicemail: "didn't pick up, only voicemail. I left no message" };

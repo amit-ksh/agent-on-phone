@@ -4,17 +4,19 @@ import { callCode, callLanguage, localize } from '../core/language.ts';
 import { userByPhone, getUser, type User } from '../core/users.ts';
 import { run } from '../db/index.ts';
 import { enqueue } from '../jobs/queue.ts';
-import { getCall, getCallBySid, issueRelayPass, recordCall, updateCall, type CallRow } from './calls.ts';
+import { appendTranscript, getCall, getCallBySid, issueRelayPass, recordCall, triedToReach, updateCall, type CallRow } from './calls.ts';
+import { justChatting } from '../core/chat.ts';
+import { demoLeft } from './demo.ts';
 import { callTopic, greeting } from './speech.ts';
 import { askKeyTwiml, conversationRelayTwiml, messageTwiml, sayTwiml, showTyping, validTwilioSignature } from './twilio.ts';
 import { beginSignup, block, handleStranger, provenByCall, saveSignup, signupOf, signupOnCall } from '../signup/index.ts';
-import { signupGreeting } from './signup.ts';
+import { demoGreeting, signupGreeting } from './signup.ts';
 import { messageFailed, messageUser } from '../notify/index.ts';
 import { heardOnWhatsApp, isJustOpening, takeHeld, whatsAppOpen } from '../notify/whatsapp.ts';
 import { businessGreeting, finishBusinessCall } from './business.ts';
 import { checkInGreeting } from './checkin.ts';
 import { finishCheckIn, returnCall } from '../goals/checkins.ts';
-import { handleUserMessage, MAX_FILES, readTwilioMedia } from '../goals/inbound.ts';
+import { answerMessage, MAX_FILES, readTwilioMedia } from '../goals/inbound.ts';
 import { afterMissedCall, showAgain, waitingApprovals } from '../orchestrator/index.ts';
 import type { InboundFile } from '../agent/files.ts';
 
@@ -45,7 +47,7 @@ function greetingFor(call: CallRow): string {
   if (action?.type === 'phone_call') return businessGreeting(call.user_id!, action.payload.name);
   return call.purpose === 'review' ? greeting.review(name, as, waitingApprovals(call.user_id ?? '').length)
     : call.purpose === 'test' ? greeting.test(name, as)
-    : call.purpose === 'intake' ? greeting.intake(name, as)
+    : call.purpose === 'intake' ? (justChatting(call.user_id!) ? greeting.carryOn : greeting.intake)(name, as)
     : call.purpose === 'report' ? greeting.report(name, as, 'your task')
     : greeting.approval(name, as, topicOf(call.approval_id));
 }
@@ -58,7 +60,12 @@ async function strangerCalls(phone: string, callSid?: string): Promise<string> {
   if (signupOf(phone)?.step === 'blocked') return sayTwiml("Hi, it's kerr, the AI assistant. This number asked me not to contact it. If you've changed your mind, send me START on WhatsApp. Goodbye!");
   const back = returnCall(phone);
   if (back) return sayTwiml(await localize(back.text, callLanguage(back), { spoken: true, timeoutMs: 4000 }), callCode({ ...back, phone }));
-  if (!beginSignup(phone, 'voice')) return sayTwiml(greeting.stranger);
+  if (!beginSignup(phone, 'voice')) {
+    // No account for this number, but anyone may hear what kerr does (voice/demo.ts).
+    if (!demoLeft(phone)) return sayTwiml(greeting.stranger);
+    const only = recordCall({ direction: 'inbound', purpose: 'signup', callSid });
+    return conversationRelayTwiml({ greeting: demoGreeting, assistant: 'kerr', code: callCode({ language: 'en', phone }), params: { pass: issueRelayPass(only) } });
+  }
   const callId = recordCall({ direction: 'inbound', purpose: 'signup', callSid });
   saveSignup(phone, { call_id: callId });
   return conversationRelayTwiml({ greeting: signupGreeting, assistant: 'kerr', code: callCode({ language: 'en', phone }), params: { pass: issueRelayPass(callId) } });
@@ -74,8 +81,11 @@ export async function voiceRoutes(app: FastifyInstance) {
     if (!user) return xml(reply, await strangerCalls((req.body.From ?? '').replace(/^whatsapp:/, ''), req.body.CallSid));
     const callId = recordCall({ direction: 'inbound', purpose: 'intake', userId: user.id, callSid: req.body.CallSid });
     // The phone network itself vouches for the number (US and Canada), so it isn't a faked caller ID.
-    if (req.body.StirVerstat === 'TN-Validation-Passed-A') run('INSERT INTO kv (key, value) VALUES (?, ?)', `trusted-call:${callId}`, '1');
-    return xml(reply, conversationRelayTwiml({ greeting: await inTheirs(user, greeting.intake(user.name, user.assistant_name)), assistant: user.assistant_name, code: callCode(user), params: { pass: issueRelayPass(callId) } }));
+    const vouched = req.body.StirVerstat === 'TN-Validation-Passed-A';
+    if (vouched) run('INSERT INTO kv (key, value) VALUES (?, ?)', `trusted-call:${callId}`, '1');
+    const hello = (triedToReach(user.id) && waitingApprovals(user.id).length ? greeting.returned : vouched && justChatting(user.id) ? greeting.carryOn : greeting.intake)(user.name, user.assistant_name);
+    appendTranscript(callId, 'assistant', hello);
+    return xml(reply, conversationRelayTwiml({ greeting: await inTheirs(user, hello), assistant: user.assistant_name, code: callCode(user), params: { pass: issueRelayPass(callId) } }));
   });
 
   /** TwiML for calls we placed. Machines get a neutral message with no details (docs/06). */
@@ -95,8 +105,9 @@ export async function voiceRoutes(app: FastifyInstance) {
       const hello = await checkInGreeting(call);
       return xml(reply, hello ? conversationRelayTwiml({ ...hello, assistant: 'kerr', params: { pass: issueRelayPass(call.id) } }) : sayTwiml('Goodbye.'));
     }
-    const user = getUser(call.user_id!)!;
-    return xml(reply, conversationRelayTwiml({ greeting: await inTheirs(user, greetingFor(call)), assistant: user.assistant_name, code: callCode(user), params: { pass: issueRelayPass(call.id) } }));
+    const user = getUser(call.user_id!)!, first = greetingFor(call);
+    appendTranscript(call.id, 'assistant', first);
+    return xml(reply, conversationRelayTwiml({ greeting: await inTheirs(user, first), assistant: user.assistant_name, code: callCode(user), params: { pass: issueRelayPass(call.id) } }));
   });
 
   /** The call that proves a new number belongs to the person who asked for an account. It says nothing they typed. */
@@ -117,6 +128,7 @@ export async function voiceRoutes(app: FastifyInstance) {
     if (!done) return xml(reply, sayTwiml('Nothing was set up. Goodbye.'));
     const { user, started } = done;
     const hello = `You're all set, ${user.name}.${started ? " I'm on what you asked." : ''} One tip: send me "hi" on WhatsApp at this same number, so I can message you there. ${started ? 'What else' : 'Now, what'} can I do for you?`;
+    appendTranscript(call.id, 'assistant', hello);
     return xml(reply, conversationRelayTwiml({ greeting: await inTheirs(user, hello), assistant: user.assistant_name, code: callCode(user), params: { pass: issueRelayPass(call.id) } }));
   });
 
@@ -184,9 +196,8 @@ export async function voiceRoutes(app: FastifyInstance) {
       }
       const onWhatsApp = from.startsWith('whatsapp:');
       if (onWhatsApp) void showTyping(req.body.MessageSid);
-      const answer = await handleUserMessage(user.id, (req.body.Body ?? '').trim(), files, onWhatsApp ? 'whatsapp' : 'sms',
+      await answerMessage(onWhatsApp ? undefined : { by: 'sms' }, user.id, (req.body.Body ?? '').trim(), files, onWhatsApp ? 'whatsapp' : 'sms',
         { button: onWhatsApp ? req.body.ButtonPayload : undefined, forwarded: req.body.Forwarded === 'true' || req.body.FrequentlyForwarded === 'true' });
-      if (answer) await messageUser(user.id, answer).catch(() => {});
       return xml(reply, messageTwiml());
     }
     // Someone new. The reply goes back in the answer to Twilio, on the channel they used.

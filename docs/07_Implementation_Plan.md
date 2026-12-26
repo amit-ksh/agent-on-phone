@@ -125,7 +125,7 @@ Deadline **Mon Jan 25, 2027, 5:00 PM PST**. Record on **Jan 23**; Jan 24-25 are 
 - ⬜ Full approval call on real phone: interrupt, details, edit by voice, keypad, high-risk SMS code.
 - ⬜ Retries, voicemail, "not now", expiry, SMS fallback verified on real calls.
 - ⬜ AgentMail send + reply webhook → task facts (`pnpm agentmail:setup`).
-- ⬜ Streamed intake replies (token streaming to TTS).
+- ✅ Streamed intake replies: the first sentence is spoken while the rest is written.
 - ⬜ Stripe test-mode `payment` executor for the high-risk demo (or a "demo invoice" executor).
 - **Exit**: the 3-minute demo works start to finish once.
 
@@ -163,3 +163,7 @@ Deadline **Mon Jan 25, 2027, 5:00 PM PST**. Record on **Jan 23**; Jan 24-25 are 
 | Emails, posts and forms signed with only the user's name | ✅ | 1 test; 3 emails with the real model |
 | Regular calls to family ("call Mum every day at 9 and ask if she took her medicine"): one yes for up to 30 days, Mum presses 1 to agree, one more try after 15 minutes, then the user is told | ✅ | 23 tests; 3 scenes acted out with the real model, one in Hindi; not yet tried on a real phone |
 | Asking for as few apps as possible: uses what is connected, guesses the free one they have, offers both if unsure, "I use Outlook" switches | ✅ | 9 tests; 2 scenes with the real model |
+| Faster answers on calls: speaks after the first sentence, and records how long people waited | ✅ | 21 pairs with the real model: 0.55 s instead of 0.88 s; not yet measured on a real line |
+| One conversation over calls, WhatsApp, texts and email: carries on from the chat, typing during a call, hanging up halfway, answers where they wrote | ✅ | 15 tests; 4 scenes with the real model; not yet tried on a real phone |
+| "Show me what you can do": a two-minute demo on the phone without an account | ✅ | 4 tests; 2 scenes with the real model |
+| All of Google counts as one app on the Free plan | ✅ | 1 test |

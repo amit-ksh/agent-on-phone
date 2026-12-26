@@ -96,7 +96,7 @@ test('audit log is append-only', () => {
 
 test('inbound calls from unknown numbers get no access', async () => {
   const r = await app.inject({ method: 'POST', url: '/voice/inbound', payload: 'From=%2B15559999999&CallSid=CA1', headers: { 'content-type': 'application/x-www-form-urlencoded' } });
-  assert.match(r.body, /take new people from this number/);
+  assert.match(r.body, /can&apos;t open an account for this number right now, but I can show you what I do/);
 });
 
 test('known caller gets ConversationRelay TwiML', async () => {

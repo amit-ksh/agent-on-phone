@@ -80,7 +80,7 @@ test('kerr knows an unfinished sentence, a request to wait, and a goodbye', () =
   for (const s of ['Remind me to call Mom', 'What is that for?', 'Add milk and eggs.', 'दूध खत्म हो गया।']) assert.ok(!unfinished(s), s);
   for (const s of ['Hold on', 'one second please', 'wait']) assert.ok(wantsAMoment(s), s);
   assert.ok(!wantsAMoment('wait for his email and tell me'));
-  for (const s of ["No, that's all", 'nothing else, thanks', 'goodbye', 'end the call', 'yes, end the call', 'नहीं']) assert.ok(wantsToEnd(s, true), s);
+  for (const s of ["No, that's all", 'nothing else, thanks', 'goodbye', 'end the call', 'yes, end the call', 'नहीं', 'No, thanks.', 'no, thank you so much', "No, that's great, thanks"]) assert.ok(wantsToEnd(s, true), s);
   for (const s of ['No, also remind me to call Mom', 'yes', 'cancel my dentist appointment', 'no meat this week', "that's all good but add milk"]) assert.ok(!wantsToEnd(s, true), s);
   assert.ok(!wantsToEnd('no', false), 'a plain no only ends the call when kerr offered to');
 });

@@ -40,7 +40,7 @@ export function openAiCompatible(opts: { name: string; baseURL?: string; apiKey?
       try {
         const stream = await client.chat.completions.create({
           model, messages: toOpenAi(messages), stream: true, max_tokens: o.maxTokens ?? 400,
-          ...(o.temperature !== undefined ? { temperature: o.temperature } : {}), ...extra,
+          ...(o.temperature !== undefined ? { temperature: o.temperature } : {}), ...(o.json ? { response_format: { type: 'json_object' as const } } : {}), ...extra,
         }, { timeout: o.timeoutMs, signal: o.signal });
         for await (const chunk of stream) {
           const t = chunk.choices[0]?.delta?.content;

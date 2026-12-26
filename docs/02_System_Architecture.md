@@ -97,4 +97,4 @@ sequenceDiagram
 | TTS first audio | ~300 ms | ElevenLabs via Twilio |
 | **Target** | **< 1.5 s** | Measure on real calls (test matrix) |
 
-Intake currently waits for a full JSON reply from the fast model. Planned improvement (week 3): stream tokens to TTS (`text` messages with `last:false`) and emit the task via a tool call at the end.
+Talking doesn't wait for the whole AI answer: the first finished sentence is spoken while the rest, with the tasks, is still being written (`llm/saying.ts`). Measured on Dec 26 with the real model over 21 pairs: first words after 0.55 s instead of 0.88 s, and 0.94 s instead of 1.73 s in the slowest case. After 2.2 s without words kerr says "Okay, one second." Every answer's wait is kept with the call; `pnpm --filter @pah/server calls:speed` sums it up.

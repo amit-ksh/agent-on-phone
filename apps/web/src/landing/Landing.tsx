@@ -60,7 +60,7 @@ function Hero({ onDemo, start }: { onDemo: () => void; start: Start }) {
               <Button variant="secondary" size="lg" arrow asChild><a {...to(start)}>{start.label}</a></Button>
               <Button variant="glass" size="lg" onClick={onDemo}><Play aria-hidden="true" /> Hear a call</Button>
             </motion.div>
-            {start.outside && start.call && <p className="hero-call">or call <a href={start.call.href}>{start.call.number}</a>. No app to install, no form to fill in.</p>}
+            {start.outside && start.call && <p className="hero-call">or call <a href={start.call.href}>{start.call.number}</a> and say “show me” to hear what it does. No app to install, no form to fill in.</p>}
             <motion.div className="hero-proof" initial={{ opacity: 0 }} animate={{ opacity: 1 }} transition={{ delay: 0.6, duration: 0.6 }}>
               <span className="hero-proof-label">Works with Gmail, Calendar and 250+ apps</span>
               <ul className="hero-logos" aria-label="Some of the apps kerr works with">
@@ -315,7 +315,7 @@ function Statement({ start }: { start: Start }) {
 
 function Pricing({ start }: { start: Start }) {
   const plans = [
-    { n: 'Free', p: '$0', d: 'For everyday things.', f: ['50 calls a month', '3 connected apps', 'WhatsApp, texts and calls', 'Reminders, lists and memory', 'Check-in calls to one person'], cta: 'Start free' },
+    { n: 'Free', p: '$0', d: 'For everyday things.', f: ['50 calls a month', '3 connected apps, with all of Google as one', 'WhatsApp, texts and calls', 'Reminders, lists and memory', 'Check-in calls to one person'], cta: 'Start free' },
     { n: 'Pro', p: '$12', d: 'For people who use it all day.', f: ['500 calls a month', 'All 250+ apps', 'Four times more tasks a day', 'Check-in calls to 5 people', '14 days free', 'Cancel any time'], cta: 'Start free, upgrade later', featured: true },
   ];
   return (
@@ -365,7 +365,7 @@ function Faq() {
     <section id="faq" className="container section faq" aria-labelledby="faq-h">
       <Reveal><h2 className="h1" id="faq-h">Questions</h2></Reveal>
       <Accordion items={[
-        { q: 'How do I start?', a: 'Send kerr "hi" on WhatsApp, or call it. It asks your name, tells you what it keeps, and you say yes. That is the whole sign-up.' },
+        { q: 'How do I start?', a: 'Send kerr "hi" on WhatsApp, or call it. It asks your name, tells you what it keeps, and you say yes. That is the whole sign-up. Not sure yet? Call and say "show me": two minutes, with nothing to sign up for.' },
         { q: 'Can it do things without asking me?', a: 'It looks things up on its own. It never sends, books, pays or deletes anything without your yes, and the AI never decides that yes for you: only your own words count, from your own number.' },
         { q: 'What if I miss its message or call?', a: 'Then nothing happens. The request waits a while, expires, and is never done. You can ask for it again at any time.' },
         { q: 'Will it keep calling me?', a: 'No. It sends one message for everything that needs you, and only rings when something is urgent or needs a code. You can set quiet hours, or turn calls off.' },

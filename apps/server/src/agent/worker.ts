@@ -11,7 +11,8 @@ import { listFiles } from '../files/store.ts';
 import { afterGoalRun, answersOf, createGoal, goalForTask, linkApproval, memoryOf, planGoal, planOf, type GoalRow } from '../goals/index.ts';
 import { activeConnections } from '../integrations/tools.ts';
 import { enqueue } from '../jobs/queue.ts';
-import { messageUser } from '../notify/index.ts';
+import { channelName, messageUser, whereAsked } from '../notify/index.ts';
+import { channelOf } from '../notify/whatsapp.ts';
 import { askOnCall, onLiveCall } from '../voice/live.ts';
 import { applyControls, REGULAR_CALL, REMIND_ME, triage, type Triage } from '../orchestrator/triage.ts';
 import { findRecipe, FORWARDED, worthLearning, type Recipe } from '../recipes/index.ts';
@@ -239,19 +240,24 @@ export async function runTask(taskId: string, quick = false) {
       then ||= connecting ? `the step that needed you to ${connecting}` : question ? `ask the user: ${question}` : '';
       pause(finished || (state?.pauses ?? 0) >= MAX_PAUSES ? '' : then, asked);
       setTaskStatus(taskId, 'waiting_approval');
+      // They wrote from where a yes can't be taken, so tell them there where it is being asked.
+      const by = whereAsked(taskId)?.by;
+      if (by && by !== channelOf(user.id)) await messageUser(user.id, `kerr: it's ready, and I only need your yes. I've asked you for that on ${channelName(user.id)}, because I can't take it by ${by === 'email' ? 'email' : 'text'}.`, { taskId }).catch(() => {});
       return;
     }
     if (connecting) {
       taskEvent(taskId, 'note', `Waiting for you to connect an app (${connecting}); I sent you a sign-in link`);
       pause();
       setTaskStatus(taskId, 'waiting_connection');
+      const by = whereAsked(taskId)?.by;
+      if (by && by !== channelOf(user.id)) await messageUser(user.id, `kerr: I need you to ${connecting} first. I've sent the sign-in link to your ${channelName(user.id)}, and I carry on by myself after that.`, { taskId }).catch(() => {});
       return;
     }
     if (question) {
       pause();
       askAboutTask(taskId, question);
       if (askOnCall(user.id, taskId, question)) return;
-      await messageUser(user.id, `kerr: ${question}`, { subject: 'A question about your task' }).catch(() => {});
+      await messageUser(user.id, `kerr: ${question}`, { taskId, subject: 'A question about your task' }).catch(() => {});
       return;
     }
     if (finished) {

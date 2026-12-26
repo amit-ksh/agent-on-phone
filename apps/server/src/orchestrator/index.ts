@@ -165,7 +165,7 @@ export async function reachOut(userId: string, o: { lead?: string; by?: 'message
   } else {
     const ask = await composeAsk(userId, o.lead);
     if (!ask) return;
-    await messageUser(userId, ask.text.slice(0, 1550), { subject: 'Your yes is needed', buttons: ask.buttons });
+    await messageUser(userId, ask.text.slice(0, 1550), { subject: 'Your yes is needed', buttons: ask.buttons, usual: true });
   }
 
   // If a one-off request gets no answer, one call later on is worth it. Goals just wait for the next message.

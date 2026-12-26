@@ -133,10 +133,14 @@ export function callTopic(action: Action): string {
 }
 
 /** Friendly, but "your AI assistant" always stays in: the caller must know it's an AI and who is calling. */
-const me = (assistant: string) => (assistant === DEFAULT_ASSISTANT_NAME ? "it's kerr, your AI assistant" : `it's ${assistant}, your AI assistant from kerr`);
+const me = (assistant: string, again = false) => `it's ${assistant}${again ? ' again' : ''}, your AI assistant${assistant === DEFAULT_ASSISTANT_NAME ? '' : ' from kerr'}`;
 
 export const greeting = {
   intake: (name: string, assistant: string) => `Hi ${name}, ${me(assistant)}! What can I do for you?`,
+  /** They were just writing with each other. Says nothing about what: someone else may have picked up. */
+  carryOn: (name: string, assistant: string) => `Hi ${name}, ${me(assistant, true)}! I've got our messages here, so we can just carry on. What's on your mind?`,
+  /** They ring back after a call they missed. */
+  returned: (name: string, assistant: string) => `Hi ${name}, ${me(assistant)}. Thanks for calling back! Something needs your yes, and I can only take that on a call I make. Shall I hang up and ring you right back?`,
   approval: (name: string, assistant: string, topic: string) => `Hi ${name}, ${me(assistant)}. I'm ringing about ${topic}. Have you got half a minute?`,
   test: (name: string, assistant: string) => `Hi ${name}, ${me(assistant)}. This is just a test call to see that we can hear each other. Say approve, or press 1.`,
   report: (name: string, assistant: string, topic: string) => `Hi ${name}, ${me(assistant)}. I've got news about ${topic}. Is now a good time?`,

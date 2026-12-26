@@ -73,11 +73,14 @@ export function openQuestion(userId: string): { id: string; question: string; up
 
 export const ASKED = '\n\nYou asked: ';
 
+/** A call that ended in the middle of a sentence: the answer is the rest of it, so the request is read as one. */
+export const CUT_OFF = 'We got cut off.';
+
 /** Continues a task with the user's answer. */
 export function answerTask(id: string, answer: string) {
   const t = getTask(id)!;
   const q = (JSON.parse(t.result_json ?? '{}') as { spoken?: string }).spoken ?? '';
-  run('UPDATE tasks SET prompt = ? WHERE id = ?', `${t.prompt}${ASKED}${q}\nThe user answered: ${answer}`, id);
+  run('UPDATE tasks SET prompt = ? WHERE id = ?', q.startsWith(CUT_OFF) ? `${t.prompt} ${answer}` : `${t.prompt}${ASKED}${q}\nThe user answered: ${answer}`, id);
   taskEvent(id, 'note', 'You answered');
   continueTask(id);
 }

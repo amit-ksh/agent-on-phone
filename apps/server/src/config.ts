@@ -60,6 +60,8 @@ const Env = z.object({
 
   // Who can join, and what one person can use in a day (the owner has no limit). See src/signup and src/core/limits.ts.
   SIGNUPS: z.enum(['open', 'closed']).default('open'),
+  /** Whether someone without an account can hear what kerr does on a call (voice/demo.ts). */
+  DEMO_CALLS: z.enum(['on', 'off']).default('on'),
   MAX_USERS: z.coerce.number().int().positive().default(100),
   USER_DAILY_TASKS: z.coerce.number().int().positive().default(50),
   USER_DAILY_CALLS: z.coerce.number().int().positive().default(15),

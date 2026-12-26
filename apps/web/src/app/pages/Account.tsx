@@ -162,7 +162,7 @@ function AssistantName({ current }: { current: string }) {
   );
 }
 
-const appsIn = (p: Plan) => (p.apps === 'all' ? 'any app' : `${p.apps} apps`);
+const appsIn = (p: Plan) => (p.apps === 'all' ? 'any app' : `${p.apps} apps, with all of Google as one`);
 const STATUS: Record<string, string> = { trialing: 'Free trial', active: 'Active', past_due: 'Payment failed', paused: 'Paused', canceled: 'Ended' };
 
 function BillingTab() {

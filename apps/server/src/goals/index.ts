@@ -27,6 +27,7 @@ import { APP_CATALOGUE, appName } from '../integrations/apps.ts';
 import { chooseApp } from '../integrations/choose.ts';
 import { offerConnect } from '../integrations/connect.ts';
 import { activeConnections } from '../integrations/tools.ts';
+import { askOnCall } from '../voice/live.ts';
 import { registerWatchJobs, syncWatches, takeChanges } from './watches.ts';
 import type { InboundFile } from '../agent/files.ts';
 
@@ -178,6 +179,16 @@ export function bookReplyCheck(userId: string, day: string, reply: NonNullable<G
 /* ── Setup: ask for what's missing, then start ──────────── */
 
 type Say = (text: string) => unknown;
+/** What a job still has to know before it can start. */
+export function setupQuestions(goalId: string): string[] {
+  const g = getGoal(goalId);
+  if (!g) return [];
+  const answers = answersOf(g);
+  return planOf(g).needs.filter((n) => !answers[n.key]).map((n) => n.question);
+}
+/** It was asked on a call that ended before they answered. */
+export async function askInWriting(goalId: string) { setGoal(goalId, { last_asked: null }); await advanceSetup(goalId); }
+
 /** Asks for whatever the goal still needs (answers, app sign-ins); starts it once nothing is missing. */
 export async function advanceSetup(goalId: string, say?: Say) {
   const g = getGoal(goalId);
@@ -214,6 +225,8 @@ export async function advanceSetup(goalId: string, say?: Say) {
   const asking = JSON.stringify({ needs: missingNeeds.map((n) => n.key), apps: missingApps });
   if (g.last_asked === asking) return;
   setGoal(goalId, { last_asked: asking });
+  // While they are on the phone with kerr, it asks there, one thing at a time.
+  if (missingNeeds.length && !missingNeeds[0]!.file && askOnCall(g.user_id, goalId, missingNeeds[0]!.question, 'goal')) return;
   const lines = missingNeeds.map((n, i) => `${i + 1}. ${n.question}${n.file ? ' (send the file here: PDF, Word, or a photo)' : ''}`);
   if (lines.length) {
     await messageUser(g.user_id, `kerr: to start "${g.title}" I need:\n${lines.join('\n')}\nReply here; one message with everything is fine.`, { subject: `A few questions for "${g.title}"` }).catch(() => {});

@@ -15,7 +15,7 @@ const { ensureOwner } = await import('../src/core/users.ts');
 const { all, now, one, run } = await import('../src/db/index.ts');
 const { setAppsProvider } = await import('../src/integrations/apps.ts');
 const { setPaddle, signedByPaddle } = await import('../src/billing/paddle.ts');
-const { isPro, subscriptionOf } = await import('../src/billing/plan.ts');
+const { asksForPlan, isPro, subscriptionOf } = await import('../src/billing/plan.ts');
 const { checkPayment, billingView, invoiceUrl, portalUrl, registerBillingJobs, sendPlanLink, startCheckout } = await import('../src/billing/index.ts');
 const { callsLeft, checkApps, checkTasks } = await import('../src/core/limits.ts');
 const { getCall, issueRelayPass, recordCall } = await import('../src/voice/calls.ts');
@@ -91,11 +91,20 @@ test("another product's subscription in the same Paddle account changes nothing"
   assert.equal(all('SELECT 1 FROM subscriptions').length, 0);
 });
 
+test('asking for Pro is understood without AI, a question about something else is not taken for it', () => {
+  for (const s of ['upgrade', 'I would like to upgrade and pay for the Pro plan', 'Can I get Pro?', "I'd like to upgrade to kerr Pro please", 'yes, upgrade me now', 'my plan']) assert.ok(asksForPlan(s), s);
+  for (const s of ['upgrade my flight', 'pay for the gym', 'my plan is to leave at six', 'get protein powder', 'buy a pro camera']) assert.ok(!asksForPlan(s), s);
+});
+
 test('the plan sets how much one person can use', async () => {
   for (let i = 0; i < 2; i++) createTask({ userId: 'usr_ann', prompt: 'x', source: 'whatsapp' });
   assert.throws(() => checkTasks('usr_ann'), /2 things in one day.*UPGRADE/);
   assert.throws(() => checkApps('usr_ann', 'notion', ['gmail', 'slack', 'github']), /connects 3 apps/);
   assert.doesNotThrow(() => checkApps('usr_ann', 'gmail', ['gmail', 'slack', 'github']));
+  // One Google account is one app to people, whatever parts of it kerr uses.
+  assert.doesNotThrow(() => checkApps('usr_ann', 'googledrive', ['gmail', 'googlecalendar', 'slack', 'github']));
+  assert.doesNotThrow(() => checkApps('usr_ann', 'notion', ['gmail', 'googlecalendar', 'googledrive', 'slack']));
+  assert.throws(() => checkApps('usr_ann', 'gmail', ['notion', 'slack', 'github']), /All of Google counts as one/);
   for (let i = 0; i < 50; i++) recordCall({ direction: 'outbound', purpose: 'intake', userId: 'usr_ann' });
   run("UPDATE calls SET created_at = ?", new Date(Date.now() - 3 * 24 * 3600_000).toISOString());
   assert.equal(callsLeft('usr_ann'), false);

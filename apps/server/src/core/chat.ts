@@ -29,6 +29,9 @@ export function recentChat(userId: string, o: { before?: string; hours?: number;
     userId, since((o.hours ?? 24) * 3600_000), o.before ?? '9999', o.limit ?? 12).reverse();
 }
 
+/** They were talking in writing moments ago. Asking for the call itself doesn't count. */
+export const justChatting = (userId: string) => recentChat(userId, { hours: 0.5, limit: 6 }).some((s) => s.channel !== 'voice' && s.role === 'user' && !/^\W*(please )?call me\b/i.test(s.text));
+
 export const lastFromKerr = (userId: string) => one<Said>("SELECT * FROM chat WHERE user_id = ? AND role = 'kerr' ORDER BY id DESC LIMIT 1", userId);
 const OFFER_MS = 2 * 3600_000;
 /** kerr's last message ended with a question of its own ("Want a reminder?"), so a bare "yes" is about that. */
@@ -37,4 +40,5 @@ export function openOffer(userId: string): Said | undefined {
   return last && last.created_at > since(OFFER_MS) && /[?？]\s*$/.test(last.text) ? last : undefined;
 }
 
-export const asLines = (said: Said[], max = 500) => said.map((s) => `${s.role === 'user' ? 'User' : 'kerr'}: ${s.text.length > max ? `${s.text.slice(0, max)}…` : s.text}`).join('\n');
+const HOW: Record<string, string> = { voice: ' (by phone)', email: ' (by email)' };
+export const asLines = (said: Said[], max = 500) => said.map((s) => `${s.role === 'user' ? 'User' : 'kerr'}${HOW[s.channel] ?? ''}: ${s.text.length > max ? `${s.text.slice(0, max)}…` : s.text}`).join('\n');

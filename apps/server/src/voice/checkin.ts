@@ -5,10 +5,11 @@ import { callCode, callLanguage, LANGUAGES, localize } from '../core/language.ts
 import { getUser } from '../core/users.ts';
 import { one } from '../db/index.ts';
 import { checkInOnCall, finishCheckIn, keepAgreement } from '../goals/checkins.ts';
-import { chatJson, type Msg } from '../llm/index.ts';
+import { chatJsonSaying, type Msg } from '../llm/index.ts';
 import { parseReply, plainNo } from '../orchestrator/replies.ts';
 import { appendTranscript, recordCall, updateCall, type CallRow } from './calls.ts';
 import { introduce } from './business.ts';
+import { speaker } from './speaker.ts';
 import { twilioClient } from './twilio.ts';
 import { speakingMs } from './turns.ts';
 
@@ -91,7 +92,8 @@ const NO_CALLS = new RegExp([
 export const wantsNoCalls = (text: string) => NO_CALLS.test(text.replace(/[’]/g, "'").trim());
 const plainly = (text: string) => { const r = parseReply(plainNo(text, 1), 1); return r?.kind === 'decide' ? (r.no.length ? 'no' : 'yes') : null; };
 
-const rules = (p: CheckIn, caller: string, lang: string) => `You are an AI assistant on a phone call with "${p.name}", someone ${caller} cares about. ${caller} asked you to phone them. You already said that you are an AI and who you call for.
+/** How kerr talks to someone it calls for the user. The demo uses the same (voice/demo.ts). */
+export const chatRules = (p: Pick<CheckIn, 'name' | 'say'>, caller: string, lang: string) => `You are an AI assistant on a phone call with "${p.name}", someone ${caller} cares about. ${caller} asked you to phone them. You already said that you are an AI and who you call for.
 This is a friendly little chat, not a form. You just asked how they are. What you still have to ask or tell them, in this order, is only this:
 ${p.say.map((s, i) => `${i + 1}. ${s}`).join('\n')}
 Speak ${LANGUAGES[lang]!.name}${lang === 'en' ? '' : ', in its own script, the way people really talk'}, in simple everyday words, warmly and patiently: one or two short sentences, one question at a time. They may be old or hard of hearing.
@@ -104,7 +106,7 @@ Rules:
 - If they are hurt, in danger or need help now, tell them to call the emergency number or someone near them right away, say that you'll tell ${caller} at once, and set "help".
 - Never ask for or take money, card or bank details, passwords or codes, and never agree to anything for ${caller}.
 - "stop": true only if they don't want these calls any more at all, not if today or this moment doesn't suit them.
-Reply JSON {"say": string, "end": true|false, "stop": true|false, "help": true|false}.`;
+Reply JSON, with the keys in this order: {"stop": true|false, "help": true|false, "say": string, "end": true|false}.`;
 
 export function handleCheckInCall(ws: WebSocket, call: CallRow) {
   const c = checkInOnCall(call);
@@ -113,15 +115,16 @@ export function handleCheckInCall(ws: WebSocket, call: CallRow) {
   const lines = linesIn(p, call.user_id, lang);
   let agreed = c.agreed, over = false, asks = 0, turns = 0, busy = false, heard = '', confirming = false, nudged = false, help = false;
   let quiet: NodeJS.Timeout | undefined;
-  const history: Msg[] = [{ role: 'system', content: rules(p, caller, lang) }];
+  const history: Msg[] = [{ role: 'system', content: chatRules(p, caller, lang) }];
   const send = (m: object) => { if (ws.readyState === ws.OPEN) ws.send(JSON.stringify(m)); };
   const listen = (after: string) => { clearTimeout(quiet); if (!over) { quiet = setTimeout(() => void silence(), speakingMs(after) + PATIENCE_MS); quiet.unref(); } };
-  const say = (text: string) => { send({ type: 'text', token: text, last: true }); appendTranscript(call.id, 'assistant', text); history.push({ role: 'assistant', content: text }); listen(text); };
+  const voice = speaker(ws, () => call.id, listen);
+  const say = (text: string) => { voice.say(text); history.push({ role: 'assistant', content: text }); };
   /** Says goodbye and hangs up. `why` is what this call came to, when that is already clear. */
-  const end = (text: string, why?: string) => {
+  const end = (text: string, why?: string, told = false) => {
     if (over) return;
     over = true;
-    say(text);
+    if (!told) say(text);
     if (why) void finishCheckIn(call.id, why);
     setTimeout(() => send({ type: 'end', handoffData: '{"outcome":"check_in"}' }), 1500 + speakingMs(text)).unref();
   };
@@ -173,14 +176,19 @@ export function handleCheckInCall(ws: WebSocket, call: CallRow) {
     heard = '';
     try {
       if (++turns > MAX_TURNS) return end(l.later);
-      const r = await chatJson<{ say?: string; end?: boolean; stop?: boolean; help?: boolean }>('smart', history, 300);
+      let told = false;
+      const r = await chatJsonSaying<{ say?: string; end?: boolean; stop?: boolean; help?: boolean }>('smart', history, 300, {
+        may: (b) => b.stop !== true || b.help === true,
+        say: (s) => { if (!over) { told = true; voice.say(s, false); } },
+      });
       if (over) return;
       help ||= r.help === true;
       // AI only noticed it. What they answer now is read by fixed rules.
       if (r.stop === true && !help) { confirming = true; return say(l.sure); }
       const text = String(r.say ?? '').trim();
-      if (r.end === true) return end(text || l.later);
-      say(text || l.still);
+      if (told) { voice.say(''); history.push({ role: 'assistant', content: text }); }
+      if (r.end === true) return end(text || l.later, undefined, told);
+      if (!told) say(text || l.still);
     } catch (e) {
       console.error('[check-in]', (e as Error).message);
       end(l.trouble);
@@ -196,9 +204,10 @@ export function handleCheckInCall(ws: WebSocket, call: CallRow) {
     else if (m.type === 'prompt' && m.last !== false && m.voicePrompt?.trim()) {
       clearTimeout(quiet);
       nudged = false;
+      voice.heard();
       appendTranscript(call.id, 'user', m.voicePrompt);
       void hear(m.voicePrompt.trim());
     } else if (m.type === 'info' && m.name === 'clientSpeaking') listen(m.value === 'off' ? '' : 'x'.repeat(400));
   });
-  ws.on('close', () => { over = true; clearTimeout(quiet); void finishCheckIn(call.id, undefined, help); });
+  ws.on('close', () => { over = true; clearTimeout(quiet); voice.close(); void finishCheckIn(call.id, undefined, help); });
 }

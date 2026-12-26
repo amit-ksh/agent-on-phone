@@ -1,12 +1,34 @@
+import { AsyncLocalStorage } from 'node:async_hooks';
 import { DEFAULT_ASSISTANT_NAME } from '@pah/core';
 import { config, publicUrl } from '../config.ts';
-import { run } from '../db/index.ts';
+import { one, run } from '../db/index.ts';
 import { getUser, type User } from '../core/users.ts';
 import { agentmail } from '../executors/email.ts';
 import { BUTTON_BODY, sendButtons, sendMessage, sendTemplate, twilioClient, type Button } from '../voice/twilio.ts';
 import { note } from '../core/chat.ts';
 import { localize } from '../core/language.ts';
 import { channelOf, claimNudge, holdMessage, mustNudge, whatsAppOpen } from './whatsapp.ts';
+
+/**
+ * Where someone wrote from, so the answer comes back there: a text gets a text, an email gets a reply in the same
+ * conversation. Everything else goes to their usual channel. A yes is still only asked for where it counts.
+ */
+export type Where = { by: 'sms' } | { by: 'email'; inbox: string; message: string };
+const here = new AsyncLocalStorage<{ userId: string; where?: Where }>();
+/** Everything sent to this user while `work` runs goes back to where they wrote. */
+export const answeringOn = <T>(userId: string, where: Where | undefined, work: () => Promise<T>) => here.run({ userId, where }, work);
+
+const WHERE_DAYS = 30;
+/** Remembers where a task was asked for, or where the talk about it moved; its answer can take a while. Removed by jobs/housekeeping.ts. */
+export function askedFrom(taskId: string) {
+  const where = here.getStore()?.where;
+  if (!where) run('DELETE FROM kv WHERE key = ?', `asked-from:${taskId}`);
+  else run('INSERT OR REPLACE INTO kv (key, value) VALUES (?, ?)', `asked-from:${taskId}`, JSON.stringify({ ...where, expires: Date.now() + WHERE_DAYS * 86_400_000 }));
+}
+export function whereAsked(taskId?: string | null): Where | undefined {
+  const v = taskId ? one<{ value: string }>('SELECT value FROM kv WHERE key = ?', `asked-from:${taskId}`)?.value : undefined;
+  return v ? JSON.parse(v) as Where : undefined;
+}
 
 /** What to call the message channel in speech and copy ("I've sent it to your WhatsApp"). */
 export const channelName = (userId?: string) => (channelOf(userId) === 'whatsapp' ? 'WhatsApp' : 'text messages');
@@ -16,12 +38,15 @@ export const channelName = (userId?: string) => (channelOf(userId) === 'whatsapp
  * WhatsApp (or SMS) to their verified phone; if that fails or there's no phone, email through AgentMail.
  * Failures Twilio reports later arrive at /sms/status and are emailed by `messageFailed`.
  */
-export async function messageUser(userId: string, text: string, opts: { subject?: string; /** Up to three things to tap instead of typing. */ buttons?: Button[] } = {}): Promise<'whatsapp' | 'sms' | 'email' | 'none'> {
+export async function messageUser(userId: string, text: string, opts: { subject?: string; /** Up to three things to tap instead of typing. */ buttons?: Button[]; /** What it is about: the answer goes where that was asked. */ taskId?: string | null; /** Where a yes can be given, wherever they wrote. */ usual?: boolean } = {}): Promise<'whatsapp' | 'sms' | 'email' | 'none'> {
   const user = getUser(userId);
   if (!user) return 'none';
   // Messages are written as "kerr: …"; the user sees the name they chose.
   const [, own = '', rest = text] = /^(kerr: ?)([\s\S]*)$/.exec(text) ?? [];
-  text = `${own.replace('kerr', user.assistant_name)}${await localize(rest, user.language)}`;
+  const said = await localize(rest, user.language), now = here.getStore();
+  text = `${own.replace('kerr', user.assistant_name)}${said}`;
+  const where = opts.usual ? undefined : opts.taskId ? whereAsked(opts.taskId) : now?.userId === userId ? now.where : undefined;
+  if (where && await answerThere(user, where, where.by === 'sms' ? text : said)) { note(userId, 'kerr', rest, where.by); return where.by; }
   if (user.phone) {
     const report = statusUrl(userId);
     if (mustNudge(userId) && await nudge(userId, 'update')) { holdMessage(userId, text); return 'whatsapp'; }
@@ -38,6 +63,16 @@ export async function messageUser(userId: string, text: string, opts: { subject?
   if (!(await emailUser(userId, opts.subject ?? 'A message from kerr', text))) return 'none';
   note(userId, 'kerr', rest, 'email');
   return 'email';
+}
+
+/** The answer goes only to their own number or address, whoever the message really came from. */
+async function answerThere(user: User, where: Where, text: string): Promise<boolean> {
+  try {
+    if (where.by === 'sms') { if (!user.phone) return false; await sendMessage(user.phone, text, 'sms', statusUrl(user.id)); return true; }
+    if (!user.email || !config.AGENTMAIL_API_KEY) return false;
+    await agentmail().inboxes.messages.reply(where.inbox, where.message, { to: [user.email], text: `${text.trim().replace(/^\p{Ll}/u, (c) => c.toUpperCase())}\n\n--\n${user.assistant_name}, your AI assistant` });
+    return true;
+  } catch (e) { console.warn(`[notify] answer by ${where.by} to user ${user.id} failed: ${(e as Error).message}`); return false; }
 }
 
 /** The last message to someone whose account was just deleted. There is no account left to look up or keep it in. */
