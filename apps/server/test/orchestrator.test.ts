@@ -14,8 +14,8 @@ const { setAppsProvider } = await import('../src/integrations/apps.ts');
 const { applyEdit, createApproval, effectiveAction, getApproval, setStatus } = await import('../src/approvals/engine.ts');
 const { createTask } = await import('../src/agent/tasks.ts');
 const { emailProblem } = await import('../src/agent/worker.ts');
-const { answerByMessage, chooseRoute, heardOnWhatsApp, reachOut, waitingApprovals } = await import('../src/orchestrator/index.ts');
-const { parseReply } = await import('../src/orchestrator/replies.ts');
+const { answerByMessage, buttonsFor, chooseRoute, heardOnWhatsApp, reachOut, waitingApprovals } = await import('../src/orchestrator/index.ts');
+const { parseReply, plainNo } = await import('../src/orchestrator/replies.ts');
 const { tell } = await import('../src/orchestrator/outbox.ts');
 const { handleUserMessage } = await import('../src/goals/inbound.ts');
 const { drainJobs } = await import('../src/jobs/queue.ts');
@@ -53,6 +53,8 @@ test('kerr messages first, and calls only when a call is worth it', () => {
   const base = { mode: 'smart' as const, canCall: true, canAnswerByMessage: true, urgent: false, highRisk: false, onlyGoals: false, autoCallsLeft: true };
   assert.equal(chooseRoute(base), 'message');
   assert.equal(chooseRoute({ ...base, urgent: true }), 'call');
+  assert.equal(chooseRoute({ ...base, urgent: true, chatting: true }), 'message', 'someone writing with kerr right now is not phoned');
+  assert.equal(chooseRoute({ ...base, urgent: true, chatting: true, highRisk: true }), 'call');
   assert.equal(chooseRoute({ ...base, highRisk: true }), 'call');
   assert.equal(chooseRoute({ ...base, onlyGoals: true, highRisk: true, canAnswerByMessage: false }), 'message');
   assert.equal(chooseRoute({ ...base, canAnswerByMessage: false }), 'call');
@@ -130,12 +132,24 @@ test('SHOW gives the text, CHANGE makes a new version that needs its own yes', a
   await reachOut(OWNER_ID);
   assert.match((await say('show'))!, /To: a@acme\.example\nSubject: Hi\n\nHello there/);
   reply = JSON.stringify({ type: 'send_email', payload: { to: ['a@acme.example'], subject: 'Hello again', body: 'Hello there' } });
-  assert.match((await say('change: subject to Hello again'))!, /The subject is now "Hello again"\.[\s\S]*Reply YES or NO/);
+  const changed = (await say('change: subject to Hello again'))!;
+  assert.match(changed, /The subject is now "Hello again"\.[\s\S]*Reply YES or NO/);
+  const open = one<{ id: number }>("SELECT id FROM asks WHERE status = 'open'")!.id;
+  assert.deepEqual(buttonsFor(OWNER_ID, changed).map((b) => b.id), [`yes:${open}`, `no:${open}`, `show:${open}`], 'the new version has its own buttons');
+  assert.deepEqual(buttonsFor(OWNER_ID, 'On it.'), []);
+  assert.equal(one<{ event: string }>('SELECT event FROM audit_log WHERE approval_id = ? ORDER BY rowid DESC LIMIT 1', a.id)!.event, 'approval.changed', 'the history says changed, not approved');
   assert.equal(status(a), 'pending');
   run('UPDATE asks SET replaced = 0');
   assert.equal(await say('yes'), 'On it.');
   assert.equal(status(a), 'edited');
   reply = '{"text": "it says hello"}';
+});
+
+test('a no may be said more freely than a yes', () => {
+  for (const s of ['No thanks', 'nope', 'no, thank you!', 'cancel it', 'Don’t send it', "no don't"]) assert.equal(plainNo(s, 1), 'no', s);
+  for (const s of ["don't forget the milk", 'cancel my dentist appointment', 'no problem', 'yes please', 'sure']) assert.equal(plainNo(s, 1), s, s);
+  assert.equal(plainNo('cancel it', 2), 'cancel it', 'which one?');
+  assert.equal(plainNo('no thanks', 2), 'no');
 });
 
 test('replies are parsed strictly', () => {
@@ -158,6 +172,12 @@ test('an urgent task may ring; if the call can\'t be placed, a message asks inst
   const t = createTask({ userId: OWNER_ID, prompt: 'right now', source: 'dashboard' });
   run('UPDATE tasks SET urgent = 1 WHERE id = ?', t.id);
   const a = await email('a@acme.example', { taskId: t.id });
+  await reachOut(OWNER_ID);
+  assert.equal(calls(), 0, 'they are in the chat');
+  const wait = one<{ s: number }>("SELECT (julianday(run_at) - julianday('now')) * 86400 s FROM jobs WHERE kind = 'reach.escalate'")!.s;
+  assert.ok(wait > 100 && wait < 125, `and it rings soon if they don't answer there: ${wait}`);
+  run("UPDATE kv SET value = ? WHERE key = ?", new Date(Date.now() - 600_000).toISOString(), `wa-in:${OWNER_ID}`);
+  run('DELETE FROM asks');
   await reachOut(OWNER_ID); // no Twilio in tests, so placing the call fails after being tried
   assert.equal(calls(), 1);
   assert.equal(status(a), 'pending');

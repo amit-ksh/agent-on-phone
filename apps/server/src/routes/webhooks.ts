@@ -52,9 +52,9 @@ export async function webhookRoutes(app: FastifyInstance) {
       if (!config.AGENTMAIL_WEBHOOK_SECRET && config.NODE_ENV !== 'test') return reply.code(503).send({ error: 'AGENTMAIL_WEBHOOK_SECRET is not set (pnpm agentmail:setup)' });
       let evt: any;
       try {
-        evt = config.AGENTMAIL_WEBHOOK_SECRET
-          ? new Webhook(config.AGENTMAIL_WEBHOOK_SECRET).verify(raw, Object.fromEntries(Object.entries(req.headers).map(([k, v]) => [k, String(v)])))
-          : JSON.parse(raw);
+        // Throws when the signature is wrong. It only checks; what was signed is read from the text itself.
+        if (config.AGENTMAIL_WEBHOOK_SECRET) new Webhook(config.AGENTMAIL_WEBHOOK_SECRET).verify(raw, Object.fromEntries(Object.entries(req.headers).map(([k, v]) => [k, String(v)])));
+        evt = JSON.parse(raw);
       } catch {
         return reply.code(400).send({ error: 'bad signature' });
       }

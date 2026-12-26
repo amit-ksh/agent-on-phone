@@ -2,7 +2,7 @@ import { APP_CATALOGUE, apps } from '../integrations/apps.ts';
 import { abilitiesFor, type Job } from '../abilities/index.ts';
 import { chat, type Msg } from '../llm/index.ts';
 import { ApiError } from '../core/errors.ts';
-import { localTime, sayWhen, zoneOf } from '../core/clock.ts';
+import { comingDays, localTime, sayWhen, zoneOf } from '../core/clock.ts';
 import { noteLanguage } from '../core/language.ts';
 import { rulesOf } from '../core/rules.ts';
 import { getUser } from '../core/users.ts';
@@ -128,9 +128,9 @@ export async function runTask(taskId: string, quick = false) {
     // A job of its own runs without this chat, so it is planned from the request with everything filled in.
     const request = means ?? task.prompt;
     const reminder = t.goal && REMIND_ME.test(request);
-    let plan = t.goal ? await planGoal(request, user, recipe).catch(() => null) : null;
+    let plan = t.goal ? await planGoal(request, user, recipe, reminder).catch(() => null) : null;
     if (!plan && reminder) {
-      plan = await planGoal(request, user, recipe).catch(() => null);
+      plan = await planGoal(request, user, recipe, true).catch(() => null);
       // Never "I'll remind you" without a reminder that is really booked.
       if (!plan) {
         const spoken = 'I couldn\'t work out when to remind you, so nothing is set. Tell me the day and time, like "remind me tomorrow at 6 PM to call Mom".';
@@ -155,9 +155,9 @@ export async function runTask(taskId: string, quick = false) {
   };
   const abilities = await abilitiesFor(job);
   const zone = zoneOf(user), clock = localTime(zone);
-  const now = `It is ${clock.weekday} ${clock.day}, ${clock.time} for the user (${zone}).`;
+  const now = `It is ${clock.weekday} ${clock.day}, ${clock.time} for the user (${zone}). The next days: ${comingDays(zone)}. In anything a person reads or hears, write dates in words ("Saturday 2 January"), never like 2027-01-02.`;
   const system: Msg = { role: 'system', content: SYSTEM(job, filesNote(user.id), recipe) + (goal ? '' : recentLinks(user.id)) + (quick ? '\nThe user is on the phone, waiting for this answer: use at most 4 tool calls, then finish. "spoken" is said aloud, so write it to be heard: one or two short sentences, no links.' : '') };
-  const messages: Msg[] = state ? [system, ...state.messages] : [system, { role: 'user', content: `${goal ? `Run the job "${goal.title}" now.${changesIn(task.prompt)}` : `${earlier ? `${earlier}\n\nAll of the above is only background, to understand the new message. Do only what the new message asks.\n\n` : ''}Task: ${task.prompt}${means ? `\nIn this chat that means: ${means}` : ''}`}\n${now}` }];
+  const messages: Msg[] = state ? [system, ...state.messages] : [system, { role: 'user', content: `${goal ? `Run the job "${goal.title}" now.${changesIn(task.prompt)}` : `${earlier ? `${earlier}\n\nAll of the above is only background, to understand the new message. Do only what the new message asks.\n\n` : ''}Task: ${task.prompt}${means ? `\nIn this chat that means: ${means}` : ''}${task.deliver === 'call' ? '\nWhen you finish, kerr phones them with your result by itself: their number is known, so don\'t ask for it or propose a call to them.' : ''}`}\n${now}` }];
   if (state) {
     for (const m of state.messages) if (m.role === 'tool') job.seen.push(m.content);
     const answer = task.prompt.includes(ASKED) ? task.prompt.slice(task.prompt.lastIndexOf(ASKED)).trim() : '';

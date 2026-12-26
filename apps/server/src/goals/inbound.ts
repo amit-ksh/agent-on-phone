@@ -11,7 +11,7 @@ import { getUser } from '../core/users.ts';
 import { enqueue, registerJob } from '../jobs/queue.ts';
 import { messageUser } from '../notify/index.ts';
 import { transcribe } from '../voice/transcribe.ts';
-import { answerByButton, answerByMessage, postpone, waitingApprovals } from '../orchestrator/index.ts';
+import { answerByButton, answerByMessage, buttonsFor, postpone, waitingApprovals } from '../orchestrator/index.ts';
 import { sendPlanLink } from '../billing/index.ts';
 import { FORWARDED } from '../recipes/index.ts';
 import { note, openOffer } from '../core/chat.ts';
@@ -148,6 +148,8 @@ async function answer(userId: string, text: string, files: InboundFile[], source
   const asked = [settingUp?.updated_at, question?.updated_at].filter((x) => !!x).sort().at(-1);
   if (!files.length && (!asked || (lastAsk && lastAsk > asked))) {
     const decided = await answerByMessage(userId, text, spoken ? 'voice_note' : source);
+    const buttons = decided ? buttonsFor(userId, decided) : [];
+    if (decided && buttons.length) { await messageUser(userId, decided, { buttons }); return null; }
     if (decided) return decided;
   }
   if (question && (!settingUp || question.updated_at > settingUp.updated_at) && (files.length || await isAnswer(question.question, text))) {

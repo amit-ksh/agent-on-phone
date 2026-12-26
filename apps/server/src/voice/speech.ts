@@ -1,4 +1,5 @@
 import { DEFAULT_ASSISTANT_NAME, type Action, type Attachment } from '@pah/core';
+import { clock, isDay, sayDay } from '../core/clock.ts';
 import { money as priced } from '../core/rules.ts';
 import { appName } from '../integrations/apps.ts';
 
@@ -38,7 +39,11 @@ export function describeAction(action: Action): string {
 type Args = Record<string, unknown>;
 const str = (v: unknown, n = 60) => (typeof v === 'string' || typeof v === 'number' ? clip(String(v), n) : Array.isArray(v) ? clip(v.map(String).join(' and '), n) : '');
 const repo = (a: Args) => (a.owner && a.repo ? `${str(a.owner, 30)}/${str(a.repo, 40)}` : str(a.repo));
-const when = (a: Args) => str(a.start_datetime ?? a.start_time ?? a.start_date ?? a.due_string ?? a.due_date ?? a.due_datetime, 40);
+/** "2026-12-28T15:00:00" is read as "Mon 28 Dec 2026 at 3:00 PM". Apps write the time as it is for the user, or as UTC with a Z. */
+const inWords = (s: string) => { const [, day = '', time, zone] = /^(\d{4}-\d{2}-\d{2})(?:[T ](\d{2}:\d{2})(?::[\d.]+)?(Z|[+-]\d{2}:?\d{2})?)?$/.exec(s) ?? []; return isDay(day) ? `${sayDay(day)}${time ? ` at ${clock(time)}${zone === 'Z' ? ' UTC' : ''}` : ''}` : s; };
+const timeOf = (a: Args) => str(a.start_datetime ?? a.start_time ?? a.start_date ?? a.due_string ?? a.due_date ?? a.due_datetime, 40);
+const when = (a: Args) => inWords(timeOf(a));
+const onDay = (a: Args) => (timeOf(a) ? ` ${when(a) === timeOf(a) ? 'at' : 'on'} ${when(a)}` : '');
 
 /** Spoken templates for the most common tools. Every value is clipped; free text is never read in full here. */
 const TOOL_TEMPLATES: Record<string, (a: Args) => string> = {
@@ -50,10 +55,10 @@ const TOOL_TEMPLATES: Record<string, (a: Args) => string> = {
   SLACK_SEND_MESSAGE: (a) => `post a Slack message in ${str(a.channel, 40)}`,
   SLACK_CHAT_POST_MESSAGE: (a) => `post a Slack message in ${str(a.channel, 40)}`,
   DISCORDBOT_CREATE_MESSAGE: () => 'post a message in a Discord channel',
-  GOOGLECALENDAR_CREATE_EVENT: (a) => `add "${str(a.summary, 60) || 'an event'}" to your Google Calendar${when(a) ? ` at ${when(a)}` : ''}${a.attendees ? ` and invite ${str(a.attendees)}` : ''}`,
+  GOOGLECALENDAR_CREATE_EVENT: (a) => `add "${str(a.summary, 60) || 'an event'}" to your Google Calendar${onDay(a)}${a.attendees ? ` and invite ${str(a.attendees)}` : ''}`,
   GOOGLECALENDAR_UPDATE_EVENT: (a) => `change a Google Calendar event${when(a) ? ` to ${when(a)}` : ''}`,
   GOOGLECALENDAR_DELETE_EVENT: () => 'delete an event from your Google Calendar',
-  ZOOM_CREATE_A_MEETING: (a) => `create a Zoom meeting "${str(a.topic, 60)}"${when(a) ? ` at ${when(a)}` : ''}`,
+  ZOOM_CREATE_A_MEETING: (a) => `create a Zoom meeting "${str(a.topic, 60)}"${onDay(a)}`,
   GITHUB_CREATE_AN_ISSUE: (a) => `open a GitHub issue in ${repo(a)} titled "${str(a.title, 80)}"`,
   GITHUB_CREATE_AN_ISSUE_COMMENT: (a) => `comment on issue ${str(a.issue_number)} in ${repo(a)}`,
   GITHUB_CREATE_A_PULL_REQUEST: (a) => `open a pull request in ${repo(a)} from ${str(a.head, 40)} into ${str(a.base, 40)}`,

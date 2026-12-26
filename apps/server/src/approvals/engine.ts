@@ -138,7 +138,7 @@ export async function applyEdit(id: string, newAction: Action, channel: 'voice' 
   const reasons = tier === a.tier ? JSON.parse(a.risk_reasons_json) : risk.reasons;
   const hash = actionHash(parsed);
   run('UPDATE approvals SET edited_action_json = ?, action_hash = ?, tier = ?, risk_reasons_json = ?, sms_code_hash = NULL WHERE id = ?', JSON.stringify(parsed), hash, tier, JSON.stringify(reasons), id);
-  audit({ userId: a.user_id, approvalId: id, actionHash: hash, event: 'approval.edited', actor: 'user', channel, detail: { previous_hash: a.action_hash, tier } });
+  audit({ userId: a.user_id, approvalId: id, actionHash: hash, event: 'approval.changed', actor: 'user', channel, detail: { previous_hash: a.action_hash, tier } });
   return getApproval(id)!;
 }
 

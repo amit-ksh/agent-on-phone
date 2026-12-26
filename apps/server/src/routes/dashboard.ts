@@ -323,6 +323,7 @@ export async function dashboardRoutes(app: FastifyInstance) {
 const EVENT_TEXT: Record<string, { kind: string; verb: string }> = {
   'approval.created': { kind: 'approval', verb: 'Asked for approval' },
   'approval.approved': { kind: 'approval', verb: 'You approved' },
+  'approval.changed': { kind: 'approval', verb: 'You changed' },
   'approval.edited': { kind: 'approval', verb: 'You approved with edits' },
   'approval.cancelled': { kind: 'approval', verb: 'You declined' },
   'approval.expired': { kind: 'approval', verb: 'Expired, not run' },

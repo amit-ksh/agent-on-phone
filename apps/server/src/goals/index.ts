@@ -9,7 +9,8 @@
 import { z } from 'zod';
 import { all, newId, now, one, run } from '../db/index.ts';
 import { createTask, logDone, taskEvent } from '../agent/tasks.ts';
-import { localTime, nextTime, sayTime, sayWhen, When, zoneOf } from '../core/clock.ts';
+import { comingDays, localTime, nextTime, onSaidDay, sayTime, sayWhen, When, zoneOf } from '../core/clock.ts';
+import { langOf } from '../core/language.ts';
 import { getUser, type User } from '../core/users.ts';
 import { dueSoon, line, Note, remember } from '../memory/index.ts';
 import { callMode, hold, reachOut } from '../orchestrator/index.ts';
@@ -93,7 +94,7 @@ const PLAN_RULES = `"title": short title,
 "stop_when": when the job is complete, if that's clear,
 "watch": [{"url": a page the user named, or "search": a web search, "look_for": which change matters}] (at most 2; a change starts a run early. Only when reacting quickly helps, e.g. a price or a sold-out page; otherwise []. Never guess a url)`;
 
-const clockFor = (u: User) => { const zone = zoneOf(u), t = localTime(zone); return `It is now ${t.weekday} ${t.day} ${t.time} for the user (${zone}).`; };
+const clockFor = (u: User) => { const zone = zoneOf(u), t = localTime(zone); return `It is now ${t.weekday} ${t.day} ${t.time} for the user (${zone}). The next days: ${comingDays(zone)}.`; };
 
 /** Keeps the things to save that make sense; empty values are left out. */
 function readNotes(v: unknown): Note[] | undefined {
@@ -101,13 +102,13 @@ function readNotes(v: unknown): Note[] | undefined {
   return notes.length ? notes.slice(0, 10) : undefined;
 }
 
-/** "In 20 minutes" becomes a time on the user's clock, rounded up to the next minute. */
+/** "In 20 minutes" becomes a time on the user's clock: the nearest full minute that is still to come. */
 function readWhen(v: unknown, zone: string): unknown {
   const w = v as { type?: string; in_minutes?: unknown } | null | undefined;
   if (w?.type !== 'once' || w.in_minutes === undefined) return v || undefined;
   const n = Number(w.in_minutes);
   if (!(n > 0 && n <= 60 * 24 * 366)) return undefined;
-  const t = localTime(zone, new Date(Math.ceil((Date.now() + n * 60_000) / 60_000) * 60_000));
+  const t = localTime(zone, new Date(Math.max(Math.round(Date.now() / 60_000 + n), Math.floor(Date.now() / 60_000) + 1) * 60_000));
   return { type: 'once', at: `${t.day}T${t.time}` };
 }
 
@@ -127,10 +128,10 @@ function readPlan(r: Partial<GoalPlan>, user: User): GoalPlan | null {
 }
 
 /** Plans a job that runs later or keeps running. Returns null if the request can't be one, so it stays an ordinary task. */
-export async function planGoal(request: string, user: User, recipe?: Recipe): Promise<GoalPlan | null> {
+export async function planGoal(request: string, user: User, recipe?: Recipe, reminder = false): Promise<GoalPlan | null> {
   const r = await chatJson<{ is_goal: boolean } & Partial<GoalPlan>>('smart', [
     { role: 'system', content: `You plan work for kerr, an assistant that acts for a user and asks them before anything risky.
-The request is for later, repeats, or goes on until the user says stop. Set is_goal to false only if it clearly should be done right now, once.
+The request is for later, repeats, or goes on until the user says stop. ${reminder ? 'They asked to be reminded, so is_goal is true, even if it is only a minute from now.' : 'Set is_goal to false only if it clearly should be done right now, once.'}
 ${clockFor(user)}
 If it is for later or ongoing, return JSON: {"is_goal": true, ${PLAN_RULES}}.
 Runs can search and read the web, look up live jobs, flights, hotels, places, shop prices and stock prices, and use what kerr has saved about the user (shopping list, bills, subscriptions, birthdays, documents, parcels).
@@ -139,6 +140,7 @@ Otherwise return {"is_goal": false}. Never plan anything that needs passwords, p
   ], 1200);
   if (!r.is_goal) return null;
   const plan = readPlan(r, user);
+  if (plan?.when) plan.when = onSaidDay(plan.when, request, zoneOf(user));
   return plan && { ...plan, recipe: plan.say ? undefined : recipe?.id };
 }
 
@@ -181,7 +183,7 @@ export async function advanceSetup(goalId: string) {
     const nothingYet = plan.when?.type === 'before' && !dueSoon(g.user_id, 400, plan.when.kinds, plan.when.names).length;
     const text = nothingYet ? `okay, I'll tell you ${when}. I don't know any such dates yet, so tell me them, like "rent of 9000 is due on the 1st every month".`
       : plan.when?.type === 'before' && plan.say ? `okay, I'll tell you ${when}.`
-      : plan.say ? `okay, I'll ${plan.by_call && callMode(user) !== 'never' ? 'call' : 'remind'} you ${when}: "${plan.say}"`
+      : plan.say ? `okay, I'll ${plan.by_call && callMode(user) !== 'never' ? 'call' : 'remind'} you ${when}: ${langOf(user.language) === 'en' ? `"${plan.say}"` : plan.say}`
       : plan.when?.type === 'once' ? `okay, I'll do this ${when}: ${g.title}.`
       : `all set for "${g.title}". I'll work on it ${when} and message you when ${plan.report === 'always' ? "it's ready" : 'something needs your yes'}. Reply STOP to end it or PAUSE to pause.`;
     await messageUser(g.user_id, `kerr: ${text}`, { subject: `Started: ${g.title}` }).catch(() => {});

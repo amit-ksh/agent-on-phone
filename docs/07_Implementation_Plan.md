@@ -110,7 +110,8 @@ Deadline **Mon Jan 25, 2027, 5:00 PM PST**. Record on **Jan 23**; Jan 24-25 are 
 | What kerr is doing is shown live on Home and Jobs, and by STATUS; the page reconnects after a release | ✅ | Tests; Chrome on desktop and 390 px |
 | Finding things to buy, with a link to the shop's checkout | ✅ off by default, 🔜 Shopify id | Tests; a real search for the US and India, two checkouts opened |
 | Locked backups away from the server, and a command to get them back | ✅, 🔜 a bucket | Tests against a stand-in for S3, restore included |
-| Dockerfile, CI, Render blueprint | ✅ written, 🔜 first image build | Same steps tried by hand from a clean install; Docker itself not run yet |
+| Dockerfile, CI, Render blueprint | ✅, 🔜 first deploy | GitHub builds the image on every push |
+| Whole product acted out: 34 scenes of calls, chats, emails and dashboard with the real AI model (`simulate`), or played by hand (`simulate --play`) | ✅, 🔜 the same on a real phone | All scenes pass; see [docs/10](10_Testing_and_Demo.md#acting-it-out-calls-and-chats-without-a-phone) |
 
 ## Week 2 · Dec 28-Jan 3 · Intake and worker
 - ✅ Intake call polish: several tasks, answers on the call, silence handling.

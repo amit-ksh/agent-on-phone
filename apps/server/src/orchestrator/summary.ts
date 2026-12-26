@@ -134,8 +134,10 @@ export async function spokenSummary(a: Pick<ApprovalRow, 'tier'> & { user_id?: s
   const text = messageText(action);
   const short = text && words(text) <= SHORT_MESSAGE_WORDS;
   const [what, about] = await Promise.all([does(action), text && !short ? gist(text) : null]);
-  const says = !text ? '' : short ? ` It says: ${text}${/[.!?]$/.test(text) ? '' : '.'}`
-    : `${about ? ` In short, ${about}.` : ` It starts: ${clip(text, 120)}`} Say "read it" for the full message.`;
+  // In quotes, because words that will be sent are never translated (core/language.ts).
+  const quoted = (t: string) => `"${t.replace(/["“”]/g, "'")}"${/[.!?…]$/.test(t) ? '' : '.'}`;
+  const says = !text ? '' : short ? ` It says: ${quoted(text)}`
+    : `${about ? ` In short, ${about}.` : ` It starts: ${quoted(clip(text, 120))}`} Say "read it" for the full message.`;
   const high = a.tier === 'high' ? ` This is high risk, so I'll also send a code to your ${channelName(a.user_id)}.` : '';
   return `${agentName ? `${agentName} wants to` : 'I would like to'} ${says && about && action.type === 'send_email' ? emailTo(action.payload) : what}.${says}${high} ${more ? 'Approve, edit or cancel?' : 'Say approve, edit or cancel, or press 1, 2 or 3.'}`;
 }

@@ -166,6 +166,15 @@ test('a call to a business says it is an AI, knows only what was approved, and r
   assert.equal(getApproval(a.id)!.status, 'approved');
 });
 
+test('a talk that settled nothing is told as it is, not as a failed call', async () => {
+  const { callId, execution } = await booking();
+  appendTranscript(callId, 'user', 'We are full on Friday.');
+  answer = () => '{"wanted": "a table", "answer": "full", "done": false, "summary": "Luigi\'s is full on Friday."}';
+  await finishBusinessCall(callId);
+  assert.equal(execution().status, 'failed');
+  assert.equal(one<{ text: string }>('SELECT text FROM outbox')!.text, "• Luigi's is full on Friday.");
+});
+
 test('nobody answering is reported plainly, and premium numbers are refused', async () => {
   const { callId, execution } = await booking();
   await finishBusinessCall(callId, 'no-answer');

@@ -6,10 +6,12 @@ import { publicUrl, config } from '../config.ts';
  * Approval receipts: short-lived ES256 JWTs proving the user approved one exact action hash.
  * The key pair is generated on first boot and kept in the kv table; public keys are served at /.well-known/jwks.json.
  */
-let keys: { privateKey: CryptoKey; publicJwk: JWK; kid: string } | undefined;
+interface Keys { privateKey: CryptoKey; publicJwk: JWK; kid: string }
+let keys: Promise<Keys> | undefined;
+/** Made once, also when the first two approvals ever come at the same moment. */
+const loadKeys = () => (keys ??= readOrMakeKeys().catch((e) => { keys = undefined; throw e; }));
 
-async function loadKeys() {
-  if (keys) return keys;
+async function readOrMakeKeys(): Promise<Keys> {
   const row = one<{ value: string }>("SELECT value FROM kv WHERE key = 'receipt_keys'");
   let priv: JWK, pub: JWK;
   if (row) ({ priv, pub } = JSON.parse(row.value));
@@ -21,8 +23,7 @@ async function loadKeys() {
     priv.kid = pub.kid = kid;
     run("INSERT INTO kv (key, value) VALUES ('receipt_keys', ?)", JSON.stringify({ priv, pub }));
   }
-  keys = { privateKey: (await importJWK(priv, 'ES256')) as CryptoKey, publicJwk: { ...pub, alg: 'ES256', use: 'sig' }, kid: pub.kid! };
-  return keys;
+  return { privateKey: (await importJWK(priv, 'ES256')) as CryptoKey, publicJwk: { ...pub, alg: 'ES256', use: 'sig' }, kid: pub.kid! };
 }
 
 const issuer = () => (config.PUBLIC_BASE_URL ? publicUrl('') : 'kerr');

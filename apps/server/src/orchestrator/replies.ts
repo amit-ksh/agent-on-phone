@@ -26,6 +26,16 @@ const isYes = (w: string) => new RegExp(`^(?:${YES})$`, 'i').test(w);
 /** Sounds like consent but isn't exact enough to act on. */
 export const soundsLikeAnswer = (raw: string) => { const text = inEnglish(raw); return text.trim().split(/\s+/).length <= 8 && /^(yes|yep|yeah|ok|okay|sure|approved?|go ahead|no|nope|don'?t|👍|👎)(?![\w'])/iu.test(text.trim()); };
 
+/**
+ * "no thanks", "nope", and for a single request also "cancel it" or "don't send it", as a plain no. The whole message
+ * must say it. There is nothing like this for yes: only a no can be taken a little more freely.
+ */
+export function plainNo(raw: string, count: number): string {
+  const text = raw.trim().replace(/[.!]+$/, '').replace(/[’]/g, "'").replace(/\s+/g, ' ');
+  return /^(?:no|nope|nah)(?:,? (?:thanks|thank you|thx))?$/i.test(text)
+    || (count === 1 && /^(?:no,? )?(?:cancel|skip|reject|don't|do not)(?: (?:do|send))?(?: (?:it|that|this))?$/i.test(text)) ? 'no' : raw;
+}
+
 /** Returns null when the message isn't an answer at all. `count` is how many numbered items the user was shown. */
 export function parseReply(raw: string, count: number): Reply | null {
   const text = inEnglish(raw).trim().replace(/[.!।]+$/, '').replace(/\s+/g, ' ');

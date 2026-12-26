@@ -14,7 +14,7 @@ import { getUser, type User } from '../core/users.ts';
 import { enqueue, enqueueOnce, registerJob } from '../jobs/queue.ts';
 import { messageUser, nudge } from '../notify/index.ts';
 import { pushUser } from '../notify/push.ts';
-import { holdMessage, isJustOpening, mustNudge, whatsAppOpen } from '../notify/whatsapp.ts';
+import { chattingNow, holdMessage, isJustOpening, mustNudge, whatsAppOpen } from '../notify/whatsapp.ts';
 import { holdFor } from '../core/quiet.ts';
 import { ASK_ONE, EXACT } from '../core/language.ts';
 import { openOffer } from '../core/chat.ts';
@@ -22,7 +22,7 @@ import { placeCall } from '../voice/calls.ts';
 import type { Button } from '../voice/twilio.ts';
 import { messageText } from '../voice/speech.ts';
 import { registerOutboxJobs, tell } from './outbox.ts';
-import { parseReply, soundsLikeAnswer } from './replies.ts';
+import { parseReply, plainNo, soundsLikeAnswer } from './replies.ts';
 import { explain, oneLine, whatChanged } from './summary.ts';
 
 export { heardOnWhatsApp } from '../notify/whatsapp.ts';
@@ -52,10 +52,14 @@ const toAsk = (userId: string) => waitingApprovals(userId).filter((a) => !one('S
 export interface RouteInput {
   mode: 'smart' | 'always' | 'never'; canCall: boolean; canAnswerByMessage: boolean;
   urgent: boolean; highRisk: boolean; onlyGoals: boolean; autoCallsLeft: boolean;
+  /** They are writing with kerr this minute. */
+  chatting?: boolean;
 }
 export function chooseRoute(r: RouteInput): 'message' | 'call' {
   if (!r.canCall || r.mode === 'never') return 'message';
-  if (r.mode === 'always' || r.urgent) return 'call';
+  if (r.mode === 'always') return 'call';
+  // Nobody wants to be phoned by the one they are chatting with. If they don't answer there, a call follows soon.
+  if (r.urgent) return r.chatting && r.canAnswerByMessage && !r.highRisk ? 'message' : 'call';
   if (r.onlyGoals) return 'message'; // background work never rings on its own
   if (r.highRisk) return 'call'; // can only be approved on a call
   if (r.canAnswerByMessage) return 'message';
@@ -75,12 +79,25 @@ function onACall(userId: string) {
 
 /* ── Asking by message ──────────────────────────────────── */
 
+const MANY = 'things need your yes:';
+
 interface Ask { id: number; items_json: string; replaced: number; created_at: string }
 interface AskItem { id: string; hash: string }
 const openAsk = (userId: string) => one<Ask>("SELECT * FROM asks WHERE user_id = ? AND status = 'open' ORDER BY id DESC LIMIT 1", userId);
 const itemsOf = (a: Ask | undefined): AskItem[] => (a ? JSON.parse(a.items_json) : []);
 const has = (items: AskItem[], a: ApprovalRow) => items.some((i) => i.id === a.id && i.hash === a.action_hash);
 const agentName = (id: string | null) => (id ? one<{ name: string }>('SELECT name FROM agents WHERE id = ?', id)?.name : undefined);
+
+/** Each button names the list it belongs to, so one tapped on an old message can't approve something newer. */
+const buttonsOn = (id: number, items: number, byMessage: number): Button[] => (!byMessage ? [{ title: 'CALL ME', id: `call:${id}` }, { title: items === 1 ? 'NO' : 'NO to all', id: `no:${id}` }]
+  : items === 1 ? [{ title: 'YES', id: `yes:${id}` }, { title: 'NO', id: `no:${id}` }, { title: 'SHOW', id: `show:${id}` }]
+  : [{ title: 'YES to all', id: `yes:${id}` }, { title: 'NO to all', id: `no:${id}` }]);
+/** The buttons for an answer that asks again, such as the new version after CHANGE. */
+export function buttonsFor(userId: string, text: string): Button[] {
+  const ask = openAsk(userId), items = itemsOf(ask);
+  if (!ask || !(text.includes(ASK_ONE) || text.includes(MANY)) || !whatsAppOpen(userId)) return [];
+  return buttonsOn(ask.id, items.length, items.filter((i) => getApproval(i.id)?.tier !== 'high').length);
+}
 
 /** Writes one message listing everything that waits, and remembers exactly which versions it showed. */
 async function composeAsk(userId: string, lead?: string): Promise<{ text: string; buttons: Button[] } | null> {
@@ -106,11 +123,8 @@ async function composeAsk(userId: string, lead?: string): Promise<{ text: string
   const replaced = before.some((i) => getApproval(i.id)?.status === 'pending') && !shown.every((a) => has(before, a));
   run("UPDATE asks SET status = 'closed' WHERE user_id = ? AND status = 'open'", userId);
   const id = run('INSERT INTO asks (user_id, items_json, replaced) VALUES (?,?,?)', userId, JSON.stringify(shown.map((a): AskItem => ({ id: a.id, hash: a.action_hash }))), replaced ? 1 : 0).lastInsertRowid;
-  // Each button names the list it belongs to, so one tapped on an old message can't approve something newer.
-  const buttons = !canAnswer ? [] : !byMessage ? [{ title: 'CALL ME', id: `call:${id}` }, { title: one_ ? 'NO' : 'NO to all', id: `no:${id}` }]
-    : one_ ? [{ title: 'YES', id: `yes:${id}` }, { title: 'NO', id: `no:${id}` }, { title: 'SHOW', id: `show:${id}` }]
-    : [{ title: 'YES to all', id: `yes:${id}` }, { title: 'NO to all', id: `no:${id}` }];
-  return { text: `kerr: ${lead ? `${lead}\n\n` : ''}${one_ ? ASK_ONE : `${shown.length} things need your yes:`}\n${list}${more}\n\n${how}`, buttons };
+  const buttons = canAnswer ? buttonsOn(Number(id), shown.length, byMessage) : [];
+  return { text: `kerr: ${lead ? `${lead}\n\n` : ''}${one_ ? ASK_ONE : `${shown.length} ${MANY}`}\n${list}${more}\n\n${how}`, buttons };
 }
 
 /** Reaches out about anything the user hasn't been asked yet. `lead` is news to put on top, e.g. what a goal run found. */
@@ -132,7 +146,7 @@ export async function reachOut(userId: string, o: { lead?: string; by?: 'message
 
   const route = by ?? chooseRoute({
     mode: callMode(user), canCall: canCall(user), canAnswerByMessage: whatsAppOpen(userId) || mustNudge(userId),
-    urgent: fresh.some(isUrgent), highRisk: fresh.some((a) => a.tier === 'high'), onlyGoals: fresh.every(isGoalItem), autoCallsLeft: autoCallsLeft(userId),
+    urgent: fresh.some(isUrgent), highRisk: fresh.some((a) => a.tier === 'high'), onlyGoals: fresh.every(isGoalItem), autoCallsLeft: autoCallsLeft(userId), chatting: chattingNow(userId),
   });
   if (route === 'call') {
     if (o.lead) await messageUser(userId, `kerr: ${o.lead}`.slice(0, 1200)).catch(() => {});
@@ -154,7 +168,8 @@ export async function reachOut(userId: string, o: { lead?: string; by?: 'message
   const direct = fresh.filter((a) => !isGoalItem(a));
   if (o.by !== 'message' && direct.length) {
     const lifetime = Math.min(...direct.map((a) => Date.parse(a.expires_at) - Date.now()));
-    enqueueOnce('reach.escalate', { userId }, { delaySeconds: Math.round(Math.max(120_000, Math.min(lifetime / 2, 3 * HOUR)) / 1000) });
+    const after = direct.some(isUrgent) ? 120_000 : Math.max(120_000, Math.min(lifetime / 2, 3 * HOUR));
+    enqueueOnce('reach.escalate', { userId }, { delaySeconds: Math.round(after / 1000) });
   }
 }
 
@@ -218,7 +233,7 @@ export async function answerByMessage(userId: string, text: string, source: 'wha
     const bare = parseReply(text, 1);
     return bare?.kind === 'decide' && !/\d/.test(text) ? 'Nothing is waiting for your answer right now.' : null;
   }
-  const r = parseReply(text, items.length);
+  const r = parseReply(plainNo(text, items.length), items.length);
   if (!r) return soundsLikeAnswer(text) ? 'To be sure I get it right, please reply just YES or NO.' : null;
   // AI wrote down a voice message, and AI never decides consent. Saying no, or asking to see or change it, is safe.
   if (source === 'voice_note' && r.kind === 'decide' && r.yes.length) return "To approve, please type YES. I can't take a yes from a voice message, in case I misheard.";

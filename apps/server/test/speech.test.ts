@@ -54,7 +54,7 @@ async function callAbout(body: string, summary = 'A harmless thank-you note') {
 test('a short email is read in full, and the agent\'s own summary is never spoken', async () => {
   const c = await callAbout('Please cancel my trial today');
   const heard = await c.say('Yes');
-  assert.match(heard, /sam@acme\.example with the subject "Our plan"\. It says: Please cancel my trial today\. Say approve/);
+  assert.match(heard, /sam@acme\.example with the subject "Our plan"\. It says: "Please cancel my trial today"\. Say approve/);
   assert.ok(!c.sent.join(' ').includes('harmless'));
 });
 
@@ -90,7 +90,7 @@ test('nothing said before the summary is ready can approve', async () => {
 
 test('if no summary can be made, kerr reads how the message starts', async () => {
   gist = async () => { throw new Error('model down'); };
-  assert.match(await spokenSummary({ tier: 'medium' }, email(`${longBody} Again.`)), /It starts: Point 1 explains/);
+  assert.match(await spokenSummary({ tier: 'medium' }, email(`${longBody} Again.`)), /It starts: "Point 1 explains/);
 });
 
 test('people in copy and the contents of custom actions are spoken', async () => {
@@ -125,6 +125,10 @@ test('results are one short line in the past tense and never repeat the message'
   assert.equal(await resultLine(mail, 'Gmail needs to be connected again'), 'Couldn\'t send your email to sam@acme.example about "Friday": Gmail needs to be connected again.');
   const event = { type: 'tool_call' as const, payload: { toolkit: 'googlecalendar', tool: 'GOOGLECALENDAR_CREATE_EVENT', arguments: { summary: 'Plan and add ideas', start_datetime: 'Friday 3 pm', attendees: ['Sam'] } } };
   assert.equal(await resultLine(event), 'Added "Plan and add ideas" to your Google Calendar at Friday 3 pm and invited Sam.');
+  const on = (start_datetime: string) => resultLine({ type: 'tool_call', payload: { toolkit: 'googlecalendar', tool: 'GOOGLECALENDAR_CREATE_EVENT', arguments: { summary: 'Budget', start_datetime } } });
+  assert.equal(await on('2026-12-28T15:00:00'), 'Added "Budget" to your Google Calendar on Mon 28 Dec 2026 at 3:00 PM.');
+  assert.equal(await on('2026-12-28T15:00:00+05:30'), 'Added "Budget" to your Google Calendar on Mon 28 Dec 2026 at 3:00 PM.');
+  assert.equal(await on('2026-12-28T09:30:00Z'), 'Added "Budget" to your Google Calendar on Mon 28 Dec 2026 at 9:30 AM UTC.');
   assert.equal(await resultLine(sheet), 'Added 2 jobs to your job tracker, Hawk and Omnea, in Google Sheets.');
 });
 

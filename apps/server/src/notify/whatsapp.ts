@@ -18,6 +18,13 @@ export function heardOnWhatsApp(userId: string) {
 /** Where a user's messages go: WhatsApp, or SMS for people who joined by call or text and never wrote on WhatsApp. */
 export const channelOf = (userId?: string) => (userId ? one<{ channel: 'whatsapp' | 'sms' | null }>('SELECT channel FROM users WHERE id = ?', userId)?.channel : null) ?? config.MESSAGE_CHANNEL;
 
+const CHATTING_MS = 3 * 60_000;
+/** They wrote on WhatsApp moments ago, so they are looking at the chat. */
+export function chattingNow(userId: string) {
+  const last = one<{ value: string }>('SELECT value FROM kv WHERE key = ?', `wa-in:${userId}`)?.value;
+  return !!last && Date.parse(last) > Date.now() - CHATTING_MS;
+}
+
 export function whatsAppOpen(userId: string) {
   if (channelOf(userId) !== 'whatsapp') return false;
   const last = one<{ value: string }>('SELECT value FROM kv WHERE key = ?', `wa-in:${userId}`)?.value

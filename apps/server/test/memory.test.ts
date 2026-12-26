@@ -5,7 +5,7 @@ process.env.NODE_ENV = 'test';
 process.env.OWNER_PHONE_NUMBER = '+919800000001';
 const { ensureOwner, getUser, OWNER_ID } = await import('../src/core/users.ts');
 const { run } = await import('../src/db/index.ts');
-const { addDays, addMonths, localTime, nextTime, sayWhen, today, toUtc, When, zoneOf } = await import('../src/core/clock.ts');
+const { addDays, addMonths, comingDays, localTime, nextTime, onSaidDay, sayWhen, today, toUtc, When, zoneOf } = await import('../src/core/clock.ts');
 const { dueSoon, editRecord, forget, line, recall, remember, secretIn, spending } = await import('../src/memory/index.ts');
 const { addNever, checkRules, loosens, Rules, rulesOf, saveRules } = await import('../src/core/rules.ts');
 
@@ -30,6 +30,17 @@ test('times are worked out on the user\'s own clock, also across daylight saving
   assert.equal(localTime(IST, new Date('2026-12-23T19:00:00Z')).day, '2026-12-24');
   assert.equal(When.safeParse({ type: 'every', unit: 'day', at: '25:00' }).success, false);
   assert.equal(When.safeParse({ type: 'email' }).success, false);
+});
+
+test('"on Friday" is a Friday, even when AI counted wrong', () => {
+  const sat = new Date('2026-12-26T14:00:00Z');
+  assert.match(comingDays(IST, sat), /^sun 2026-12-27, mon 2026-12-28, .*fri 2027-01-01, .*sat 2027-01-09$/);
+  const day = (said: string, at: string) => (onSaidDay({ type: 'once', at }, said, IST, sat) as { at: string }).at;
+  assert.equal(day('Remind me on Friday at 10 am to renew my passport', '2026-12-31T10:00'), '2027-01-01T10:00');
+  assert.equal(day('remind me on friday', '2027-01-01T10:00'), '2027-01-01T10:00', 'right stays right');
+  assert.equal(day('remind me on Saturday at 9', '2026-12-27T09:00'), '2027-01-02T09:00', 'never in the past');
+  assert.equal(day('remind me the day before the Friday meeting', '2026-12-31T10:00'), '2026-12-31T10:00');
+  assert.equal(day('remind me on Monday about the meeting on Friday', '2026-12-28T10:00'), '2026-12-28T10:00', 'two days: left alone');
 });
 
 test('the schedule is said in plain words', () => {

@@ -71,7 +71,7 @@ export async function reportResult(approvalId: string, execution: Record<string,
     // Forms, files and calls explain their own failures in plain words; errors from apps are translated.
     const own = action.type === 'submit_form' || action.type === 'phone_call' || action.type === 'order' || /nothing was sent$/.test(String(execution.error));
     const why = own ? String(execution.error) : plainError(execution.error, app);
-    const outcome = said ? `${execution.status === 'unconfirmed' ? '•' : ran ? '✓' : '✗'} ${said}`
+    const outcome = said ? `${ran && execution.status !== 'unconfirmed' ? '✓' : execution.status === 'unconfirmed' || execution.talked ? '•' : '✗'} ${said}`
       : execution.status === 'unconfirmed' ? `• ${await resultLine(action)} ${action.type === 'order' ? 'The store' : 'The site'} didn't confirm it, so it's worth checking.`
       : ran ? `✓ ${await resultLine(action)}${action.type === 'send_email' && execution.status === 'sent' ? await expectReply(a.user_id, a.task_id, action.payload).catch(() => '') : ''}` : execution.status === 'failed' ? `✗ ${await resultLine(action, why)}` : 'Approved.';
     if (ran || execution.status === 'failed') tell(a.user_id, outcome);

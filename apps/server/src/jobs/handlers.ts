@@ -1,4 +1,4 @@
-import { callMode, registerOrchestratorJobs } from '../orchestrator/index.ts';
+import { callMode, registerOrchestratorJobs, ring } from '../orchestrator/index.ts';
 import { approvalView, expireIfDue, getApproval, setStatus, signWebhook } from '../approvals/engine.ts';
 import { getTask, setTaskStatus, settleTask, taskEvent } from '../agent/tasks.ts';
 import { FROM_A_PERSON, runTask } from '../agent/worker.ts';
@@ -70,8 +70,8 @@ export function registerJobHandlers() {
     if (t && ['queued', 'running'].includes(t.status)) await messageUser(t.user_id, "kerr: I'm on it. I'll message you when it's done.", { subject: "I'm on it" });
   });
 
-  /** "Call me back": from a call kerr placed, the user's own things can be said aloud. */
-  registerJob('call.back', async ({ userId }) => { await placeCall({ userId, purpose: 'intake' }); });
+  /** "Call me back": from a call kerr placed, the user's own things can be said aloud, and what waits for a yes can get one. */
+  registerJob('call.back', async ({ userId, waiting }) => { if (!(waiting && await ring(userId, true))) await placeCall({ userId, purpose: 'intake' }); });
 
   registerJob('task.resume', async ({ taskId, approvalId }) => {
     const a = getApproval(approvalId)!;

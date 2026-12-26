@@ -170,6 +170,63 @@ test('after an approval kerr asks if there is anything else, and a stray yes app
   c.hangUp();
 });
 
+const aboutSam = () => createApproval({ userId: OWNER_ID, summary: 'x', action: { type: 'send_email', payload: { to: ['sam@acme.example'], subject: 'Hi', body: 'Hello there' } }, expires_in: 3600, options: ['approve', 'edit', 'cancel'] } as never);
+
+test('"approve" on a call kerr placed reads out what waits before it can count', async () => {
+  const a = await aboutSam();
+  const c = await phone();
+  c.send({ type: 'prompt', voicePrompt: 'Approve', last: true });
+  for (let i = 0; i < 40 && !/Hello there/.test(c.sent.at(-1) ?? ''); i++) await pause(25);
+  assert.match(c.sent.at(-1)!, /sam@acme\.example.*Hello there.*Approve|Say approve/);
+  assert.equal(getApproval(a.id)!.status, 'calling', 'nothing is decided by the first word');
+  c.hangUp();
+  assert.equal(getApproval(a.id)!.status, 'pending');
+  assert.equal(all("SELECT 1 FROM jobs WHERE kind = 'reach.ask'").length > 0, true, 'and it is asked by message again');
+});
+
+test('on a call the user placed kerr never says it approves, and offers to call back', async () => {
+  const a = await aboutSam();
+  answer = (m) => { assert.match(m[0]!.content, /still waits for their yes/); assert.ok(!m[0]!.content.includes('sam@acme')); return { say: "I'll send it.", decide: true, tasks: [{ prompt: 'Send the email' }] }; };
+  const c = await phone('inbound');
+  assert.match(await c.say('Yes, go ahead with that email'), /only take your yes on a call I make to you/);
+  assert.equal(newTasks().length, 0);
+  assert.match(await c.say('Yes please'), /call you right back/);
+  assert.equal(getApproval(a.id)!.status, 'pending');
+  assert.match(one<{ p: string }>("SELECT payload_json p FROM jobs WHERE kind = 'call.back'")!.p, /"waiting":true/);
+  c.hangUp();
+});
+
+test('results are said one after another, and "anything else" is asked once, after the last', async () => {
+  answer = (m) => (/calendar/.test(m.at(-1)!.content) ? { look_up: "What's on my calendar tomorrow?" } : { say: 'Okay.', tasks: [{ prompt: 'Add milk to my shopping list' }] });
+  const c = await phone();
+  await c.say('Add milk to my shopping list');
+  await c.say("And what's on my calendar tomorrow?");
+  const [milk, look] = newTasks();
+  assert.ok(tellOnCall(OWNER_ID, milk!.id, 'Milk is on your list.'));
+  assert.equal(c.sent.at(-1), 'Milk is on your list.');
+  tellOnCall(OWNER_ID, look!.id, 'The dentist at 4.');
+  assert.match(c.sent.at(-1)!, /dentist at 4\. Is there anything else/);
+  run("UPDATE tasks SET status = 'done'");
+  assert.equal(await c.say("No, that's all"), 'Okay. Goodbye!', 'nothing is promised when nothing is left');
+  c.hangUp();
+});
+
+test('someone who never says a word is asked once, and the call ends', async (t) => {
+  t.mock.timers.enable({ apis: ['setTimeout'] });
+  const sent: string[] = [];
+  const ws = Object.assign(new EventEmitter(), { OPEN: 1, readyState: 1, send(s: string) { sent.push(JSON.parse(s).token ?? JSON.parse(s).type); }, close() {} });
+  handleRelaySocket(ws as never);
+  ws.emit('message', JSON.stringify({ type: 'setup', customParameters: { pass: issueRelayPass(recordCall({ direction: 'outbound', purpose: 'intake', userId: OWNER_ID })) } }));
+  t.mock.timers.tick(30_000);
+  assert.match(sent.at(-1)!, /still there/);
+  t.mock.timers.tick(30_000);
+  assert.match(sent.at(-1)!, /Goodbye/);
+  await Promise.resolve(); await Promise.resolve();
+  t.mock.timers.tick(10_000);
+  assert.equal(sent.at(-1), 'end');
+  ws.emit('close');
+});
+
 test('spoken addresses are written out, and one request is not looked up twice', () => {
   assert.equal(writeAddresses('Email Priya at Acme dot com that I am late'), 'Email priya@acme.com that I am late');
   assert.equal(writeAddresses('write to sam dot roy at mail.acme dot co dot in please'), 'write to sam.roy@mail.acme.co.in please');

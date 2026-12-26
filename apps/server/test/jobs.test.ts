@@ -185,7 +185,12 @@ test('a reminder is never promised unless it is booked; "in 20 minutes" is worke
   await runTask(newTask('remind me in 20 minutes to check the oven', 'whatsapp').id);
   const g = one<{ next_run_at: string }>('SELECT next_run_at FROM goals')!;
   const minutes = (Date.parse(g.next_run_at) - Date.now()) / 60_000;
-  assert.ok(minutes > 19.9 && minutes <= 21, String(minutes));
+  assert.ok(minutes >= 19.4 && minutes <= 20.6, String(minutes));
+  run('DELETE FROM goals');
+  plan = { ...plan, when: { type: 'once', in_minutes: 1 } };
+  await runTask(newTask('remind me in 1 minute to check the oven', 'whatsapp').id);
+  const soon = (Date.parse(one<{ next_run_at: string }>('SELECT next_run_at FROM goals')!.next_run_at) - Date.now()) / 1000;
+  assert.ok(soon > 0 && soon <= 91, `a minute from now, not two: ${soon} s`);
   plan = { is_goal: false };
   const t = newTask('mujhe kal yaad dilana', 'whatsapp');
   await runTask(t.id);

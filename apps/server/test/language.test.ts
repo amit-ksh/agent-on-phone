@@ -16,7 +16,7 @@ const { parseReply, soundsLikeAnswer } = await import('../src/orchestrator/repli
 const { answerByMessage } = await import('../src/orchestrator/index.ts');
 const { createApproval, getApproval } = await import('../src/approvals/engine.ts');
 const { conversationRelayTwiml } = await import('../src/voice/twilio.ts');
-const { recordCall } = await import('../src/voice/calls.ts');
+const { getCall, recordCall } = await import('../src/voice/calls.ts');
 const { createTask, getTask } = await import('../src/agent/tasks.ts');
 const { runTask } = await import('../src/agent/worker.ts');
 const { buildApp } = await import('../src/index.ts');
@@ -122,10 +122,12 @@ test('if a voice cannot start, the call goes on in English, once', async () => {
   const app = await buildApp();
   const id = recordCall({ direction: 'outbound', purpose: 'test', userId: OWNER_ID, callSid: 'CA1' });
   const failed = async () => (await app.inject({ method: 'POST', url: '/voice/connect-action', headers: { 'content-type': 'application/x-www-form-urlencoded' }, payload: 'CallSid=CA1&SessionStatus=failed&ErrorCode=64101' })).body;
+  await app.inject({ method: 'POST', url: `/voice/status?call=${id}`, headers: { 'content-type': 'application/x-www-form-urlencoded' }, payload: 'CallSid=CA1&CallStatus=in-progress' }); // Twilio says this as soon as it is picked up
   const first = await failed();
   assert.match(first, /<ConversationRelay/); assert.doesNotMatch(first, /language=/);
+  assert.equal(getCall(id)!.status, 'in-progress');
   assert.match(await failed(), /<Hangup/);
-  assert.ok(id);
+  assert.equal(getCall(id)!.status, 'completed', 'kerr knows the call is over without waiting for another report');
   await app.close();
 });
 

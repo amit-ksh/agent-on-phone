@@ -47,6 +47,12 @@ export function addMonths(day: string, n: number, keepDay = Number(day.slice(8))
   return `${y}-${pad(m)}-${pad(Math.min(keepDay, lastDay(y, m)))}`;
 }
 
+/** The dates of the next days, so AI looks a weekday up instead of counting: 'sun 2026-12-27, mon 2026-12-28, ...'. */
+export function comingDays(zone: string, from = new Date(), n = 14): string {
+  const first = localTime(zone, from), start = WEEKDAYS.indexOf(first.weekday);
+  return Array.from({ length: n }, (_, i) => `${WEEKDAYS[(start + i + 1) % 7]} ${addDays(first.day, i + 1)}`).join(', ');
+}
+
 /** A time on the user's clock as a UTC timestamp. A time skipped by daylight saving moves on by an hour. */
 export function toUtc(day: string, time: string, zone: string): string {
   const want = Date.parse(`${day}T${time}:00Z`);
@@ -81,13 +87,24 @@ export function nextTime(w: When, zone: string, after = new Date()): string | nu
   return null;
 }
 
-const clock = (t: string) => { const h = Number(t.slice(0, 2)); return `${h % 12 || 12}:${t.slice(3)} ${h < 12 ? 'AM' : 'PM'}`; };
+export const clock = (t: string) => { const h = Number(t.slice(0, 2)); return `${h % 12 || 12}:${t.slice(3)} ${h < 12 ? 'AM' : 'PM'}`; };
 const and = (l: string[]) => (l.length < 2 ? l.join('') : `${l.slice(0, -1).join(', ')} and ${l.at(-1)}`);
 export const sayDay = (day: string) => new Intl.DateTimeFormat('en-GB', { timeZone: 'UTC', weekday: 'short', day: 'numeric', month: 'short', year: 'numeric' }).format(new Date(utc(day))).replace(',', '');
 /** 'today at 6:00 PM', 'tomorrow at 9:00 AM', 'on Fri 1 Jan 2027 at 9:00 AM'. */
 export function sayTime(iso: string, zone: string, from = new Date()): string {
   const t = localTime(zone, new Date(iso)), gap = daysBetween(today(zone, from), t.day);
   return `${gap === 0 ? 'today' : gap === 1 ? 'tomorrow' : `on ${sayDay(t.day)}`} at ${clock(t.time)}`;
+}
+/** They said "on Friday" and AI picked a Thursday: the nearest Friday still to come is meant. */
+export function onSaidDay(w: When, said: string, zone: string, from = new Date()): When {
+  if (w.type !== 'once') return w;
+  const days = new Set([...said.matchAll(/\b(?:on|this|next|coming)\s+(mon|tue|wed|thu|fri|sat|sun)(?:s|nes|rs|ur)?(?:day)?\b/gi)].map((m) => m[1]!.toLowerCase()));
+  if (days.size !== 1) return w;
+  const want = WEEKDAYS.indexOf([...days][0] as (typeof WEEKDAYS)[number]), day = w.at.slice(0, 10), time = w.at.slice(10);
+  const off = (want - (new Date(utc(day)).getUTCDay() + 6) % 7 + 7) % 7;
+  if (!isDay(day) || !off) return w;
+  const near = addDays(day, off > 3 ? off - 7 : off);
+  return { ...w, at: `${toUtc(near, time.slice(1), zone) > from.toISOString() ? near : addDays(near, 7)}${time}` };
 }
 const NAMES = { mon: 'Monday', tue: 'Tuesday', wed: 'Wednesday', thu: 'Thursday', fri: 'Friday', sat: 'Saturday', sun: 'Sunday' };
 /** The schedule in plain words, always written by code so the user sees what will really happen. */

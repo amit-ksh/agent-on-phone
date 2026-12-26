@@ -127,11 +127,15 @@ export async function voiceRoutes(app: FastifyInstance) {
     if (!verified(req)) return reply.code(403).send('bad signature');
     // If a voice or language couldn't start, the call goes on in plain English instead of dropping. Once per call.
     const call = getCallBySid(req.body.CallSid ?? '');
-    if (call?.user_id && req.body.SessionStatus === 'failed' && ['initiated', 'queued', 'ringing', 'answered'].includes(call.status)) {
+    // Twilio reports the call as in progress as soon as it is picked up, so what counts is whether anyone has said anything.
+    const over = ['completed', 'no-answer', 'busy', 'failed', 'canceled'];
+    if (call?.user_id && req.body.SessionStatus === 'failed' && !over.includes(call.status) && !(JSON.parse(call.transcript_json) as { role: string }[]).some((l) => l.role === 'user')) {
       const first = run('INSERT OR IGNORE INTO kv (key, value) VALUES (?, ?)', `call-retry:${call.id}`, req.body.ErrorCode ?? '').changes === 1;
       console.error(`[voice] relay failed (${req.body.ErrorCode ?? 'no code'})${first ? '; continuing in English' : ''}`);
       if (first) return xml(reply, conversationRelayTwiml({ plain: true, greeting: greetingFor(call), assistant: getUser(call.user_id!)!.assistant_name, params: { pass: issueRelayPass(call.id) } }));
     }
+    // The call ends here. Twilio's own report may come later or never, and until then kerr would think they are still talking and not ring.
+    if (call && !over.includes(call.status)) updateCall(call.id, { status: 'completed' });
     return xml(reply, '<?xml version="1.0" encoding="UTF-8"?><Response><Hangup/></Response>');
   });
 
