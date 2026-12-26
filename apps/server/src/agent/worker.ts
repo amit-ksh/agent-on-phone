@@ -85,7 +85,7 @@ function changesIn(prompt: string) {
 }
 
 /** Sources where a person asked in their own words; only these can become a job of their own or carry instructions about kerr. */
-const FROM_A_PERSON = ['dashboard', 'voice', 'sms', 'whatsapp', 'email'];
+export const FROM_A_PERSON = ['dashboard', 'voice', 'sms', 'whatsapp', 'email'];
 const MAX_STEPS = 14;
 const MAX_GOAL_STEPS = 16;
 const MAX_TOGETHER = 5;
@@ -173,7 +173,7 @@ export async function runTask(taskId: string, quick = false) {
   const pause = (then = '', waitingFor: string[] = []) => saveState(taskId, { messages: messages.slice(1), then: then.slice(0, 500), waitingFor, pauses: (state?.pauses ?? 0) + 1, recipe: recipe?.id });
 
   for (let step = 0; step < (goal ? MAX_GOAL_STEPS : MAX_STEPS); step++) {
-    if (getTask(taskId)?.status === 'cancelled') return; // stopped from the dashboard
+    if ([undefined, 'cancelled'].includes(getTask(taskId)?.status)) return; // stopped from the dashboard, or the account is gone
     const res = await chat('smart', messages, { tools: abilities.tools, maxTokens: 1500 });
     if (res.stop === 'refusal') break;
     messages.push(res.message);

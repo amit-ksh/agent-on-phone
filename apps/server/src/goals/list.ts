@@ -1,5 +1,6 @@
 import type { TaskStatus } from '@pah/core';
-import { approvalView, cancelApproval, getApproval } from '../approvals/engine.ts';
+import { shownApproval } from '../approvals/dashboard.ts';
+import { cancelApproval, getApproval } from '../approvals/engine.ts';
 import { setTaskStatus, taskEvent } from '../agent/tasks.ts';
 import { openApprovals, saveState } from '../agent/state.ts';
 import { sayTime, sayWhen, zoneOf } from '../core/clock.ts';
@@ -15,7 +16,7 @@ import { answersOf, changeGoal, memoryOf, planOf, runGoalNow, setGoalStatus, typ
  */
 export type JobGroup = 'waiting' | 'working' | 'scheduled' | 'done';
 export interface JobView {
-  id: string; title: string; request: string; group: JobGroup; status: string; repeats: boolean; when: string | null; next: string | null;
+  id: string; title: string; request: string; group: JobGroup; status: string; repeats: boolean; when: string | null; next: string | null; next_at: string | null;
   news: string | null; waiting: number; source: string | null; runs: number; at: string; actions: string[];
 }
 interface TaskLine { id: string; prompt: string; status: TaskStatus; source: string; result_json: string | null; created_at: string; updated_at: string }
@@ -33,7 +34,7 @@ function taskView(t: TaskLine): JobView {
   // Already said yes to everything: kerr is doing it now.
   const doing = t.status === 'waiting_approval' && !waiting;
   return {
-    id: t.id, title: firstLine(t.prompt), request: t.prompt.split('\n\n[Attached ')[0]!, group: doing ? 'working' : TASK_GROUP[t.status], status: doing ? 'Working' : TASK_LABEL[t.status], repeats: false, when: null, next: null,
+    id: t.id, title: firstLine(t.prompt), request: t.prompt.split('\n\n[Attached ')[0]!, group: doing ? 'working' : TASK_GROUP[t.status], status: doing ? 'Working' : TASK_LABEL[t.status], repeats: false, when: null, next: null, next_at: null,
     news: t.status === 'waiting_connection' ? 'Sign in with the link I sent you, and I carry on.' : t.status === 'waiting_approval' ? null : spokenIn(t.result_json),
     waiting, source: t.source, runs: 1, at: t.updated_at, actions: TASK_GROUP[t.status] === 'done' ? [] : ['stop'],
   };
@@ -49,7 +50,7 @@ function goalView(g: GoalRow, zone: string): JobView {
     id: g.id, title: g.title, request: g.request, group,
     status: waiting && !over ? 'Needs your yes' : { setting_up: missing ? 'Has a question' : 'Needs an app', running: busy ? 'Working' : 'Scheduled', paused: 'Paused', stopped: 'Stopped', done: 'Done' }[g.status],
     repeats: plan.when?.type !== 'once', when: plan.when ? sayWhen(plan.when, zone) : `every ${{ hourly: 'hour', daily: 'day', weekly: 'week' }[plan.cadence]}`,
-    next: g.status === 'running' && g.next_run_at ? sayTime(g.next_run_at, zone) : null,
+    next: g.status === 'running' && g.next_run_at ? sayTime(g.next_run_at, zone) : null, next_at: g.status === 'running' ? g.next_run_at : null,
     news: g.status === 'setting_up' && missing ? `Needs ${missing} ${missing === 1 ? 'answer' : 'answers'} from you on WhatsApp.` : plan.say && !last ? plan.say : (last && spokenIn(last.result_json)) ?? memoryOf(g).at(-1) ?? null,
     waiting, source: null, runs: g.runs, at: g.last_run_at ?? g.created_at,
     actions: over ? [] : [...(g.status === 'running' && !plan.say ? ['run'] : []), ...(g.status === 'running' ? ['pause'] : []), ...(g.status === 'paused' ? ['resume'] : []), 'change', 'stop'],
@@ -74,16 +75,16 @@ const gone = () => new ApiError(404, 'not_found', 'That job no longer exists.');
 const stepsOf = (taskId: string) => all<{ message: string }>("SELECT message FROM task_events WHERE task_id = ? AND kind IN ('tool','note') ORDER BY id", taskId).map((e) => e.message);
 
 /** One job with everything about it: what it does, what it asked for, what it did and what waits for a yes. */
-export function jobDetail(userId: string, id: string) {
+export async function jobDetail(userId: string, id: string) {
   const { goal, task } = mine(userId, id);
   const user = getUser(userId)!;
-  const view = (ids: string[]) => ids.map((x) => getApproval(x)).filter((a) => !!a && a.tier !== 'low').map((a) => ({ ...approvalView(a!), agent: user.assistant_name }));
+  const view = (ids: string[]) => Promise.all(ids.map((x) => getApproval(x)).filter((a) => !!a && a.tier !== 'low').map((a) => shownApproval(a!, user.assistant_name)));
   if (task) {
     const r = task.result_json ? (JSON.parse(task.result_json) as { spoken?: string; details?: string }) : {};
     return {
       ...taskView(task), does: null, stop_when: null, answers: [], notes: [], uses: [], watching: [], recipe: null,
       steps: stepsOf(id), details: r.details?.trim() || null, runs_list: [],
-      approvals: view(all<{ id: string }>("SELECT id FROM approvals WHERE task_id = ? ORDER BY created_at DESC", id).map((a) => a.id)),
+      approvals: await view(all<{ id: string }>("SELECT id FROM approvals WHERE task_id = ? ORDER BY created_at DESC", id).map((a) => a.id)),
     };
   }
   if (!goal) throw gone();
@@ -93,7 +94,7 @@ export function jobDetail(userId: string, id: string) {
     ...goalView(goal, zoneOf(user)), does: plan.say ?? plan.each_run, stop_when: plan.stop_when ?? null, notes: memoryOf(goal).slice(-50).reverse(), uses: plan.apps, watching: plan.watch.map((w) => w.url ?? w.search!),
     recipe: findRecipe(userId, plan.recipe)?.title ?? null, steps: [], details: null,
     answers: plan.needs.map((n) => ({ question: n.question, answer: answers[n.key]?.replace(/^\[([^\]\n]+)\]\n[\s\S]*$/, 'File: $1').slice(0, 400) ?? null })),
-    approvals: view(linked('approval', 30)),
+    approvals: await view(linked('approval', 30)),
     runs_list: linked('run', 20).map((x) => one<TaskLine>('SELECT * FROM tasks WHERE id = ?', x)).filter((t) => !!t).map((t) => ({ id: t!.id, status: t!.status, at: t!.created_at, result: spokenIn(t!.result_json) })),
   };
 }

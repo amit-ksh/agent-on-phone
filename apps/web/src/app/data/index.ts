@@ -20,7 +20,6 @@ export const keys = {
 };
 
 export const useMe = () => useQuery({ queryKey: keys.me, queryFn: () => data.me() });
-export const useStats = () => useQuery({ queryKey: keys.stats, queryFn: () => data.stats() });
 export const useApprovals = (f?: Parameters<DataSource['approvals']>[0]) => useQuery({ queryKey: keys.approvals(f), queryFn: () => data.approvals(f), placeholderData: (p) => p });
 export const useTasks = () => useQuery({ queryKey: keys.tasks, queryFn: () => data.tasks() });
 export const useApps = () => useQuery({ queryKey: keys.apps, queryFn: () => data.apps() });

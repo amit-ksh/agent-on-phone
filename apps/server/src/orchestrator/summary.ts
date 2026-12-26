@@ -74,6 +74,9 @@ export async function oneLine(action: Action): Promise<string> {
   return `${upper(act)}${about ? `. ${upper(about)}` : ''}`;
 }
 
+/** The same for the dashboard's lists. Only what still waits for a yes needs the longer sentence; the past gets a template. */
+export const listLine = async (action: Action, open: boolean): Promise<string> => (open ? oneLine(action) : upper(describeAction(action)));
+
 const PAST: Record<string, string> = {
   send: 'sent', add: 'added', create: 'created', update: 'updated', change: 'changed', delete: 'deleted', remove: 'removed', post: 'posted', reply: 'replied',
   save: 'saved', move: 'moved', open: 'opened', close: 'closed', comment: 'commented', merge: 'merged', publish: 'published', pay: 'paid', make: 'made', share: 'shared',

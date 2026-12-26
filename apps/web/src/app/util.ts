@@ -10,3 +10,11 @@ export const greeting = () => { const h = new Date().getHours(); return h < 12 ?
 /** First name, or '' while the user hasn't set one (the server's placeholder is "there"). */
 export const firstName = (n?: string) => { const f = n?.trim().split(' ')[0] ?? ''; return f === 'there' ? '' : f; };
 export const fmtDate = (iso: string) => new Date(iso).toLocaleDateString([], { month: 'short', day: 'numeric', year: 'numeric' });
+/** 'recipient_email' → 'Recipient email'. */
+export const plainKey = (key: string) => { const t = key.replace(/_cents$/, ' in cents').replace(/[_.]/g, ' ').trim(); return t ? t[0]!.toUpperCase() + t.slice(1) : key; };
+/** Saves text as a file on the user's device. */
+export function saveFile(name: string, text: string) {
+  const url = URL.createObjectURL(new Blob([text], { type: 'application/json' }));
+  Object.assign(document.createElement('a'), { href: url, download: name }).click();
+  setTimeout(() => URL.revokeObjectURL(url), 10_000);
+}

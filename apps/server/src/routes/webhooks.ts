@@ -10,6 +10,26 @@ import { userByEmail } from '../core/users.ts';
 
 export const senderOf = (from: string) => (/<([^<>]+)>\s*$/.exec(from)?.[1] ?? from).trim().toLowerCase();
 
+/**
+ * Whether the address an email says it's from is really where it came from. Anyone can write any "from", so mail is
+ * someone's only if their domain signed it or vouches for the server that sent it.
+ */
+export function provenSender(m: { from?: unknown; labels?: unknown; authentication_results?: { dmarc?: string; dkim?: string; dkim_domain?: string; spf?: string; spf_domain?: string } | null }): boolean {
+  if (Array.isArray(m.labels) && m.labels.includes('unauthenticated')) return false;
+  const a = m.authentication_results, domain = senderOf(String(m.from ?? '')).split('@')[1] ?? '';
+  const same = (d?: string) => !!d && !!domain && (domain === d || domain.endsWith(`.${d}`));
+  return a?.dmarc === 'pass' || (a?.dkim === 'pass' && same(a.dkim_domain)) || (a?.spf === 'pass' && same(a.spf_domain));
+}
+
+const DAY_MS = 24 * 3600_000;
+/** Tells someone, at most once a day, that an email in their name was left alone. It may be theirs, sent through an odd server. */
+async function leftAlone(userId: string) {
+  const key = `mail-unproven:${userId}`, last = one<{ value: string }>('SELECT value FROM kv WHERE key = ?', key)?.value;
+  if (last && Date.parse(last) > Date.now() - DAY_MS) return;
+  run('INSERT OR REPLACE INTO kv (key, value) VALUES (?, ?)', key, new Date().toISOString());
+  await messageUser(userId, "kerr: I got an email that says it's from you, but I couldn't check that it really is, so I did nothing with it. If it was you, send it to me here instead.").catch(() => {});
+}
+
 /** Turns an email from the user, with its attachments, into a goal answer or a task. */
 export function registerEmailJobs() {
   registerJob('email.inbound', async (p: { userId: string; text: string; inboxId: string; messageId: string; attachments: EmailAttachment[] }) => {
@@ -48,8 +68,8 @@ export async function webhookRoutes(app: FastifyInstance) {
       run('INSERT INTO messages (id, user_id, task_id, channel, direction, provider_message_id, provider_thread_id, counterparty, subject, body) VALUES (?,?,?,?,?,?,?,?,?,?)',
         newId('msg'), thread?.user_id ?? user?.id ?? null, thread?.task_id ?? null, 'email', 'inbound', m.message_id ?? null, m.thread_id ?? null, String(m.from ?? '').slice(0, 300), m.subject ?? null, String(m.extracted_text ?? m.text ?? '').slice(0, 20_000));
       if (thread?.task_id) taskEvent(thread.task_id, 'note', `Reply received from ${m.from}`, { subject: m.subject });
+      else if (user && !provenSender(m)) await leftAlone(user.id);
       else if (user) {
-        // TODO(week 4): require passing SPF/DKIM before accepting (docs/09).
         // Reading attachments can take a while, so it happens in a job and the webhook answers at once.
         enqueue('email.inbound', { userId: user.id, text: `${m.subject ?? ''}\n\n${m.extracted_text ?? m.text ?? ''}`.slice(0, 4000), inboxId: m.inbox_id, messageId: m.message_id, attachments: m.attachments ?? [] }, { maxAttempts: 2 });
       }

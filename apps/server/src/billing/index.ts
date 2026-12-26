@@ -2,6 +2,7 @@ import { createHash, randomBytes } from 'node:crypto';
 import type { FastifyInstance } from 'fastify';
 import { config, publicUrl } from '../config.ts';
 import { ApiError } from '../core/errors.ts';
+import { csp } from '../core/harden.ts';
 import { getUser } from '../core/users.ts';
 import { audit, now, one, run } from '../db/index.ts';
 import { page } from '../integrations/connect.ts';
@@ -132,11 +133,11 @@ export async function sendPlanLink(userId: string): Promise<boolean> {
   return true;
 }
 
-const payPage = (o: { transaction: string; token: string; environment: string; trial: boolean }) => page('kerr Pro',
+const payPage = (nonce: string, o: { transaction: string; token: string; environment: string; trial: boolean }) => page('kerr Pro',
   `${PRO.price} a month${o.trial ? `, free for the first ${PRO.trialDays} days` : ''}. ${PLANS.pro.calls} calls a month and any app. Cancel any time.`,
   `<button id="go" style="margin-top:12px;padding:12px 20px;border:0;border-radius:999px;background:#24222c;color:#fff;font:inherit;cursor:pointer">Continue to payment</button><p id="done" role="status" style="color:#4d4a58"></p>
 <script src="https://cdn.paddle.com/paddle/v2/paddle.js"></script>
-<script>
+<script nonce="${nonce}">
 const o = ${JSON.stringify(o).replace(/</g, '\\u003c')}, done = document.getElementById('done'), go = document.getElementById('go');
 const open = () => Paddle.Checkout.open({ transactionId: o.transaction });
 if (window.Paddle) {
@@ -155,7 +156,8 @@ export async function billingRoutes(app: FastifyInstance) {
     try {
       if (isPro(link.userId)) return reply.redirect(await portalUrl(link.userId));
       const trial = !subscriptionOf(link.userId), c = await startCheckout(link.userId);
-      return reply.send(payPage({ transaction: c.transaction_id, token: c.client_token, environment: c.environment, trial }));
+      const nonce = randomBytes(16).toString('base64url');
+      return reply.header('content-security-policy', csp(nonce)).send(payPage(nonce, { transaction: c.transaction_id, token: c.client_token, environment: c.environment, trial }));
     } catch (e) {
       console.error('[billing]', (e as Error).message);
       return reply.code(502).send(page("That didn't work", 'Please open the link again in a minute.'));

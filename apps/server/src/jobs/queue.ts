@@ -25,7 +25,16 @@ export function enqueueOnce(kind: string, payload: object, opts: { delaySeconds?
 }
 
 let timer: NodeJS.Timeout | undefined;
-let running = 0;
+let heart: NodeJS.Timeout | undefined;
+/**
+ * Jobs being done now. A lock is short and renewed while the work goes on, so a task that takes ten minutes is never
+ * picked up a second time, and one whose server died is picked up again soon after.
+ */
+const held = new Map<number, Promise<void>>();
+const LOCK_MS = 2 * 60_000;
+const BEAT_MS = 30_000;
+const lockUntil = () => new Date(Date.now() + LOCK_MS).toISOString();
+export const renewLocks = () => { for (const id of held.keys()) run('UPDATE jobs SET locked_until = ? WHERE id = ? AND done_at IS NULL', lockUntil(), id); };
 const MAX_CONCURRENCY = 8;
 /** Work that takes minutes. It never fills every place, and one person gets at most two, so everyone else still gets a turn. */
 const LONG = "('task.run','recipe.learn')";
@@ -44,17 +53,16 @@ export function nextJob(busy: string[], longFull: boolean) {
       ORDER BY run_at LIMIT 1`, t, t, JSON.stringify(busy));
 }
 
-async function tick() {
-  while (running < MAX_CONCURRENCY) {
+export async function tick() {
+  while (held.size < MAX_CONCURRENCY) {
     const t = now();
     const job = nextJob(busyUsers(), longNow.size >= MAX_LONG);
     if (!job) return;
-    const lock = new Date(Date.now() + 5 * 60_000).toISOString();
-    const claimed = run('UPDATE jobs SET locked_until = ?, attempts = attempts + 1 WHERE id = ? AND (locked_until IS NULL OR locked_until < ?)', lock, job.id, t);
+    const claimed = run('UPDATE jobs SET locked_until = ?, attempts = attempts + 1 WHERE id = ? AND (locked_until IS NULL OR locked_until < ?)', lockUntil(), job.id, t);
     if (claimed.changes !== 1) continue;
-    running++;
     if (LONG.includes(`'${job.kind}'`)) longNow.set(job.id, job.user_id);
-    void (async () => {
+    held.set(job.id, (async () => {
+      await null; // so the job is in `held` before it can finish
       try {
         const h = handlers.get(job.kind);
         if (!h) throw new Error(`no handler for ${job.kind}`);
@@ -65,17 +73,29 @@ async function tick() {
         run('UPDATE jobs SET last_error = ?, locked_until = NULL, run_at = ? WHERE id = ?', String((e as Error).stack ?? e).slice(0, 2000), new Date(Date.now() + backoff * 1000).toISOString(), job.id);
         console.error(`[job ${job.kind}#${job.id}] attempt ${job.attempts + 1} failed:`, (e as Error).message);
       } finally {
-        running--;
+        held.delete(job.id);
         longNow.delete(job.id);
       }
-    })();
+    })());
   }
 }
 
 export function startQueue(intervalMs = 1000) {
   timer ??= setInterval(() => void tick().catch((e) => console.error('[queue]', e)), intervalMs);
+  heart ??= setInterval(renewLocks, BEAT_MS);
 }
-export const stopQueue = () => timer && clearInterval(timer);
+
+/** Starts nothing new and waits for what is being done. Whatever isn't finished in time is free for the next server at once. */
+export async function stopQueue(waitMs = 0): Promise<number> {
+  clearInterval(timer);
+  timer = undefined;
+  const until = Date.now() + waitMs;
+  while (held.size && Date.now() < until) await Promise.race([...held.values(), new Promise((r) => setTimeout(r, Math.max(1, until - Date.now())))]);
+  clearInterval(heart);
+  heart = undefined;
+  for (const id of held.keys()) run('UPDATE jobs SET locked_until = NULL WHERE id = ?', id);
+  return held.size;
+}
 export const pendingJobs = () => all('SELECT kind, run_at, attempts, last_error FROM jobs WHERE done_at IS NULL ORDER BY run_at');
 
 /** Runs due jobs of the given kinds one by one, in this process (tests and scripts). Returns how many ran. */

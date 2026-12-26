@@ -6,7 +6,8 @@ import { getUser } from '../core/users.ts';
 import { withValues } from '../forms/index.ts';
 import { audit, now, one, run } from '../db/index.ts';
 import { codeToPhone } from '../notify/index.ts';
-import { applyEdit, decide, effectiveAction, getApproval, type ApprovalRow } from './engine.ts';
+import { listLine } from '../orchestrator/summary.ts';
+import { applyEdit, approvalView, decide, effectiveAction, getApproval, type ApprovalRow } from './engine.ts';
 
 /**
  * Deciding from the dashboard instead of a call.
@@ -20,6 +21,9 @@ const UNLOCK_TTL_MS = 10 * 60_000;
 const CODE_GAP_MS = 20_000;
 const CODES_PER_HOUR = 6;
 const TRIES = 3;
+
+/** An approval as the dashboard shows it. The words come from the action itself: the asking agent's own could say something else. */
+export const shownApproval = async (a: ApprovalRow, agent: string) => ({ ...approvalView(a), summary: await listLine(effectiveAction(a), ['pending', 'calling'].includes(a.status)), agent });
 
 interface Code { hash: string; expires: number; tries: number; sent: number[] }
 

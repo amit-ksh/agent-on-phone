@@ -21,6 +21,8 @@ export interface PaddleApi {
   invoice(transactionId: string): Promise<string>;
   subscription(id: string): Promise<PaddleSubscription>;
   portal(customerId: string, subscriptionId: string): Promise<string>;
+  /** Ends it now: no further payments. */
+  cancel(subscriptionId: string): Promise<void>;
 }
 
 async function api<T>(method: 'GET' | 'POST', path: string, body?: unknown): Promise<T> {
@@ -47,6 +49,7 @@ const live: PaddleApi = {
   invoice: async (id) => (await api<{ url: string }>('GET', `/transactions/${id}/invoice`)).url,
   subscription: (id) => api('GET', `/subscriptions/${id}`),
   portal: async (customer, subscription) => (await api<{ urls: { general: { overview: string } } }>('POST', `/customers/${customer}/portal-sessions`, { subscription_ids: [subscription] })).urls.general.overview,
+  cancel: async (id) => { await api('POST', `/subscriptions/${id}/cancel`, { effective_from: 'immediately' }); },
 };
 let current = live;
 export const paddle = () => current;

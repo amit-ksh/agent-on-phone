@@ -1,0 +1,33 @@
+name: CI
+on:
+  push:
+  pull_request:
+permissions:
+  contents: read
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    strategy:
+      fail-fast: false
+      matrix:
+        # Side by side, so the slow browser tests don't hold up the rest. None of these need secrets.
+        run: ["pnpm typecheck", "pnpm test", "pnpm --filter @pah/web build"]
+    steps:
+      - uses: actions/checkout@v4
+      - uses: pnpm/action-setup@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: 24, cache: pnpm }
+      - run: pnpm install --frozen-lockfile
+      - run: ${{ matrix.run }}
+  image:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - run: docker build -t kerr .
+      # Without its settings it must refuse to start, and say why.
+      - run: docker run --rm kerr 2>&1 | tee out.txt; grep -q "MUST FIX" out.txt

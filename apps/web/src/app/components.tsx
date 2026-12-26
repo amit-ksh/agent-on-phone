@@ -1,12 +1,12 @@
 import { Component, useEffect, useId, useRef, useState, type ReactNode } from 'react';
-import { AppLogo, ApprovalCard, Button, Card, Empty, Field, Input, Menu, Orb, Sheet, Status, Textarea, TierBadge, Typing, Waveform, motion, toast, type ApprovalView } from '@pah/ui';
-import { AlertTriangle, Check, CheckCircle2, ChevronDown, Copy, ExternalLink, FileText, Link2, MessageSquare, MoreHorizontal, Pencil, Phone, PhoneCall, Plug, RotateCw, ShoppingBasket, Sparkles, XCircle } from 'lucide-react';
+import { AppLogo, ApprovalCard, Button, Card, Empty, Field, Input, Menu, Orb, Sheet, Status, Textarea, TierBadge, Typing, Waveform, motion, type ApprovalView } from '@pah/ui';
+import { AlertTriangle, Check, CheckCircle2, ChevronDown, ExternalLink, FileText, Link2, MessageSquare, MoreHorizontal, Pencil, Phone, PhoneCall, Plug, RotateCw, ShoppingBasket, Sparkles, XCircle } from 'lucide-react';
 import { data, keys, useAction, useApprovals, useMe, type ActivityEvent, type Approval, type Task } from './data/index.ts';
-import { timeAgo } from './util.ts';
+import { plainKey, timeAgo } from './util.ts';
 
 export const toView = (a: Approval): ApprovalView => ({
   id: a.id, summary: a.summary, tier: a.tier, status: a.status, agent: a.agent, app: a.app?.name, fields: a.fields, body: a.body,
-  hash: a.hash, reasons: a.reasons, via: a.via, when: timeAgo(a.createdAt), result: a.result,
+  reasons: a.reasons, via: a.via, when: timeAgo(a.createdAt), result: a.result,
 });
 /** What a page shows when something couldn't be loaded: what, why, and a way to try again. */
 export function LoadError({ what, error, retrying, onRetry }: { what: string; error: unknown; retrying?: boolean; onRetry: () => void }) {
@@ -47,7 +47,7 @@ export const isOpen = (a: Approval) => a.status === 'pending' || a.status === 'c
 
 export function useApprovalActions() {
   const callMe = useAction((id: string) => data.callMe(id), [['approvals']], () => 'Calling you now');
-  const cancel = useAction((id: string) => data.cancelApproval(id), [['approvals'], keys.stats], () => 'Cancelled. The agent was told no.');
+  const cancel = useAction((id: string) => data.cancelApproval(id), [['approvals'], keys.stats], () => "Cancelled. It won't be done.");
   return { callMe, cancel };
 }
 
@@ -67,7 +67,6 @@ export function ApprovalRow({ a, onOpen }: { a: Approval; onOpen: (a: Approval) 
       {isOpen(a) && (
         <Menu label={`Actions for ${a.summary}`} trigger={<Button icon size="sm" variant="ghost" aria-label={`More actions for ${a.summary}`}><MoreHorizontal /></Button>} items={[
           { label: 'Call me now', icon: <Phone />, onSelect: () => callMe.mutate([a.id]) },
-          { label: 'Copy action hash', icon: <Copy />, onSelect: () => { void navigator.clipboard?.writeText(a.hash); toast('Hash copied'); } },
           { separator: true, label: '' },
           { label: 'Cancel this request', icon: <XCircle />, danger: true, onSelect: () => cancel.mutate([a.id]) },
         ]} />
@@ -85,13 +84,30 @@ export function ApprovalSheet({ a: opened, onClose }: { a: Approval | null; onCl
       {a && <>
         <ApprovalCard a={toView(a)} />
         <dl className="kv">
-          <dt>Tool</dt><dd className="mono">{a.tool ?? '—'}</dd>
           <dt>Requested</dt><dd>{new Date(a.createdAt).toLocaleString()}</dd>
           <dt>{isOpen(a) ? 'Expires' : 'Expired'}</dt><dd>{timeAgo(a.expiresAt)}</dd>
         </dl>
+        <Everything a={a} />
         {isOpen(a) && <Decide key={a.id} a={a} onClose={onClose} />}
       </>}
     </Sheet>
+  );
+}
+
+/** Every value exactly as it will be sent, and the technical record. Shown only when asked for. */
+function Everything({ a }: { a: Approval }) {
+  // Money is kept in cents, but nobody should have to read "90000" as 900.
+  const rows = Object.entries(a.args ?? {}).map(([k, v]) => k.endsWith('_cents') && typeof v === 'number' ? [plainKey(k.slice(0, -6)), (v / 100).toFixed(2)] as const
+    : [plainKey(k), typeof v === 'object' ? JSON.stringify(v, null, 1) : String(v)] as const);
+  return (
+    <details className="everything">
+      <summary>{rows.length ? 'See exactly what will be sent' : 'Technical details'}</summary>
+      <dl className="kv">
+        {rows.map(([k, v]) => <div key={k} style={{ display: 'contents' }}><dt>{k}</dt><dd style={{ whiteSpace: 'pre-wrap' }}>{v}</dd></div>)}
+        {a.tool && <><dt>Action</dt><dd className="mono">{a.tool}</dd></>}
+        <dt>Fingerprint</dt><dd className="mono">{a.hash}</dd>
+      </dl>
+    </details>
   );
 }
 
@@ -172,7 +188,7 @@ function Decide({ a, onClose }: { a: Approval; onClose: () => void }) {
         {fields.length > 0 && <Button variant="secondary" onClick={() => setMode('edit')}><Pencil /> Edit</Button>}
         <Button variant="danger" loading={cancel.isPending} onClick={() => { cancel.mutate([a.id]); onClose(); }}>Cancel request</Button>
       </div>
-      <p className="caption">{a.tier === 'high' ? 'High-risk actions are approved on a call, with a code.' : 'You approve exactly what is shown above. Any change needs a new yes.'}</p>
+      <p className="caption">{a.tier === 'high' ? 'High-risk actions are approved on a call, with a code.' : 'Your yes covers exactly this and nothing else. Any change needs a new yes.'}</p>
     </div>
   );
 }

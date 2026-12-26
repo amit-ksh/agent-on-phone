@@ -82,8 +82,13 @@ const Env = z.object({
   AWS_REGION: opt,
 
   DATABASE_URL: z.string().default('file:./data/pah.db'),
-  JWT_SIGNING_KEY: opt,
-  ENCRYPTION_KEY: opt,
+  // A daily copy of the database in production (src/jobs/housekeeping.ts), from apps/server or absolute.
+  BACKUP_DIR: z.string().default('./data/backups'),
+  // How many proxies stand between the internet and this server (a tunnel or load balancer is one).
+  TRUST_PROXY: z.coerce.number().int().min(0).default(1),
+  // Shown on the privacy and terms pages: who runs this server, and where people can write.
+  LEGAL_NAME: opt,
+  SUPPORT_EMAIL: opt,
   WEBHOOK_SIGNING_SECRET: z.string().default('dev-webhook-secret'),
   API_KEY_PEPPER: z.string().default('dev-pepper'),
 });

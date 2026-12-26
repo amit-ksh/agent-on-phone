@@ -2,7 +2,7 @@ import type { FastifyInstance, FastifyReply, FastifyRequest } from 'fastify';
 import { z } from 'zod';
 import { CreateApprovalRequest, CreateTaskRequest } from '@pah/core';
 import { ApiError, approvalView, createApproval, getApproval } from '../approvals/engine.ts';
-import { authenticateKey, type AgentAuth } from '../core/apikeys.ts';
+import { authenticateKey, PAUSED, type AgentAuth } from '../core/apikeys.ts';
 import { appName } from '../integrations/apps.ts';
 import { activeConnections } from '../integrations/tools.ts';
 import { findTools, useApp } from '../integrations/use.ts';
@@ -34,6 +34,7 @@ export async function restRoutes(app: FastifyInstance) {
     v1.addHook('preHandler', async (req: FastifyRequest, reply) => {
       const agent = authenticateKey(req.headers.authorization);
       if (!agent) return reply.code(401).send({ error: { code: 'unauthorized', message: 'bad or missing API key' } });
+      if (agent.policy.paused) return reply.code(403).send({ error: { code: 'paused', message: PAUSED } });
       req.agent = agent;
     });
 

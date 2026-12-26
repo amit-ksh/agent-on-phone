@@ -2,6 +2,7 @@ import { config, publicUrl } from '../config.ts';
 import { createTask } from '../agent/tasks.ts';
 import { localize } from '../core/language.ts';
 import { canJoin } from '../core/limits.ts';
+import { legalUrl, TERMS } from '../core/legal.ts';
 import { getUser, userByPhone, type User } from '../core/users.ts';
 import { audit, newId, now, one, run, tx } from '../db/index.ts';
 import { enqueue, registerJob } from '../jobs/queue.ts';
@@ -26,8 +27,6 @@ const NEW_PER_HOUR = 40;
 /** Calls to numbers that aren't proven yet, so nobody can use kerr to ring strangers. */
 const CALLBACKS_PER_NUMBER = 2;
 const CALLBACKS_PER_HOUR = 30;
-/** Goes with the yes that is kept, so it's known which words they agreed to. */
-const TERMS = '2026-12-24';
 
 const hourAgo = () => new Date(Date.now() - 3600_000).toISOString();
 export const signupOf = (phone: string) => one<Signup>('SELECT * FROM signups WHERE phone = ?', phone);
@@ -39,7 +38,7 @@ export function saveSignup(phone: string, f: Partial<Omit<Signup, 'phone' | 'cre
 }
 
 /** Someone who never finished is forgotten after a day; someone who said "don't contact me" is remembered for that. */
-const forgetOld = () => run("DELETE FROM signups WHERE step != 'blocked' AND updated_at < ?", new Date(Date.now() - KEEP_MS).toISOString());
+export const forgetOld = () => run("DELETE FROM signups WHERE step != 'blocked' AND updated_at < ?", new Date(Date.now() - KEEP_MS).toISOString());
 
 /** Starts or restarts a sign-up. Callbacks already made still count. Returns undefined when nobody new can join now. */
 export function beginSignup(phone: string, channel: SignupChannel, f: Partial<Signup> = {}): Signup | undefined {
@@ -73,6 +72,7 @@ const terms = (name: string) => `Before I start, ${name}:
 - I'm an AI, so check what matters.
 - I keep what you tell me, to do your jobs. Other people who use kerr never see it.
 - I'll message and call you on this number.
+- The details: ${legalUrl('privacy')} and ${legalUrl('terms')}
 
 Reply YES to create your account, or NO and I'll forget you.`;
 

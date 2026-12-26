@@ -8,7 +8,7 @@ import { timeAgo } from '../util.ts';
 
 const MCP = (key: string) => `{
   "mcpServers": {
-    "phone-a-human": {
+    "kerr": {
       "url": "${location.origin}/mcp",
       "headers": { "Authorization": "Bearer ${key}" }
     }
@@ -33,13 +33,13 @@ export default function Agents() {
   const [created, setCreated] = useState<{ agent: Agent; key: string } | null>(null);
   const [revoking, setRevoking] = useState<Agent | null>(null);
   const create = useAction((n: string, k: Agent['kind']) => data.createAgent(n, k), [keys.agents]);
-  const update = useAction((id: string, p: Partial<Agent>) => data.updateAgent(id, p), [keys.agents]);
+  const pause = useAction((id: string, paused: boolean) => data.pauseAgent(id, paused), [keys.agents]);
   const revoke = useAction((id: string) => data.revokeAgent(id), [keys.agents], () => 'Key revoked. That agent can no longer ask.');
   const copy = (t: string, what: string) => { void navigator.clipboard?.writeText(t); toast(`${what} copied`); };
 
   return (
     <div className="page">
-      <PageHeader title="Agents & keys" lead="Each agent gets its own key and limits. Pause one without touching the rest."
+      <PageHeader title="Agents & keys" lead="Only for people who use other AI tools, like Claude or Cursor. Each gets its own key, and has to ask you before it acts."
         actions={<Button variant="primary" onClick={() => { setName(''); setCreating(true); }}><Plus /> New agent</Button>} />
       <Load q={agentsQ} what="your agents" skeleton={<div className="grid"><Skeleton h={180} /><Skeleton h={180} /></div>}>{(agents) => agents.length ? (
         <Stagger className="grid" inView={false}>
@@ -47,7 +47,7 @@ export default function Agents() {
             <StaggerItem key={a.id}>
               <Card className="agent-card" hover>
                 <div className="row-between">
-                  <div className="row" style={{ ['--gap' as string]: '10px' }}><span className="app-mark"><Bot size={18} aria-hidden="true" /></span><div><p className="h4">{a.name}</p><p className="caption">{a.kind === 'mcp' ? 'MCP' : 'REST API'} · last used {a.lastUsed ? timeAgo(a.lastUsed) : 'never'}</p></div></div>
+                  <div className="row" style={{ ['--gap' as string]: '10px' }}><span className="app-mark"><Bot size={18} aria-hidden="true" /></span><div><p className="h4">{a.name}</p><p className="caption">{a.lastUsed ? `Last used ${timeAgo(a.lastUsed)}` : 'Not used yet'}</p></div></div>
                   <Menu label={`${a.name} options`} trigger={<Button icon size="sm" variant="ghost" aria-label={`${a.name} options`}><MoreHorizontal /></Button>} items={[
                     { label: 'Copy key prefix', icon: <Copy />, onSelect: () => copy(a.keyPrefix, 'Key prefix') },
                     { separator: true, label: '' },
@@ -56,10 +56,9 @@ export default function Agents() {
                 </div>
                 <dl className="kv">
                   <dt>Key</dt><dd className="mono">{a.keyPrefix}••••</dd>
-                  <dt>Apps</dt><dd>{a.allowedApps === 'all' ? 'All connected apps' : a.allowedApps.join(', ')}</dd>
-                  <dt>Last 7 days</dt><dd>{a.approvals7d} approval requests</dd>
+                  <dt>Last 7 days</dt><dd>{a.approvals7d} {a.approvals7d === 1 ? 'request' : 'requests'} for your yes</dd>
                 </dl>
-                <Switch label={a.paused ? 'Paused' : 'Active'} description={a.paused ? 'Requests from this agent are refused.' : 'Can ask you for approvals.'} checked={!a.paused} onCheckedChange={(on) => update.mutate([a.id, { paused: !on }])} />
+                <Switch label={a.paused ? 'Paused' : 'Active'} description={a.paused ? 'Requests from this agent are refused.' : 'Can ask you for approvals.'} checked={!a.paused} onCheckedChange={(on) => pause.mutate([a.id, !on])} />
               </Card>
             </StaggerItem>
           ))}

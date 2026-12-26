@@ -4,6 +4,7 @@
  */
 import type { StoredFile, ActivityEvent, Agent, AppInfo, Approval, Billing, Job, JobDetail, Knows, Me, Page, Plan, Rules, Stats, Task } from './types.ts';
 import type { DataSource, LiveEvent } from './source.ts';
+import { saveFile } from '../util.ts';
 
 const wait = (ms = 250 + Math.random() * 350) => new Promise((r) => setTimeout(r, ms));
 const ago = (mins: number) => new Date(Date.now() - mins * 60_000).toISOString();
@@ -46,15 +47,15 @@ const state = {
   ] as Task[],
   apps: CATALOGUE.map(([slug, name, group]) => ({ slug, name, group, connected: ['gmail', 'googlecalendar', 'github'].includes(slug), account: slug === 'gmail' ? 'sam@example.com' : slug === 'github' ? 'samrivera' : slug === 'googlecalendar' ? 'sam@example.com' : undefined, usedToday: slug === 'gmail' ? 4 : slug === 'github' ? 2 : slug === 'googlecalendar' ? 1 : 0 })) as AppInfo[],
   agents: [
-    { id: 'ag_1', name: 'Claude Desktop', kind: 'mcp', keyPrefix: 'pah_live_7Hk2', lastUsed: ago(1), approvals7d: 23, allowedApps: 'all', maxAutoTier: 'low', paused: false },
-    { id: 'ag_2', name: 'Coding agent', kind: 'mcp', keyPrefix: 'pah_live_q9Xe', lastUsed: ago(3), approvals7d: 11, allowedApps: ['github', 'linear', 'sentry', 'vercel'], maxAutoTier: 'low', paused: false },
-    { id: 'ag_3', name: 'Support agent', kind: 'rest', keyPrefix: 'pah_live_Lm40', lastUsed: ago(180), approvals7d: 4, allowedApps: ['stripe', 'gmail'], maxAutoTier: 'low', paused: true },
+    { id: 'ag_1', name: 'Claude Desktop', kind: 'mcp', keyPrefix: 'pah_live_7Hk2', lastUsed: ago(1), approvals7d: 23, paused: false },
+    { id: 'ag_2', name: 'Coding agent', kind: 'mcp', keyPrefix: 'pah_live_q9Xe', lastUsed: ago(3), approvals7d: 11, paused: false },
+    { id: 'ag_3', name: 'Support agent', kind: 'rest', keyPrefix: 'pah_live_Lm40', lastUsed: ago(180), approvals7d: 4, paused: true },
   ] as Agent[],
   jobs: [
-    { id: 'goal_1', title: 'Find a backend job', request: 'Help me get a new backend job; keep applying until I say stop', group: 'waiting', status: 'Needs your yes', repeats: true, when: 'every day at 9:00 AM', next: 'tomorrow at 9:00 AM', waiting: 2, runs: 4, at: ago(600), actions: ['run', 'pause', 'change', 'stop'] },
+    { id: 'goal_1', title: 'Find a backend job', request: 'Help me get a new backend job; keep applying until I say stop', group: 'waiting', status: 'Needs your yes', repeats: true, when: 'every day at 9:00 AM', next: 'tomorrow at 9:00 AM', nextAt: ahead(1500), waiting: 2, runs: 4, at: ago(600), actions: ['run', 'pause', 'change', 'stop'] },
     { id: 'tk_3', title: 'Find out whether my gym membership auto-renews', request: 'Find out whether my gym membership auto-renews', group: 'working', status: 'Working', repeats: false, waiting: 0, runs: 1, at: ago(0.5), actions: ['stop'] },
-    { id: 'goal_2', title: 'Medicine', request: 'remind me to take my medicine at 9 every night', group: 'scheduled', status: 'Scheduled', repeats: true, when: 'every day at 9:00 PM', next: 'today at 9:00 PM', news: 'Time to take your medicine', waiting: 0, runs: 12, at: ago(1200), actions: ['pause', 'change', 'stop'] },
-    { id: 'goal_3', title: 'Morning message', request: 'every morning send me what is coming up', group: 'scheduled', status: 'Scheduled', repeats: true, when: 'every day at 8:00 AM', next: 'tomorrow at 8:00 AM', news: 'Dentist at 11. Electricity is due on Friday. You are probably low on rice.', waiting: 0, runs: 5, at: ago(700), actions: ['run', 'pause', 'change', 'stop'] },
+    { id: 'goal_2', title: 'Medicine', request: 'remind me to take my medicine at 9 every night', group: 'scheduled', status: 'Scheduled', repeats: true, when: 'every day at 9:00 PM', next: 'today at 9:00 PM', nextAt: ahead(300), news: 'Time to take your medicine', waiting: 0, runs: 12, at: ago(1200), actions: ['pause', 'change', 'stop'] },
+    { id: 'goal_3', title: 'Morning message', request: 'every morning send me what is coming up', group: 'scheduled', status: 'Scheduled', repeats: true, when: 'every day at 8:00 AM', next: 'tomorrow at 8:00 AM', nextAt: ahead(1440), news: 'Dentist at 11. Electricity is due on Friday. You are probably low on rice.', waiting: 0, runs: 5, at: ago(700), actions: ['run', 'pause', 'change', 'stop'] },
     { id: 'tk_2', title: 'Move my design review to Friday afternoon', request: 'Move my design review to Friday afternoon', group: 'done', status: 'Done', repeats: false, news: 'Moved to Friday 3 pm and everyone got the update.', waiting: 0, runs: 1, at: ago(45), actions: [] },
   ] as Job[],
   knows: {
@@ -146,6 +147,8 @@ export const mockSource: DataSource = {
     if (state.me.phone && !oldConfirmed) { oldConfirmed = true; return { step: 'new', ending: newPhone.slice(-4) }; }
     oldConfirmed = false; Object.assign(state.me, { phone: newPhone, phoneVerified: true }); return 'done';
   },
+  async exportData() { await wait(400); saveFile('kerr-demo.json', JSON.stringify(state, null, 2)); },
+  async deleteAccount() { await wait(400); return unlocked ? 'deleted' : 'code_needed'; },
   async files() { await wait(); return [...demoFiles]; },
   async addFile(file) { await wait(500); const f: StoredFile = { id: id('file'), name: file.name, size: file.size, source: 'dashboard', createdAt: new Date().toISOString() }; demoFiles.unshift(f); return f; },
   async deleteFile(fileId) { await wait(300); demoFiles = demoFiles.filter((f) => f.id !== fileId); },
@@ -212,10 +215,10 @@ export const mockSource: DataSource = {
   async createAgent(name, kind) {
     await wait(500);
     const key = `pah_live_${Math.random().toString(36).slice(2, 6)}${Math.random().toString(36).slice(2, 26)}`;
-    const ag: Agent = { id: id('ag'), name, kind, keyPrefix: key.slice(0, 13), approvals7d: 0, allowedApps: 'all', maxAutoTier: 'low', paused: false };
+    const ag: Agent = { id: id('ag'), name, kind, keyPrefix: key.slice(0, 13), approvals7d: 0, paused: false };
     state.agents.push(ag); return { agent: ag, key };
   },
-  async updateAgent(agId, patch) { await wait(300); const ag = state.agents.find((a) => a.id === agId)!; Object.assign(ag, patch); return { ...ag }; },
+  async pauseAgent(agId, paused) { await wait(300); state.agents.find((a) => a.id === agId)!.paused = paused; },
   async revokeAgent(agId) { await wait(300); state.agents = state.agents.filter((a) => a.id !== agId); },
   async jobs() { await wait(); return structuredClone(state.jobs); },
   async job(jobId): Promise<JobDetail> {

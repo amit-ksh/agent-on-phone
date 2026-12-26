@@ -24,7 +24,7 @@ export default defineConfig(({ mode }) => {
   const headers = env.DASHBOARD_TOKEN ? { 'x-dashboard-token': env.DASHBOARD_TOKEN } : undefined;
   return {
     plugins: [react(), pages()],
-    server: { port: 5173, proxy: { '/api': { target, headers }, '/v1': target, '/mcp': target } },
+    server: { port: 5173, proxy: { '/api': { target, headers }, '/v1': target, '/mcp': target, '/privacy': target, '/terms': target } },
     build: {
       rolldownOptions: {
         // Split vendors by library so the landing page only downloads what it uses.

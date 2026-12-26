@@ -39,7 +39,7 @@ beforeEach(() => {
   sub = { id: SUB, status: 'trialing', customer_id: 'ctm_1', custom_data: { kerr_user: 'usr_ann' }, next_billed_at: '2027-01-10T00:00:00Z', scheduled_change: null };
   setPaddle({
     createTransaction: async (o) => { made.push(o); return { ...txn, custom_data: { kerr_user: o.userId } } as never; }, transaction: async () => txn as never, subscription: async () => sub as never,
-    payments: async () => [{ ...txn, status: 'completed', payments: [{ status: 'captured', method_details: { card: { type: 'visa', last4: '4242' } } }] }] as never, invoice: async () => 'https://invoice.example', portal: async () => 'https://portal.example',
+    payments: async () => [{ ...txn, status: 'completed', payments: [{ status: 'captured', method_details: { card: { type: 'visa', last4: '4242' } } }] }] as never, invoice: async () => 'https://invoice.example', portal: async () => 'https://portal.example', cancel: async () => {},
   });
 });
 const pay = () => { txn.status = 'completed'; txn.subscription_id = SUB; };

@@ -42,7 +42,7 @@ export const Badge = ({ tone, outline, className, ...p }: HTMLAttributes<HTMLSpa
   <span className={cx('badge', tone, outline && 'outline', className)} {...p} />;
 
 export type Tier = 'low' | 'medium' | 'high';
-const TIER_TEXT: Record<Tier, string> = { low: 'Low risk', medium: 'Needs your yes', high: 'Call + SMS code' };
+const TIER_TEXT: Record<Tier, string> = { low: 'Low risk', medium: 'Needs your yes', high: 'Call + code' };
 /** Risk tier: words + bar icon, never colour alone. */
 export const TierBadge = ({ tier, short }: { tier: Tier; short?: boolean }) => (
   <span className={cx('tier', tier)}>

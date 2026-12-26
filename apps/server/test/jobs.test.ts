@@ -236,7 +236,7 @@ test('stopping a one-off job cancels what it was waiting for', async () => {
   assert.equal(approvalsOf(t.id)[0]!.status, 'cancelled');
   await drainJobs(['task.resume', 'task.run']);
   assert.equal(getTask(t.id)!.status, 'cancelled');
-  assert.equal(jobDetail(OWNER_ID, t.id).approvals.length, 1);
+  assert.equal((await jobDetail(OWNER_ID, t.id)).approvals.length, 1);
 });
 
 test('a scheduled job may not read email unless it is about email or turned on', async () => {

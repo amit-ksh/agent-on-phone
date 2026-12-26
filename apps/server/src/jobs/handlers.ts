@@ -1,7 +1,8 @@
 import { callMode, registerOrchestratorJobs } from '../orchestrator/index.ts';
 import { approvalView, expireIfDue, getApproval, setStatus, signWebhook } from '../approvals/engine.ts';
 import { getTask, setTaskStatus, settleTask, taskEvent } from '../agent/tasks.ts';
-import { runTask } from '../agent/worker.ts';
+import { FROM_A_PERSON, runTask } from '../agent/worker.ts';
+import { afterGoalRun, goalForTask } from '../goals/index.ts';
 import { getUser } from '../core/users.ts';
 import { isPublicUrl } from '../forms/browser.ts';
 import { executeApproval } from '../executors/index.ts';
@@ -31,6 +32,26 @@ async function deliverResult(userId: string, taskId: string, deliver: string, sp
   taskEvent(taskId, 'note', used.length ? `Result sent by ${used.join(' and ')}` : 'Result saved here. Add your phone or email in Account to get results sent to you.', { details_len: details.length });
 }
 
+/**
+ * The work itself broke (no answer from the AI, a bug). It isn't started again by itself, because part of it may be
+ * done, but the person is always told: they were promised a message.
+ */
+async function taskBroke(taskId: string, why: string) {
+  const t = getTask(taskId);
+  if (!t) return; // the account was deleted meanwhile
+  const spoken = 'Something went wrong on my side, so I stopped.';
+  setTaskStatus(taskId, 'failed', { spoken });
+  taskEvent(taskId, 'error', why);
+  const goal = goalForTask(taskId);
+  if (goal) return void await afterGoalRun(goal.id, taskId, { spoken });
+  if (tellOnCall(t.user_id, taskId, `${spoken} Please ask me again in a few minutes.`)) return;
+  const [asked = '', attached] = t.prompt.split('\n\n');
+  const short = asked.length > 80 ? `${asked.slice(0, 80)}…` : asked;
+  // The button sends the same words again. Its id has a limit, and a file or a longer text wouldn't fit in it.
+  const again = !attached && asked.length <= 190 && FROM_A_PERSON.includes(t.source) ? [{ title: 'Try again', id: `say:${asked}` }] : [];
+  await messageUser(t.user_id, `kerr: Something went wrong on my side with "${short}", so I stopped. Please send it again in a few minutes.`, { subject: "I couldn't finish that", buttons: again }).catch(() => {});
+}
+
 export function registerJobHandlers() {
   registerOrchestratorJobs();
   registerJob('task.run', async ({ taskId, quick }) => {
@@ -38,9 +59,8 @@ export function registerJobHandlers() {
       const r = await runTask(taskId, quick === true);
       if (r) await deliverResult(getTask(taskId)!.user_id, taskId, r.deliver, r.spoken, r.details);
     } catch (e) {
-      setTaskStatus(taskId, 'failed', { spoken: 'Something went wrong while working on your task.' });
-      taskEvent(taskId, 'error', (e as Error).message);
-      throw e;
+      console.error(`[task ${taskId}]`, (e as Error).message);
+      await taskBroke(taskId, (e as Error).message);
     }
   });
 

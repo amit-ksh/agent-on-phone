@@ -3,7 +3,7 @@ import {
   AnimatePresence, Avatar, Button, CommandPalette, Composer, Dialog, Kbd, Logo, Menu, Meter, Sheet, Skeleton, Status, motion, toast, type CommandEntry,
 } from '@pah/ui';
 import {
-  Bot, Brain, CreditCard, ListChecks, Home as HomeIcon, Inbox, LayoutGrid, LogOut, Palette, Pause, Phone, Plus, Search, Settings as SettingsIcon, User,
+  Bot, Brain, CreditCard, ListChecks, Home as HomeIcon, Inbox, LayoutGrid, LogOut, Pause, Phone, Plus, Search, Settings as SettingsIcon, User,
 } from 'lucide-react';
 import { PageBoundary } from './components.tsx';
 import { Link, useRouter } from './router.tsx';
@@ -19,15 +19,15 @@ const Agents = lazy(() => import('./pages/Agents.tsx'));
 const Account = lazy(() => import('./pages/Account.tsx'));
 const Settings = lazy(() => import('./pages/Settings.tsx'));
 
-const ROUTES: Array<{ path: string; label: string; icon: ReactNode; el: ReactNode; key: string; group: 'main' | 'setup' | 'you' }> = [
+const ROUTES: Array<{ path: string; label: string; icon: ReactNode; el: ReactNode; key: string; group: 'main' | 'you' | 'dev' }> = [
   { path: '/app', label: 'Home', icon: <HomeIcon />, el: <Home />, key: 'h', group: 'main' },
   { path: '/app/approvals', label: 'Approvals', icon: <Inbox />, el: <Approvals />, key: 'a', group: 'main' },
   { path: '/app/jobs', label: 'Jobs', icon: <ListChecks />, el: <Jobs />, key: 'j', group: 'main' },
   { path: '/app/knows', label: 'What kerr knows', icon: <Brain />, el: <Knows />, key: 'w', group: 'main' },
-  { path: '/app/apps', label: 'Apps', icon: <LayoutGrid />, el: <Apps />, key: 'p', group: 'setup' },
-  { path: '/app/agents', label: 'Agents & keys', icon: <Bot />, el: <Agents />, key: 'k', group: 'setup' },
-  { path: '/app/account', label: 'Account & billing', icon: <User />, el: <Account />, key: 'u', group: 'you' },
+  { path: '/app/apps', label: 'Apps', icon: <LayoutGrid />, el: <Apps />, key: 'p', group: 'main' },
+    { path: '/app/account', label: 'Account & billing', icon: <User />, el: <Account />, key: 'u', group: 'you' },
   { path: '/app/settings', label: 'Safety & settings', icon: <SettingsIcon />, el: <Settings />, key: 's', group: 'you' },
+  { path: '/app/agents', label: 'Agents & keys', icon: <Bot />, el: <Agents />, key: 'k', group: 'dev' },
 ];
 
 /** Pages that moved: old links and bookmarks still work. */
@@ -102,7 +102,6 @@ export function Shell() {
     ...ROUTES.map((r) => ({ id: r.path, label: `Go to ${r.label}`, group: 'Navigate', icon: r.icon, shortcut: `G ${r.key.toUpperCase()}`, run: () => go(r.path) })),
     { id: 'connect', label: 'Connect an app', group: 'Apps', icon: <LayoutGrid />, keywords: ['gmail', 'slack', 'github', 'calendar'], run: () => go('/app/apps') },
     { id: 'billing', label: 'Plan & billing', group: 'Account', icon: <CreditCard />, run: () => go('/app/account?tab=billing') },
-    { id: 'ds', label: 'Open design system', group: 'Account', icon: <Palette />, run: () => { window.location.href = '/design-system'; } },
   ];
 
   const onSubmitTask = useCallback(async (t: string) => { await create.mutateAsync([t]); setNewTask(false); }, [create]);
@@ -127,10 +126,10 @@ export function Shell() {
           <Button variant="primary" block onClick={() => setNewTask(true)}><Plus /> New job <Kbd>N</Kbd></Button>
           <nav className="sidebar" aria-label="Main">
             {ROUTES.filter((r) => r.group === 'main').map((r) => <Link key={r.path} to={r.path} className="nav-item">{r.icon}{r.label}{r.path === '/app/approvals' && count > 0 && <span className="count pop" key={count} aria-label={`${count} waiting`}>{count}</span>}</Link>)}
-            <span className="nav-label">Setup</span>
-            {ROUTES.filter((r) => r.group === 'setup').map((r) => <Link key={r.path} to={r.path} className="nav-item">{r.icon}{r.label}</Link>)}
             <span className="nav-label">You</span>
             {ROUTES.filter((r) => r.group === 'you').map((r) => <Link key={r.path} to={r.path} className="nav-item">{r.icon}{r.label}</Link>)}
+            <span className="nav-label">For developers</span>
+            {ROUTES.filter((r) => r.group === 'dev').map((r) => <Link key={r.path} to={r.path} className="nav-item">{r.icon}{r.label}</Link>)}
           </nav>
           <div className="side-bottom">
             {showBilling && billing && (
@@ -176,9 +175,9 @@ export function Shell() {
       )}
 
       {mobile
-        ? <Sheet side="bottom" title="New job" open={newTask} onOpenChange={setNewTask}><Composer autoFocus busy={create.isPending} onSubmit={onSubmitTask} onCallMe={() => { setNewTask(false); callMe(); }} suggestions={['Reply to Priya', "We're out of milk"]} /></Sheet>
+        ? <Sheet side="bottom" title="New job" open={newTask} onOpenChange={setNewTask}><Composer autoFocus busy={create.isPending} onSubmit={onSubmitTask} onCallMe={() => { setNewTask(false); callMe(); }} suggestions={["We're out of milk", 'Remind me to pay rent on the 1st']} /></Sheet>
         : <Dialog title="New job" description="Something for now, for later, or to keep doing. I'll message you if anything needs your yes." open={newTask} onOpenChange={setNewTask}>
-            <Composer autoFocus busy={create.isPending} onSubmit={onSubmitTask} onCallMe={() => { setNewTask(false); callMe(); }} suggestions={['Reply to Priya', "We're out of milk", 'Remind me to pay rent on the 1st']} />
+            <Composer autoFocus busy={create.isPending} onSubmit={onSubmitTask} onCallMe={() => { setNewTask(false); callMe(); }} suggestions={["We're out of milk", 'Remind me to pay rent on the 1st', 'What is on my calendar tomorrow?']} />
           </Dialog>}
 
       <Dialog title="Keyboard shortcuts" open={help} onOpenChange={setHelp}>

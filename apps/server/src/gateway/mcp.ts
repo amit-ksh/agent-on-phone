@@ -4,7 +4,7 @@ import { StreamableHTTPServerTransport } from '@modelcontextprotocol/sdk/server/
 import { z } from 'zod';
 import { Action, CreateApprovalRequest } from '@pah/core';
 import { ApiError, approvalView, createApproval, getApproval } from '../approvals/engine.ts';
-import { authenticateKey, type AgentAuth } from '../core/apikeys.ts';
+import { authenticateKey, PAUSED, type AgentAuth } from '../core/apikeys.ts';
 import { createTask, getTask } from '../agent/tasks.ts';
 import { appName } from '../integrations/apps.ts';
 import { activeConnections } from '../integrations/tools.ts';
@@ -112,6 +112,7 @@ export async function mcpRoutes(app: FastifyInstance) {
   app.post('/mcp', async (req, reply) => {
     const agent = authenticateKey(req.headers.authorization);
     if (!agent) return reply.code(401).header('WWW-Authenticate', 'Bearer').send({ error: 'unauthorized' });
+    if (agent.policy.paused) return reply.code(403).send({ error: PAUSED });
     const server = buildServer(agent);
     const transport = new StreamableHTTPServerTransport({ sessionIdGenerator: undefined, enableJsonResponse: true });
     reply.raw.on('close', () => { void transport.close(); void server.close(); });

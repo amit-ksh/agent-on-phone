@@ -1,5 +1,5 @@
 import { DEFAULT_ASSISTANT_NAME, withoutName } from '@pah/core';
-import { config } from '../config.ts';
+import { config, publicUrl } from '../config.ts';
 import { one } from '../db/index.ts';
 import { fileKind, MAX_FILE_BYTES, readFileText, type InboundFile } from '../agent/files.ts';
 import { answerTask, createTask, openQuestion } from '../agent/tasks.ts';
@@ -123,6 +123,11 @@ async function answer(userId: string, text: string, files: InboundFile[], source
   }
 
   if (/^\W*(upgrade|go pro|get pro|my plan|billing|manage (my )?plan|cancel pro)\W*$/i.test(text)) return (await sendPlanLink(userId)) ? null : "Paid plans aren't available right now.";
+
+  // Deleting takes a code on a page that says what will go; a message alone could be a slip.
+  if (/^\W*(please )?(delete|close|remove|erase) (my |the )?(kerr )?(account|data)( please)?\W*$/i.test(text)) {
+    return `You can delete your account and everything I know about you${config.PUBLIC_BASE_URL ? ` here: ${publicUrl('/app/account?tab=data')}` : ' in your dashboard, under Account, "Your data"'}\nSign in with this number. You can also download a copy there first.`;
+  }
 
   if (/^\s*call me\b/i.test(text)) {
     if (waitingApprovals(userId).length) { enqueue('reach.call', { userId }); return 'Calling you now.'; }

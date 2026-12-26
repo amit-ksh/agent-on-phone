@@ -6,7 +6,7 @@ import { PhoneInput, formatPhone } from '@pah/ui/phone';
 import { CreditCard, Download, ExternalLink, FileText, ShieldCheck, Trash2, Upload, Volume2 } from 'lucide-react';
 import { PageHeader } from '../Shell.tsx';
 import { useRouter } from '../router.tsx';
-import { Load } from '../components.tsx';
+import { CodeForm, Load } from '../components.tsx';
 import { data, keys, useAction, useBilling, useFiles, useMe, type Me, type PhoneStep, type Plan, type StoredFile } from '../data/index.ts';
 import { pay } from '../data/paddle.ts';
 import { fmtDate } from '../util.ts';
@@ -249,24 +249,40 @@ function Reach() {
   );
 }
 
+/** A copy of everything, and deleting it all. Deleting takes a code from the phone, and happens at once. */
 function DataTab() {
-  const [del, setDel] = useState(false);
-  const [confirm, setConfirm] = useState('');
+  const [step, setStep] = useState<'closed' | 'sure' | 'code'>('closed');
+  const save = useAction(() => data.exportData(), [], () => 'Saved to your downloads');
+  const remove = useAction(() => data.deleteAccount(), []);
+  const onDelete = async () => {
+    const r = await remove.mutateAsync([]).catch(() => null);
+    if (r === 'deleted') window.location.href = '/';
+    else if (r === 'code_needed') setStep('code');
+    else setStep('closed');
+  };
+  const copy = <Button variant="secondary" style={{ justifySelf: 'start' }} loading={save.isPending} onClick={() => save.mutate([])}><Download /> Download my data</Button>;
   return (
     <div className="two-col">
       <Card className="stack">
-        <h2 className="h4">Export</h2>
-        <p className="caption">Download every approval, call record and receipt as JSON.</p>
-        <Button variant="secondary" style={{ justifySelf: 'start' }} onClick={() => toast('Export started', { description: "We'll email you a link when it's ready." })}><Download /> Export my data</Button>
+        <h2 className="h4">Download</h2>
+        <p className="caption">A copy of everything kerr keeps about you, as one file: what it knows, your jobs, approvals, calls and messages. Files you sent are listed with their text, without the files themselves.</p>
+        {copy}
       </Card>
       <Card className="stack">
         <h2 className="h4">Delete account</h2>
-        <p className="caption">Revokes every agent key, disconnects every app and deletes your data after 30 days.</p>
-        <Button variant="danger" style={{ justifySelf: 'start' }} onClick={() => { setConfirm(''); setDel(true); }}><Trash2 /> Delete account</Button>
+        <p className="caption">Removes everything kerr knows about you, right away. We ask for a code from your phone first. <a className="link" href="/privacy">What we keep, and for how long</a></p>
+        <Button variant="danger" style={{ justifySelf: 'start' }} onClick={() => setStep('sure')}><Trash2 /> Delete account</Button>
       </Card>
-      <Dialog open={del} onOpenChange={setDel} title="Delete your account?" description="This can't be undone after 30 days. Type DELETE to confirm."
-        actions={<><DialogClose asChild><Button variant="secondary">Cancel</Button></DialogClose><Button variant="danger" disabled={confirm !== 'DELETE'} onClick={() => { setDel(false); toast('Account scheduled for deletion'); }}>Delete account</Button></>}>
-        <Field label="Type DELETE"><Input value={confirm} onChange={(e) => setConfirm(e.target.value)} autoComplete="off" /></Field>
+      <Dialog open={step !== 'closed'} onOpenChange={(o) => !o && setStep('closed')} title={step === 'code' ? 'Check that it is you' : 'Delete your account?'}
+        description={step === 'code' ? 'Everything is deleted as soon as you enter the code.' : "This happens at once and can't be undone."}
+        actions={step === 'sure' && <><DialogClose asChild><Button variant="secondary">Keep my account</Button></DialogClose><Button variant="danger" loading={remove.isPending} onClick={() => void onDelete()}><Trash2 /> Delete everything</Button></>}>
+        {step === 'sure' && <ul className="square-list">
+          <li>Reminders and jobs stop, and requests waiting for your yes are dropped</li>
+          <li>What kerr knows, your files and your chats are deleted</li>
+          <li>Your apps are disconnected, and Pro ends without further payments</li>
+          <li>Emails and messages already sent stay sent</li>
+        </ul>}
+        {step === 'code' && <CodeForm action="Delete everything" busy={remove.isPending} onBack={() => setStep('sure')} onDone={onDelete} />}
       </Dialog>
     </div>
   );

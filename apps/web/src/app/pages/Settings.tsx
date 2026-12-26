@@ -4,12 +4,11 @@ import { useState } from 'react';
 import { PageHeader } from '../Shell.tsx';
 import { Load } from '../components.tsx';
 import { RulesCard } from './Rules.tsx';
-import { data, keys, useAction, useMe, type Me, type Preset } from '../data/index.ts';
+import { data, keys, useAction, useMe, type Me } from '../data/index.ts';
 
-const PRESETS: Record<Preset, { help: string; rules: Array<['low' | 'medium' | 'high', string]> }> = {
-  cautious: { help: 'Your yes for everything except reading. SMS code for any money or deletion.', rules: [['medium', 'Reads that leave your account'], ['medium', 'Every send, booking or change'], ['high', 'Money, deletes, merges, deploys']] },
-  balanced: { help: 'Reads run on their own. Your yes for sends and changes; a call and SMS code for money and irreversible actions.', rules: [['low', 'Reading mail, calendars, issues'], ['medium', 'Sends, bookings, edits'], ['high', 'Money, deletes, merges, deploys']] },
-  custom: { help: 'Set limits per agent on the Agents page: allowed apps, amounts and quiet hours.', rules: [['low', 'You choose per agent'], ['medium', 'You choose per agent'], ['high', 'Always: money, deletes, merges, deploys']] },
+const PRESETS: Record<'cautious' | 'balanced', { help: string; rules: Array<['low' | 'medium' | 'high', string]> }> = {
+  cautious: { help: "Your yes for almost everything. A call and a code for bookings, money and anything that can't be undone.", rules: [['medium', 'Every email, message or change'], ['high', 'Bookings, website forms and calls to a business'], ['high', 'Money, and anything that deletes']] },
+  balanced: { help: "Looking things up needs nothing from you. Your yes for anything that is sent or changed. A call and a code for money and anything that can't be undone.", rules: [['low', 'Reading your mail and calendar, searching'], ['medium', 'Emails, messages, bookings, changes'], ['high', 'Money, and anything that deletes']] },
 };
 
 const CALLS: Record<Me['calls'], string> = {
@@ -43,16 +42,16 @@ export default function Settings() {
   const testCall = useAction(() => data.ringMe('test'), [], () => 'Calling you now. Say approve to pass the test.');
   if (!me) return <div className="page"><PageHeader title="Safety & settings" /><Load q={meQ} what="your settings" skeleton={<><Skeleton h={220} /><Skeleton h={160} /></>}>{() => null}</Load></div>;
   const paused = !!me.pausedUntil && new Date(me.pausedUntil) > new Date();
-  const preset = PRESETS[me.preset];
+  const safety = me.preset === 'cautious' ? 'cautious' : 'balanced', preset = PRESETS[safety];
   return (
     <div className="page">
-      <PageHeader title="Safety & settings" lead="Decide what needs your yes, and when to call you. The server sets each request's risk from the action itself; these settings only make it stricter."
+      <PageHeader title="Safety & settings" lead="Decide what needs your yes, and when kerr may call you."
         actions={<Button variant="secondary" loading={testCall.isPending} disabled={!me.phone} onClick={() => testCall.mutate([])}><Phone /> Test call</Button>} />
       <Card className="stack">
-        <div className="row-between"><h2 className="h4">Safety preset</h2>
-          <Segmented label="Safety preset" value={me.preset} onChange={(v) => save.mutate([{ preset: v }])} options={[{ value: 'cautious', label: 'Cautious' }, { value: 'balanced', label: 'Balanced' }, { value: 'custom', label: 'Custom' }]} /></div>
+        <div className="row-between"><h2 className="h4">How careful to be</h2>
+          <Segmented label="How careful to be" value={safety} onChange={(v) => save.mutate([{ preset: v }])} options={[{ value: 'cautious', label: 'Cautious' }, { value: 'balanced', label: 'Balanced' }]} /></div>
         <p className="caption" style={{ fontSize: 14 }}>{preset.help}</p>
-        <Stagger className="grid" inView={false} key={me.preset}>
+        <Stagger className="grid" inView={false} key={safety}>
           {preset.rules.map(([t, text]) => <StaggerItem key={text} className="panel stack" ><TierBadge tier={t} /><span className="small" style={{ color: 'var(--ink)' }}>{text}</span></StaggerItem>)}
         </Stagger>
       </Card>
@@ -61,7 +60,7 @@ export default function Settings() {
           <Segmented label="When to call you" value={me.calls} onChange={(v) => save.mutate([{ calls: v }])} options={[{ value: 'smart', label: 'When it matters' }, { value: 'always', label: 'Always' }, { value: 'never', label: 'Never' }]} /></div>
         <p className="caption" style={{ fontSize: 14 }}>{CALLS[me.calls]}</p>
         <hr className="divider" />
-        <Switch label={paused ? `Paused until ${new Date(me.pausedUntil!).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}` : 'Pause calls for 1 hour'} description="Agents keep working; anything that needs you comes as a message." checked={paused}
+        <Switch label={paused ? `Paused until ${new Date(me.pausedUntil!).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}` : 'Pause calls for 1 hour'} description="Work goes on; anything that needs you comes as a message." checked={paused}
           onCheckedChange={(on) => save.mutate([{ pausedUntil: on ? new Date(Date.now() + 3600_000).toISOString() : undefined }])} />
         <hr className="divider" />
         <Switch label="Quiet hours" description="Nothing that can wait buzzes your phone. Only something you called urgent can still ring." checked={!!me.quietHours}

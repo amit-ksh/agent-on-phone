@@ -41,7 +41,7 @@ Deadline **Mon Jan 25, 2027, 5:00 PM PST**. Record on **Jan 23**; Jan 24-25 are 
 | Landing page with motion (hero, live call scene, how it works, apps, safety, pricing, FAQ) | ✅ | Desktop + 390 px screenshots checked |
 | Dashboard: Home, Approvals, Activity (virtual list), Apps (connect by link), Agents & keys, Account & billing, Safety | ✅ (mock data) | Keyboard checks 10/10 |
 | Mobile app as PWA (bottom tabs, new-task sheet, manifest) | ✅ (no service worker yet) | Installable from the browser |
-| HTTP `DataSource` replacing the mock; server routes for plans, usage, invoices | ⬜ | Same screens on real data |
+| HTTP `DataSource` replacing the mock; server routes for plans, usage, invoices | ✅ | Same screens on real data |
 | Connect an app from a call: intent on the call → one-use link by SMS/WhatsApp → task resumes | ⬜ | Say "connect my Gmail", tap link, task continues |
 | Server-side cache/proxy for Composio app logos | ⬜ | No third-party image requests from the page |
 | Playwright + axe in CI; service worker + push | ⬜ | Green in CI |
@@ -90,6 +90,24 @@ Deadline **Mon Jan 25, 2027, 5:00 PM PST**. Record on **Jan 23**; Jan 24-25 are 
 | Billing: kerr Pro with Paddle (Dec 26) | ✅ test mode | Paid with the test card, seen as Pro after 6 s, cancelled, back to Free. Live mode needs kerr's own Paddle account |
 | Deployment (AWS standard plan) and domain | ⬜ later | |
 
+## Ready for real people (Dec 26)
+| Item | Status | Done when |
+|---|---|---|
+| Long work is never started twice; a restart finishes or hands over what is running | ✅ | Tests; the server stopped cleanly from a clean install |
+| Someone whose task breaks is always told, with "Try again" | ✅ | Test |
+| An action cut off by a restart is reported as "please check", never repeated | ✅ | Test |
+| Refuses to start in production with unsafe settings; says what is half done | ✅ | `core/preflight.ts`, tried |
+| Security headers, page policy, request limits, no inner details in errors; a caller hears a sentence instead of an error | ✅ | Tests; no policy errors on any page in a browser |
+| Daily backup (7 kept), old words removed (calls and emails 30 days, chat 7) | ✅ | Tests |
+| Download my data; delete my account with a phone code | ✅ | Tests; every table checked for leftovers |
+| Privacy and terms pages in plain words, linked from sign-up | ✅ text, 🔜 legal review | `core/legal.ts` |
+| Email tasks only from a proven sender | ✅ | Test; a real email still to try |
+| Dashboard describes a request from the action itself, never from the agent's words; exact details one tap away | ✅ | Test |
+| Pausing one agent works; revoking cancels its requests | ✅ | Test |
+| Home for everyday people: first steps, what is coming up, no developer words; landing page the same | ✅ | Desktop and 390 px checked |
+| A tab left open over a release loads the new version by itself; missing pages and files answer "not found" | ✅ | Acted out in a browser |
+| Dockerfile, CI, Render blueprint | ✅ written, 🔜 first image build | Same steps tried by hand from a clean install; Docker itself not run yet |
+
 ## Week 2 · Dec 28-Jan 3 · Intake and worker
 - ✅ Intake call polish: several tasks, answers on the call, silence handling.
 - ⬜ Worker on real tasks: Acme-style cancellation (build a small "Acme" demo site with a terms page + support email we control), flight search report.
@@ -106,18 +124,18 @@ Deadline **Mon Jan 25, 2027, 5:00 PM PST**. Record on **Jan 23**; Jan 24-25 are 
 - **Exit**: the 3-minute demo works start to finish once.
 
 ## Week 4 · Jan 11-17 · Gateway and extras
-- ⬜ Deploy to Render/Fly with persistent disk; real domain; point Twilio + AgentMail at it.
+- ⬜ Deploy to Render/Fly with persistent disk (`render.yaml` and `Dockerfile` are ready); real domain; point Twilio + AgentMail at it.
 - ⬜ Claude custom connector against `/mcp`; OAuth if the connector requires it (fallback: Bearer header).
 - ⬜ Webhook delivery tested with a request bin; signature verification example.
 - ⬜ `pah` CLI + Claude Code hook example in `examples/`.
 - ⬜ Dashboard: onboarding flow and live transcript on real calls (live call card and audit page are built on mock data).
-- ⬜ Inbound email tasks with SPF/DKIM check.
+- ✅ Inbound email tasks with SPF/DKIM check (a real email still to try).
 
 ## Week 5 · Jan 18-22 · Hardening
 - ⬜ Test matrix in [10](10_Testing_and_Demo.md) on real calls (noise, accents, interruptions, silence).
 - ⬜ Latency measurement and tuning (voice, `speechTimeout`, model choice).
-- ⬜ Rate limits, email caps, retention job, delete-my-account.
-- ⬜ README, architecture diagram image, MIT license visible, `.env.example` complete.
+- ✅ Rate limits, retention job, delete-my-account. ⬜ Email caps.
+- ⬜ README, architecture diagram image. ✅ MIT license visible, `.env.example` complete.
 
 ## Jan 23 · Record and submit
 - ⬜ Record demo (< 3 min) to script; upload public to YouTube.

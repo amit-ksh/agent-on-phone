@@ -1,0 +1,35 @@
+# Render blueprint: one always-on server with a disk. In Render: New > Blueprint, pick this repo, fill in the empty values.
+services:
+  - type: web
+    name: kerr
+    runtime: docker
+    plan: standard # the browser for website forms needs more memory than the smallest plan has
+    numInstances: 1 # the database is a file, so never more than one
+    healthCheckPath: /health
+    maxShutdownDelaySeconds: 30
+    disk: { name: data, mountPath: /data, sizeGB: 1 }
+    envVars:
+      - { key: API_KEY_PEPPER, generateValue: true }
+      - { key: WEBHOOK_SIGNING_SECRET, generateValue: true }
+      - { key: PUBLIC_BASE_URL, sync: false }
+      - { key: LEGAL_NAME, sync: false }
+      - { key: SUPPORT_EMAIL, sync: false }
+      - { key: OWNER_PHONE_NUMBER, sync: false }
+      - { key: OWNER_NAME, sync: false }
+      - { key: TWILIO_ACCOUNT_SID, sync: false }
+      - { key: TWILIO_AUTH_TOKEN, sync: false }
+      - { key: TWILIO_PHONE_NUMBER, sync: false }
+      - { key: TWILIO_WHATSAPP_FROM, sync: false }
+      - { key: TWILIO_TEMPLATE_ASK, sync: false }
+      - { key: TWILIO_TEMPLATE_UPDATE, sync: false }
+      - { key: TWILIO_TEMPLATE_CODE, sync: false }
+      - { key: AGENTMAIL_API_KEY, sync: false }
+      - { key: AGENTMAIL_OUTBOUND_INBOX_ID, sync: false }
+      - { key: AGENTMAIL_WEBHOOK_SECRET, sync: false }
+      - { key: CONTEXT_DEV_API_KEY, sync: false }
+      - { key: COMPOSIO_API_KEY, sync: false }
+      - { key: LLM_BASE_URL, sync: false }
+      - { key: LLM_API_KEY, sync: false }
+      - { key: LLM_FAST_MODEL, sync: false }
+      - { key: LLM_SMART_MODEL, sync: false }
+      - { key: LLM_FALLBACK, sync: false }

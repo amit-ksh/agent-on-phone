@@ -1,7 +1,7 @@
 import { DEFAULT_ASSISTANT_NAME } from '@pah/core';
 import { config, publicUrl } from '../config.ts';
 import { run } from '../db/index.ts';
-import { getUser } from '../core/users.ts';
+import { getUser, type User } from '../core/users.ts';
 import { agentmail } from '../executors/email.ts';
 import { BUTTON_BODY, sendButtons, sendMessage, sendTemplate, twilioClient, type Button } from '../voice/twilio.ts';
 import { note } from '../core/chat.ts';
@@ -38,6 +38,13 @@ export async function messageUser(userId: string, text: string, opts: { subject?
   if (!(await emailUser(userId, opts.subject ?? 'A message from kerr', text))) return 'none';
   note(userId, 'kerr', rest, 'email');
   return 'email';
+}
+
+/** The last message to someone whose account was just deleted. There is no account left to look up or keep it in. */
+export async function sayGoodbye(user: User) {
+  if (!user.phone) return;
+  const text = await localize('Your account and everything I knew about you are deleted. If you ever want to start again, just say hi.', user.language);
+  await sendMessage(user.phone, text, user.channel ?? config.MESSAGE_CHANNEL).catch((e) => console.warn(`[notify] goodbye failed: ${(e as Error).message}`));
 }
 
 const statusUrl = (userId: string) => (config.PUBLIC_BASE_URL ? publicUrl(`/sms/status?user=${encodeURIComponent(userId)}`) : undefined);

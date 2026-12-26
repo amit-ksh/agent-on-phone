@@ -166,7 +166,7 @@ test('reports never go to someone else, and a new address must be confirmed', as
 
 test('an email counts as a user\'s only by its real address', async () => {
   assert.equal(senderOf('"ann@mail.example" <evil@else.example>'), 'evil@else.example');
-  const mail = (from: string, id: string) => app.inject({ method: 'POST', url: '/webhooks/agentmail', headers: { 'content-type': 'application/json' }, payload: JSON.stringify({ event_type: 'message.received', message: { from, message_id: id, inbox_id: 'i', subject: 'Do it', text: 'now' } }) });
+  const mail = (from: string, id: string) => app.inject({ method: 'POST', url: '/webhooks/agentmail', headers: { 'content-type': 'application/json' }, payload: JSON.stringify({ event_type: 'message.received', message: { from, message_id: id, inbox_id: 'i', subject: 'Do it', text: 'now', authentication_results: { dmarc: 'pass' } } }) });
   await mail('"ann@mail.example" <evil@else.example>', 'm1');
   await mail('Ann <Ann@mail.example>', 'm2');
   assert.deepEqual(all<{ u: string }>("SELECT json_extract(payload_json, '$.userId') u FROM jobs WHERE kind = 'email.inbound'").map((j) => j.u), ['usr_ann']);

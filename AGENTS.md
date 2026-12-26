@@ -33,9 +33,10 @@
 - A task may ask the user one question (`ask_user`); their next message answers it and is never read as an approval.
 - Language (`core/language.ts`): write everything in English; `messageUser` and the relay translate it. Never translate text that will be sent (mark it `EXACT`), and never let a translation carry facts. Yes and no in other languages come from the fixed list in `orchestrator/replies.ts`.
 - Voice messages (`voice/transcribe.ts`) are written down by AI, so they can give tasks, say no, SHOW and CHANGE, but never approve.
+- What people are told about their data (`core/legal.ts`) must stay true: how long things are kept is in `jobs/housekeeping.ts`. A new outside service that sees personal data has to be named there, with a new `TERMS` date.
 - Expired approvals are never executed. `audit_log` is append-only.
 - Many people share one kerr number; a person is told apart by the number they write or call from, their dashboard session, or their agent's key, always decided by the server. AI never sees, chooses or passes a user id: abilities get the user from the job. `OWNER_ID` may only be used in start-up, sign-in and limits.
-- Every query is scoped by `user_id`. The database also refuses to join one user's row to another's (`db/ownership.ts`: add new tables there), and `test/users.test.ts` tries every dashboard route as another user.
+- Every query is scoped by `user_id`. The database also refuses to join one user's row to another's (`db/ownership.ts`: add new tables there, which also makes `core/account.ts` delete them with the account), and `test/users.test.ts` tries every dashboard route as another user.
 - New people get an account by writing or calling (`signup/`), after a yes read by fixed rules. WhatsApp senders are proven; a caller or SMS sender is proven only by calling them back and pressing 1. Never fall back to the owner's phone or email for someone else.
 - What goes out in the user's name (emails, posts, forms) is written as the user and signed with only their name, never by an "assistant". Phone calls still always say it's an AI.
 

@@ -1,5 +1,5 @@
 import type { FastifyInstance, FastifyReply } from 'fastify';
-import { checkAssistantName } from '@pah/core';
+import { checkAssistantName, type Action } from '@pah/core';
 import { config } from '../config.ts';
 import { all, audit, one, run } from '../db/index.ts';
 import { bus, type BusEvent } from '../events.ts';
@@ -9,9 +9,11 @@ import { canJoin } from '../core/limits.ts';
 import { changeEmail, pendingEmail } from '../core/email.ts';
 import { codeToPhone } from '../notify/index.ts';
 import { channelOf } from '../notify/whatsapp.ts';
-import { createAgentWithKey, revokeAgent } from '../core/apikeys.ts';
-import { approvalView, cancelApproval, getApproval } from '../approvals/engine.ts';
-import { approveInDashboard, editInDashboard, isUnlocked, sendUnlockCode, unlock } from '../approvals/dashboard.ts';
+import { accountRoutes } from '../core/account.ts';
+import { createAgentWithKey, revokeAgent, setAgentPaused } from '../core/apikeys.ts';
+import { approvalView, cancelApproval, effectiveAction, getApproval } from '../approvals/engine.ts';
+import { approveInDashboard, editInDashboard, isUnlocked, sendUnlockCode, shownApproval, unlock } from '../approvals/dashboard.ts';
+import { describeAction } from '../voice/speech.ts';
 import { confirmPhoneChange, io as phoneIo, startPhoneChange } from '../approvals/phone.ts';
 import { ApiError } from '../core/errors.ts';
 import { LANGUAGES } from '../core/language.ts';
@@ -111,7 +113,7 @@ export async function dashboardRoutes(app: FastifyInstance) {
 
     api.get('/feed', async (req) => ({
       tasks: all("SELECT id, source, prompt, status, result_json, created_at, updated_at FROM tasks WHERE user_id = ? ORDER BY created_at DESC LIMIT 30", req.userId),
-      approvals: all<{ id: string }>('SELECT id FROM approvals WHERE user_id = ? ORDER BY created_at DESC LIMIT 30', req.userId).map((r) => approvalView(getApproval(r.id)!)),
+      approvals: all<{ id: string }>('SELECT id FROM approvals WHERE user_id = ? ORDER BY created_at DESC LIMIT 30', req.userId).map((r) => { const a = getApproval(r.id)!; return { ...approvalView(a), summary: describeAction(effectiveAction(a)) }; }),
       calls: all('SELECT id, direction, purpose, status, outcome, answered_by, duration_s, created_at FROM calls WHERE user_id = ? ORDER BY created_at DESC LIMIT 20', req.userId),
     }));
 
@@ -136,9 +138,16 @@ export async function dashboardRoutes(app: FastifyInstance) {
     /** "Call me" from the composer mic: an outbound intake call, so the user can speak a task without dialing. */
     api.post('/call-me', async (req, reply) => answer(reply, () => placeCall({ userId: req.userId, purpose: 'intake' })));
 
-    api.get('/agents', async (req) => all("SELECT a.id, a.name, a.status, a.first_request_at, a.created_at, (SELECT prefix FROM api_keys k WHERE k.agent_id = a.id AND k.revoked_at IS NULL LIMIT 1) key_prefix FROM agents a WHERE user_id = ? ORDER BY created_at DESC", req.userId));
+    api.get('/agents', async (req) => all("SELECT a.id, a.name, a.status, a.created_at, json_extract(a.policy_json, '$.paused') = 1 paused, (SELECT MAX(last_used_at) FROM api_keys k WHERE k.agent_id = a.id) last_used_at, (SELECT COUNT(*) FROM approvals p WHERE p.agent_id = a.id AND p.created_at > strftime('%Y-%m-%dT%H:%M:%fZ','now','-7 days')) approvals_7d, (SELECT prefix FROM api_keys k WHERE k.agent_id = a.id AND k.revoked_at IS NULL LIMIT 1) key_prefix FROM agents a WHERE user_id = ? ORDER BY created_at DESC", req.userId));
     api.post<{ Body: { name: string } }>('/agents', async (req) => createAgentWithKey(req.userId, String(req.body?.name ?? 'My agent').slice(0, 80)));
-    api.post<{ Params: { id: string } }>('/agents/:id/revoke', async (req, reply) => (revokeAgent(req.userId, req.params.id) ? { ok: true } : reply.code(404).send({ error: 'That agent no longer exists.' })));
+    api.post<{ Params: { id: string } }>('/agents/:id/revoke', async (req, reply) => {
+      if (!revokeAgent(req.userId, req.params.id)) return reply.code(404).send({ error: 'That agent no longer exists.' });
+      for (const a of all<{ id: string }>("SELECT id FROM approvals WHERE agent_id = ? AND status = 'pending'", req.params.id)) cancelApproval(a.id, ['dashboard']);
+      return { ok: true };
+    });
+    api.patch<{ Params: { id: string }; Body: { paused?: boolean } }>('/agents/:id', async (req, reply) => (setAgentPaused(req.userId, req.params.id, req.body?.paused === true) ? { ok: true } : reply.code(404).send({ error: 'That agent no longer exists.' })));
+
+    accountRoutes(api, answer as never, (r: never, p: FastifyReply) => { void p.header('set-cookie', sessionCookie(r, null)); });
 
     /** Connected apps (Composio). The OAuth happens on Composio's Connect Link; we only see connection ids. */
     api.get<{ Querystring: { fresh?: string } }>('/apps', async (req) => {
@@ -169,8 +178,8 @@ export async function dashboardRoutes(app: FastifyInstance) {
       const f = req.query.status ?? 'all';
       const where = f === 'waiting' ? "AND a.status IN ('pending','calling')" : f === 'decided' ? "AND a.status NOT IN ('pending','calling')" : '';
       const assistant = getUser(req.userId)!.assistant_name;
-      return all<{ id: string; agent_name: string | null }>(`SELECT a.id, g.name agent_name FROM approvals a LEFT JOIN agents g ON g.id = a.agent_id WHERE a.user_id = ? ${where} ORDER BY a.created_at DESC LIMIT 100`, req.userId)
-        .map((r) => ({ ...approvalView(getApproval(r.id)!), agent: r.agent_name ?? assistant }));
+      const rows = all<{ id: string; agent_name: string | null }>(`SELECT a.id, g.name agent_name FROM approvals a LEFT JOIN agents g ON g.id = a.agent_id WHERE a.user_id = ? ${where} ORDER BY a.created_at DESC LIMIT 100`, req.userId);
+      return Promise.all(rows.map((r) => shownApproval(getApproval(r.id)!, r.agent_name ?? assistant)));
     });
     /** "Call me now" about one waiting approval. */
     api.post<{ Params: { id: string } }>('/approvals/:id/call', async (req, reply) => {
@@ -245,11 +254,11 @@ export async function dashboardRoutes(app: FastifyInstance) {
     /** The audit trail as readable events, paged by id. */
     api.get<{ Querystring: { cursor?: string; kind?: string } }>('/activity', async (req) => {
       const cursor = Number(req.query.cursor) || Number.MAX_SAFE_INTEGER;
-      const rows = all<{ id: number; event: string; actor: string; channel: string | null; created_at: string; summary: string | null; agent: string | null }>(
-        `SELECT l.id, l.event, l.actor, l.channel, l.created_at, a.summary, g.name agent FROM audit_log l
+      const rows = all<{ id: number; event: string; actor: string; channel: string | null; created_at: string; action: string | null; agent: string | null }>(
+        `SELECT l.id, l.event, l.actor, l.channel, l.created_at, COALESCE(a.edited_action_json, a.action_json) action, g.name agent FROM audit_log l
          LEFT JOIN approvals a ON a.id = l.approval_id LEFT JOIN agents g ON g.id = a.agent_id
          WHERE l.user_id = ? AND l.id < ? ORDER BY l.id DESC LIMIT 200`, req.userId, cursor);
-      const items = rows.map((r) => ({ ...describeEvent(r), id: String(r.id), at: r.created_at, agent: r.agent ?? undefined }))
+      const items = rows.map((r) => ({ ...describeEvent({ ...r, summary: r.action && describeAction(JSON.parse(r.action) as Action) }), id: String(r.id), at: r.created_at, agent: r.agent ?? undefined }))
         .filter((e) => !req.query.kind || e.kind === req.query.kind).slice(0, 40);
       // Next page starts after the last item shown, or after the last row scanned if a filter thinned the page.
       const next = items.length === 40 ? items[39]!.id : rows.length === 200 ? String(rows[199]!.id) : undefined;
@@ -317,9 +326,19 @@ const EVENT_TEXT: Record<string, { kind: string; verb: string }> = {
   'plan.started': { kind: 'app', verb: 'Pro started' },
   'plan.ended': { kind: 'app', verb: 'Pro ended' },
   'phone.changed': { kind: 'app', verb: 'Your phone number was changed' },
+  'action.interrupted': { kind: 'failed', verb: "Interrupted, please check" },
+  'account.created': { kind: 'app', verb: 'You joined kerr' },
+  'signin.done': { kind: 'app', verb: 'You signed in' },
+  'signin.code_wrong': { kind: 'failed', verb: 'Wrong code while signing in' },
+  'dashboard.unlocked': { kind: 'app', verb: 'You entered a code from your phone' },
+  'dashboard.code_wrong': { kind: 'failed', verb: 'Wrong code in the dashboard' },
+  'email.confirmed': { kind: 'app', verb: 'Your email address was confirmed' },
   'phone.code_wrong': { kind: 'failed', verb: 'Wrong code while changing your number' },
 };
+const VIA: Record<string, string> = { voice: 'by phone call', dashboard: 'in the dashboard', whatsapp: 'by WhatsApp', sms: 'by text message', email: 'by email' };
+/** 'voice+sms' is a yes on a call plus the code. */
+const viaText = (channel: string) => { const [how, code] = channel.split('+'); return `${VIA[how!] ?? 'by message'}${code ? ', with a code' : ''}`; };
 function describeEvent(r: { event: string; channel: string | null; summary: string | null }) {
   const t = EVENT_TEXT[r.event] ?? { kind: r.event.startsWith('call') ? 'call' : r.event.startsWith('key') || r.event.startsWith('app') ? 'app' : 'approval', verb: r.event.replace(/[._]/g, ' ') };
-  return { kind: t.kind, title: r.summary ? `${t.verb}: ${r.summary}` : t.verb, detail: r.channel ? `via ${r.channel}` : undefined };
+  return { kind: t.kind, title: r.summary ? `${t.verb}: ${r.summary}` : t.verb, detail: r.channel ? viaText(r.channel) : undefined };
 }

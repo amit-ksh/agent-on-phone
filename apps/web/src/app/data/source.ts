@@ -23,6 +23,10 @@ export interface DataSource {
   /** Changing the number takes a code from the current phone, then one from the new phone. */
   startPhoneChange(phone: string, via: 'message' | 'call'): Promise<PhoneStep>;
   confirmPhoneChange(code: string): Promise<PhoneStep | 'done'>;
+  /** Saves a copy of everything kerr keeps about the user as a file. */
+  exportData(): Promise<void>;
+  /** Deletes the account for good. 'code_needed' until the code from the phone was entered. */
+  deleteAccount(): Promise<'deleted' | 'code_needed'>;
   files(): Promise<StoredFile[]>;
   addFile(file: File): Promise<StoredFile>;
   deleteFile(id: string): Promise<void>;
@@ -47,7 +51,7 @@ export interface DataSource {
   disconnectApp(slug: string): Promise<void>;
   agents(): Promise<Agent[]>;
   createAgent(name: string, kind: Agent['kind']): Promise<{ agent: Agent; key: string }>;
-  updateAgent(id: string, patch: Partial<Agent>): Promise<Agent>;
+  pauseAgent(id: string, paused: boolean): Promise<void>;
   revokeAgent(id: string): Promise<void>;
   jobs(): Promise<Job[]>;
   job(id: string): Promise<JobDetail>;

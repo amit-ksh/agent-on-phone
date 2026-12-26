@@ -58,6 +58,7 @@ export function SignIn({ onDone }: { onDone: () => void }) {
               {w.whatsapp && <Button asChild block variant="secondary"><a href={`https://wa.me/${w.whatsapp.replace(/\D/g, '')}?text=Hi`} target="_blank" rel="noreferrer"><MessageCircle aria-hidden="true" /> Start on WhatsApp</a></Button>}
               {w.number && <Button asChild block variant="secondary"><a href={`tel:${w.number}`}><Phone aria-hidden="true" /> Call {formatPhone(w.number)}</a></Button>}
             </div>
+            <p className="caption">By joining you agree to the <a className="link" href="/terms">terms</a>. Here is <a className="link" href="/privacy">what kerr keeps about you</a>.</p>
           </> : <p className="caption">kerr can't take new people right now. Please try again another day.</p>}
         </section>
       )}

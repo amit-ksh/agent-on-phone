@@ -37,6 +37,8 @@ const live: Monitors = {
   },
 };
 let monitors: Monitors = live;
+/** Ends one monitor that no goal needs any more. */
+export const stopWatching = (monitorId: string) => monitors.remove(monitorId);
 export const setMonitors = (m: Monitors) => { monitors = m; };
 
 interface WatchRow { monitor_id: string; goal_id: string; label: string; seen_until: string; changes_json: string }

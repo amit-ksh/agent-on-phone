@@ -8,7 +8,7 @@ Node ≥ 24 (built-in `node:sqlite`), pnpm 10, `cloudflared` (or ngrok) for a pu
 pnpm install
 cp .env.example .env        # already created locally from existing credentials
 pnpm check:creds            # Twilio, AgentMail, context.dev, LLM: all should be ✔
-pnpm test                   # 15 tests
+pnpm test
 pnpm dev                    # server :8080 + web :5173
 ```
 Open http://localhost:5173.
@@ -35,7 +35,10 @@ Open http://localhost:5173.
 | `ANTHROPIC_API_KEY` or `ant auth login`; `AWS_REGION` | Only when a route uses `anthropic` or `bedrock` (Bedrock uses the ECS task's IAM role) | Claude routes |
 | `TTS_PROVIDER`, `TTS_VOICE` | Default ElevenLabs + Twilio default voice | Voice tuning |
 | `DATABASE_URL` | `file:./data/pah.db` (relative to `apps/server`) | |
-| `JWT_SIGNING_KEY`, `ENCRYPTION_KEY`, `WEBHOOK_SIGNING_SECRET`, `API_KEY_PEPPER` | Generated random 32-byte hex | Security |
+| `BACKUP_DIR` | `./data/backups`; a daily copy in production, 7 kept | Backups |
+| `TRUST_PROXY` (1) | How many proxies stand in front of the server | Request limits per visitor |
+| `LEGAL_NAME`, `SUPPORT_EMAIL` | **You fill in** | Shown on `/privacy` and `/terms` |
+| `WEBHOOK_SIGNING_SECRET`, `API_KEY_PEPPER` | Generated random 32-byte hex. Changing the pepper ends every agent key | Security |
 
 ## Making the first real call
 1. Put your mobile number in `OWNER_PHONE_NUMBER` and your name in `OWNER_NAME`.
@@ -58,9 +61,23 @@ Your phone rings; approve; the email is sent from the agent inbox.
 
 ## Hosting for the demo (week 4)
 Requirements: public HTTPS + WSS on port 443, long-lived WebSockets, a persistent disk for SQLite, one always-on instance.
-- **Recommended: Render web service** (Docker or Node), 1 instance, 1 GB disk mounted at `/data`, `DATABASE_URL=file:/data/pah.db`, build `pnpm install && pnpm build`, start `pnpm --filter @pah/server start` (serves `apps/web/dist`).
-- Alternative: Fly.io machine with a volume.
-- Set `NODE_ENV=production`, a real `DASHBOARD_TOKEN`, and re-run `twilio:configure` / `agentmail:setup` against the deployed URL.
+- **Recommended: Render**, from the blueprint in `render.yaml`: New > Blueprint, pick the repo, fill in the empty values. It builds the `Dockerfile` and keeps everything in `/data`. One instance only: the database is a file.
+- Anywhere else that runs a container with a disk: `docker build -t kerr .`, mount a disk at `/data`, pass the settings, send traffic to `PORT`. Allow 30 seconds to stop.
+- Leave `DASHBOARD_TOKEN` empty there; you sign in with your phone like everyone else. Then re-run `twilio:configure` / `agentmail:setup` against the deployed URL.
+- The server refuses to start with unsafe settings and prints `[setup]` lines for what is only half done. Read those first.
+- `/health` says the process is up; `/ready` also checks the database and that work isn't piling up. Point an uptime monitor at `/ready`.
+- If people are told "too many requests" for no reason, `TRUST_PROXY` is too low for the host.
+- A new release cuts calls that are going on, so release at a quiet time. Jobs carry on by themselves.
+- Backups are on the same disk: they help against mistakes, not against losing the disk. Copy `/data/backups` somewhere else, or turn on the host's disk snapshots. To restore, stop the server, put a copy in place of the database, delete the `-wal` and `-shm` files next to it, and start.
+
+### Before real people use it
+Only you can do these:
+1. A domain, set as `PUBLIC_BASE_URL`.
+2. Your own WhatsApp sender instead of Twilio's sandbox, and the templates approved (`whatsapp:templates --submit`). In the sandbox, "Start on WhatsApp" only works for people who sent its join code first.
+3. US carrier registration (A2P 10DLC) if you want to send text messages to US numbers.
+4. A Paddle account for kerr with live keys, or leave the keys empty to run without paid plans.
+5. `LEGAL_NAME`, `SUPPORT_EMAIL`, and someone who knows the law reading `/privacy` and `/terms`.
+6. Real calls on a real phone: sign-up, an approval, a code, a voice message.
 - Keep separate Twilio numbers/keys for dev and the judged demo if possible.
 
 ## Useful commands

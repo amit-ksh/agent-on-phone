@@ -20,7 +20,7 @@ export interface ActivityEvent { id: string; kind: EventKind; title: string; det
 
 export interface AppInfo { slug: string; name: string; group: string; connected: boolean; account?: string; usedToday?: number; pendingLink?: { via: 'sms' | 'whatsapp'; expiresAt: string } }
 
-export interface Agent { id: string; name: string; kind: 'mcp' | 'rest' | 'builtin'; keyPrefix: string; lastUsed?: string; approvals7d: number; allowedApps: string[] | 'all'; maxAutoTier: Tier; paused: boolean }
+export interface Agent { id: string; name: string; kind: 'mcp' | 'rest' | 'builtin'; keyPrefix: string; lastUsed?: string; approvals7d: number; paused: boolean }
 
 export type Preset = 'cautious' | 'balanced' | 'custom';
 export interface Me {
@@ -57,7 +57,7 @@ export type JobAction = 'run' | 'pause' | 'resume' | 'change' | 'stop';
 export interface Job {
   id: string; title: string; request: string; group: 'waiting' | 'working' | 'scheduled' | 'done'; status: string; repeats: boolean;
   /** The schedule and the next time, already in plain words; one-time tasks have neither. */
-  when?: string; next?: string; news?: string; waiting: number; runs: number; at: string; actions: JobAction[];
+  when?: string; next?: string; /** The same moment as a timestamp, for sorting. */ nextAt?: string; news?: string; waiting: number; runs: number; at: string; actions: JobAction[];
 }
 /** Everything about one job, for its dialog. */
 export interface JobDetail {

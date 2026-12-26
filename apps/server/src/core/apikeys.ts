@@ -19,7 +19,7 @@ export function createKey(agentId: string) {
 }
 
 export interface AgentAuth { agentId: string; userId: string; agentName: string; policy: AgentPolicy; keyId: string }
-export interface AgentPolicy { max_amount_cents?: number; allowed_actions?: string[]; allowed_recipients?: string[]; allowed_toolkits?: string[] }
+export interface AgentPolicy { /** The user switched it off for now; its key stays. */ paused?: boolean; max_amount_cents?: number; allowed_actions?: string[]; allowed_recipients?: string[]; allowed_toolkits?: string[] }
 
 export function authenticateKey(header: string | undefined): AgentAuth | null {
   const m = header?.match(/^Bearer\s+(pah_live_[A-Za-z0-9_-]+)$/);
@@ -33,6 +33,11 @@ export function authenticateKey(header: string | undefined): AgentAuth | null {
   run('UPDATE api_keys SET last_used_at = ? WHERE id = ?', new Date().toISOString(), row.key_id);
   return { agentId: row.agent_id, userId: row.user_id, agentName: row.name, policy: JSON.parse(row.policy_json), keyId: row.key_id };
 }
+
+/** Pauses or resumes one agent. Its other limits stay as they are. */
+export const setAgentPaused = (userId: string, agentId: string, paused: boolean) =>
+  run("UPDATE agents SET policy_json = json_set(policy_json, '$.paused', json(?)) WHERE id = ? AND user_id = ? AND status = 'active'", paused ? 'true' : 'false', agentId, userId).changes === 1;
+export const PAUSED = 'The user paused this agent. Stop, and tell them they can resume it in their kerr dashboard.';
 
 export function revokeAgent(userId: string, agentId: string): boolean {
   const t = new Date().toISOString();

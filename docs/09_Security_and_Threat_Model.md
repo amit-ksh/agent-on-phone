@@ -53,7 +53,11 @@ The user's consent; their phone number; the agent inbox's sending reputation; AP
 
 ## Compliance checklist
 - Disclose AI in the first sentence of every call and in every email footer ✅
-- No call recording; transcripts are text only, off by default for retention beyond 30 days (planned)
+- No call recording; transcripts are text only and removed after 30 days, as is the text of emails (`jobs/housekeeping.ts`). What people are told (`core/legal.ts`) must match
 - US: TCPA consent captured at onboarding; A2P 10DLC registration for SMS; quiet hours (planned)
 - Check calling/recording rules per launch region; India (+91) calling via Twilio needs separate checks
-- Delete-my-data and change-number (re-verify) flows (post-hackathon)
+- Download and delete my data in the dashboard (`core/account.ts`): deleting takes a phone code, ends paid plans first, and empties every table in `OWNED`. The audit log stays, under a random id
+- Changing the number takes a code from the old and the new phone
+- An email makes a task only if the sender's domain vouches for it (SPF, DKIM or DMARC, matching the address)
+- Security headers, a page policy that allows only our own scripts and Paddle, request limits per person, agent or address (`core/harden.ts`)
+- Still open: receipt signing keys and the database are not encrypted by kerr itself, so the host's disk encryption matters

@@ -3,6 +3,7 @@
  */
 import type { ActivityEvent, Agent, AppInfo, Approval, Billing, Checkout, Job, Known, Knows, Me, PhoneStep, Plan, Rules, Stats, StoredFile, Task, TaskStatus } from './types.ts';
 import type { DataSource, LiveEvent } from './source.ts';
+import { plainKey, saveFile } from '../util.ts';
 
 const OFFLINE = "Can't reach kerr right now. Check your connection, or that the server is running.";
 
@@ -51,10 +52,9 @@ const toFile = ({ created_at, ...f }: ServerFile): StoredFile => ({ ...f, create
 const APP_NAMES: Record<string, string> = { gmail: 'Gmail', outlook: 'Outlook', slack: 'Slack', github: 'GitHub', googlecalendar: 'Google Calendar', notion: 'Notion', linear: 'Linear' };
 const appName = (slug: string) => APP_NAMES[slug] ?? slug.replace(/_/g, ' ').replace(/\b\w/g, (c) => c.toUpperCase());
 
-const label = (key: string) => { const t = key.replace(/_/g, ' '); return t[0]!.toUpperCase() + t.slice(1); };
 const editable = (o: Record<string, unknown>) => Object.entries(o)
   .filter(([, v]) => typeof v === 'string' || typeof v === 'number')
-  .map(([key, v]) => ({ key, label: label(key), value: String(v), long: String(v).length > 80 || /body|text|content|description/.test(key) }));
+  .map(([key, v]) => ({ key, label: plainKey(key), value: String(v), long: String(v).length > 80 || /body|text|content|description/.test(key) }));
 
 function toApproval(a: ServerApproval): Approval {
   const p = a.edited_payload ?? a.action.payload;
@@ -80,7 +80,7 @@ function toApproval(a: ServerApproval): Approval {
     return { ...base, app: { slug: 'store', name: p.store_name }, tool: 'order', fields: [...p.items.map((i: { qty: number; name: string; price_cents: number }): [string, string] => [`${i.qty} × ${i.name}`, cash(i.qty * i.price_cents)]), ...p.fees.map((f: { label: string; cents: number }): [string, string] => [f.label, cash(f.cents)]), ['Total', cash(p.total_cents)], ['Deliver to', p.address], ['Pay with', p.pay_with]], result };
   }
   if (a.action.type === 'tool_call') {
-    return { ...base, app: { slug: p.toolkit, name: appName(p.toolkit) }, tool: p.tool, fields: [['App', appName(p.toolkit)], ['Tool', p.tool]], args: p.arguments, editable: editable(p.arguments ?? {}), result };
+    return { ...base, app: { slug: p.toolkit, name: appName(p.toolkit) }, tool: p.tool, fields: [['App', appName(p.toolkit)]], args: p.arguments, editable: editable(p.arguments ?? {}), result };
   }
   return { ...base, tool: a.action.type, fields: [], args: p, editable: editable(p), result };
 }
@@ -90,8 +90,8 @@ const toTask = (t: ServerTask): Task => ({
   id: t.id, prompt: t.prompt, status: t.status as TaskStatus, source: SOURCES[t.source] ?? 'agent', steps: t.steps, reply: t.reply ?? undefined, createdAt: t.created_at,
 });
 
-type ServerJob = Omit<Job, 'when' | 'next' | 'news'> & { when: string | null; next: string | null; news: string | null };
-const toJob = ({ when, next, news, ...j }: ServerJob): Job => ({ ...j, when: when ?? undefined, next: next ?? undefined, news: news ?? undefined });
+type ServerJob = Omit<Job, 'when' | 'next' | 'nextAt' | 'news'> & { when: string | null; next: string | null; next_at: string | null; news: string | null };
+const toJob = ({ when, next, next_at, news, ...j }: ServerJob): Job => ({ ...j, when: when ?? undefined, next: next ?? undefined, nextAt: next_at ?? undefined, news: news ?? undefined });
 interface ServerRules { spend_limit: { cents: number; currency: string }; read_email: boolean; never: string[] }
 const toRules = (r: ServerRules): Rules => ({ limit: r.spend_limit.cents / 100, currency: r.spend_limit.currency, readEmail: r.read_email, never: r.never });
 
@@ -133,6 +133,19 @@ export const httpSource: DataSource = {
   async confirmPhoneChange(code) {
     const r = await api<{ done: boolean } & PhoneStep>('/me/phone/confirm', { json: { code } });
     return r.done ? 'done' : { step: r.step, ending: r.ending };
+  },
+  exportData: async () => { saveFile(`kerr-${new Date().toISOString().slice(0, 10)}.json`, JSON.stringify(await api<object>('/account/export'), null, 2)); },
+  async deleteAccount() {
+    if (!unlockToken) return 'code_needed';
+    try {
+      await api('/account/delete', { json: {}, headers: { 'x-approval-unlock': unlockToken } });
+      unlockToken = null;
+      return 'deleted';
+    } catch (e) {
+      if ((e as { code?: string }).code !== 'unlock_required') throw e;
+      unlockToken = null;
+      return 'code_needed';
+    }
   },
   files: async () => (await api<ServerFile[]>('/files')).map(toFile),
   async addFile(file) {
@@ -190,16 +203,16 @@ export const httpSource: DataSource = {
     await api(`/apps/${id}/disconnect`, { json: {} });
   },
   async agents() {
-    const rows = await api<Array<{ id: string; name: string; status: string; first_request_at: string | null; key_prefix: string | null }>>('/agents');
+    const rows = await api<Array<{ id: string; name: string; status: string; last_used_at: string | null; approvals_7d: number; paused: number | null; key_prefix: string | null }>>('/agents');
     return rows.filter((r) => r.status === 'active').map((r): Agent => ({
-      id: r.id, name: r.name, kind: 'mcp', keyPrefix: r.key_prefix ?? '', lastUsed: r.first_request_at ?? undefined, approvals7d: 0, allowedApps: 'all', maxAutoTier: 'low', paused: false,
+      id: r.id, name: r.name, kind: 'mcp', keyPrefix: r.key_prefix ?? '', lastUsed: r.last_used_at ?? undefined, approvals7d: r.approvals_7d, paused: !!r.paused,
     }));
   },
   async createAgent(name, kind) {
     const r = await api<{ agentId: string; key: string }>('/agents', { json: { name } });
-    return { key: r.key, agent: { id: r.agentId, name, kind, keyPrefix: r.key.slice(0, 13), approvals7d: 0, allowedApps: 'all', maxAutoTier: 'low', paused: false } };
+    return { key: r.key, agent: { id: r.agentId, name, kind, keyPrefix: r.key.slice(0, 13), approvals7d: 0, paused: false } };
   },
-  updateAgent: async () => { throw new Error('Pausing a single agent is coming soon. Revoke its key to stop it now.'); },
+  pauseAgent: async (id, paused) => { await api(`/agents/${id}`, { method: 'PATCH', json: { paused } }); },
   revokeAgent: async (id) => { await api(`/agents/${id}/revoke`, { json: {} }); },
   jobs: async () => (await api<ServerJob[]>('/jobs')).map(toJob),
   async job(id) {

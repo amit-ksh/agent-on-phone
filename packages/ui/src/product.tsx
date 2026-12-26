@@ -8,7 +8,7 @@ import { EASE } from './motion.tsx';
 /* ── Approval card ─────────────────────────────────── */
 export interface ApprovalView {
   id: string; summary: string; tier: Tier; status: string; app?: string; agent?: string;
-  fields?: Array<[string, ReactNode]>; body?: string; args?: unknown; hash: string; reasons?: string[];
+  fields?: Array<[string, ReactNode]>; body?: string; args?: unknown; hash?: string; reasons?: string[];
   via?: string[]; when: string; result?: { ok: boolean; text: string };
 }
 export function ApprovalCard({ a, actions, compact }: { a: ApprovalView; actions?: ReactNode; compact?: boolean }) {
@@ -32,7 +32,7 @@ export function ApprovalCard({ a, actions, compact }: { a: ApprovalView; actions
         </div>
       )}
       <div className="row-between">
-        <span className="hash" title={`Action hash ${a.hash}`}>{a.hash.slice(0, 18)}…</span>
+        {a.hash && <span className="hash" title={`Action hash ${a.hash}`}>{a.hash.slice(0, 18)}…</span>}
         <span className="caption">{a.via?.length ? `Approved by ${a.via.join(' + ')}` : a.when}</span>
       </div>
       {actions && <div className="row">{actions}</div>}
@@ -100,7 +100,7 @@ export function CallScene({ script = DEFAULT_SCRIPT, caller = 'kerr', loop = tru
             </motion.div>
           ) : done ? (
             <motion.div key="done" className="actions"  initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }}>
-              <span className="receipt ok"><ShieldCheck size={15} aria-hidden="true" /> Approved · receipt sent by SMS</span>
+              <span className="receipt ok"><ShieldCheck size={15} aria-hidden="true" /> Approved · receipt sent</span>
             </motion.div>
           ) : (
             <motion.div key="live" className="actions" initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }}>
@@ -159,7 +159,7 @@ export function Timeline({ items, label }: { items: TimelineItem[]; label: strin
 }
 
 /* ── Composer ──────────────────────────────────────── */
-export function Composer({ onSubmit, onCallMe, busy, placeholder = 'Give me a task… e.g. "Reply to Priya and move our call to Friday"', suggestions = [], autoFocus }: {
+export function Composer({ onSubmit, onCallMe, busy, placeholder = 'What can I do for you? For example: "Remind me to call the bank at 4"', suggestions = [], autoFocus }: {
   onSubmit: (text: string) => void | Promise<void>; onCallMe?: () => void; busy?: boolean; placeholder?: string; suggestions?: string[]; autoFocus?: boolean;
 }) {
   const [text, setText] = useState('');
@@ -176,7 +176,6 @@ export function Composer({ onSubmit, onCallMe, busy, placeholder = 'Give me a ta
         </div>
       )}
       <div className="tools">
-        <Button size="sm" variant="ghost" icon aria-label="Attach context" type="button"><Plus /></Button>
         {onCallMe && <Button size="sm" variant="ghost" type="button" onClick={onCallMe}><Mic /> Call me instead</Button>}
         <span className="spacer" />
         <span className="caption enter-hint" aria-hidden="true">Enter to send</span>
