@@ -13,7 +13,7 @@ export function createTask(t: { userId: string; prompt: string; source: string; 
   if (t.source !== 'goal') checkTasks(t.userId);
   const id = newId('tsk');
   run('INSERT INTO tasks (id, user_id, agent_id, source, prompt, deliver) VALUES (?,?,?,?,?,?)', id, t.userId, t.agentId ?? null, t.source, t.prompt, t.deliver ?? 'sms');
-  taskEvent(id, 'note', `Task received by ${t.source}`);
+  taskEvent(id, 'note', t.source === 'goal' ? 'Started' : t.source === 'agent' ? 'Your agent asked for this' : 'Got your request');
   enqueue('task.run', { taskId: id, ...(t.quick ? { quick: true } : {}) }, { maxAttempts: 2 });
   bus.emit({ type: 'task.updated', taskId: id, status: 'queued' });
   return getTask(id)!;

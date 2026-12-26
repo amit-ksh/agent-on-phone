@@ -3,14 +3,14 @@ import { createApproval } from '../approvals/engine.ts';
 import { taskEvent } from '../agent/tasks.ts';
 import { prepareForm, readForms } from '../forms/index.ts';
 import { emailProblem } from './email.ts';
-import { fail, timeToDecide, type Ability } from './types.ts';
+import { fail, siteName, timeToDecide, type Ability } from './types.ts';
 
 /** Forms on public websites. */
 export const forms: Ability[] = [
   {
     tool: { name: 'read_form', description: 'Open a public web page and list its forms: each field\'s key, label, type and choices. Use it before fill_form. Nothing is sent.', parameters: { type: 'object', properties: { url: { type: 'string' } }, required: ['url'] } },
     async run(a, j) {
-      taskEvent(j.task.id, 'tool', `Reading the form on ${a.url}`);
+      taskEvent(j.task.id, 'tool', `Reading the form on ${siteName(a.url)}`);
       const r = await readForms(String(a.url));
       if (!r.forms.length) return fail('No form was found on that page. Look for the page that has it, or give the user the link.');
       return { data: { url: r.url, forms: r.forms.map((f) => ({ ...f, fields: f.fields.filter((x) => !x.secret).map((x) => ({ ...x, options: x.options?.slice(0, 60) })) })) } };

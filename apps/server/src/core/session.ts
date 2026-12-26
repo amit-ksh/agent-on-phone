@@ -75,8 +75,12 @@ export const sessionCookie = (req: FastifyRequest, token: string | null) =>
 
 export function endSession(req: FastifyRequest) {
   const token = cookieOf(req);
-  if (token) run('DELETE FROM sessions WHERE token_hash = ?', hashToken(token));
+  if (!token) return;
+  run('DELETE FROM push_devices WHERE session_hash = ?', hashToken(token)); // no more notifications on this device
+  run('DELETE FROM sessions WHERE token_hash = ?', hashToken(token));
 }
+/** This browser's session, or null when the owner's own setup opened the dashboard. */
+export const sessionOf = (req: FastifyRequest) => { const token = cookieOf(req); return token ? hashToken(token) : null; };
 /** Signs a user out everywhere else, for example when their number changes. */
 export const endOtherSessions = (req: FastifyRequest) => run('DELETE FROM sessions WHERE user_id = ? AND token_hash != ?', req.userId, hashToken(cookieOf(req) ?? ''));
 

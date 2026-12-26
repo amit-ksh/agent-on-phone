@@ -28,7 +28,8 @@ import { legalRoutes } from './core/legal.ts';
 import { preflight } from './core/preflight.ts';
 import { db, one } from './db/index.ts';
 import { recoverInterrupted } from './executors/index.ts';
-import { registerHousekeeping } from './jobs/housekeeping.ts';
+import { backupsLate, registerHousekeeping } from './jobs/housekeeping.ts';
+import { shoppingRoutes } from './stores/catalog.ts';
 
 export async function buildApp() {
   const app = Fastify({ logger: { level: config.NODE_ENV === 'test' ? 'silent' : 'info' }, trustProxy, forceCloseConnections: true });
@@ -38,10 +39,11 @@ export async function buildApp() {
   await app.register(websocket);
 
   app.get('/health', async () => ({ ok: true }));
-  /** For whatever watches this server: the database answers and work isn't piling up. */
+  /** For whatever watches this server: the database answers, work isn't piling up, and backups are made. */
   app.get('/ready', async (_req, reply) => {
     const late = one<{ n: number }>('SELECT COUNT(*) n FROM jobs WHERE done_at IS NULL AND attempts = 0 AND run_at < ?', new Date(Date.now() - 5 * 60_000).toISOString())!.n;
-    return reply.code(late > 20 ? 503 : 200).send({ ok: late <= 20, late_jobs: late });
+    const ok = late <= 20 && !backupsLate();
+    return reply.code(ok ? 200 : 503).send({ ok, late_jobs: late, backups: backupsLate() ? 'late' : 'ok' });
   });
   app.register(async (ws) => ws.get('/relay', { websocket: true }, (socket) => handleRelaySocket(socket)));
   await app.register(voiceRoutes);
@@ -53,6 +55,7 @@ export async function buildApp() {
   await app.register(emailRoutes);
   await app.register(billingRoutes);
   await app.register(legalRoutes);
+  await app.register(shoppingRoutes);
 
   // In production the built dashboard is served from the same origin.
   const web = fileURLToPath(new URL('../../web/dist', import.meta.url));

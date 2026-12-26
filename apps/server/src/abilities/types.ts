@@ -38,6 +38,8 @@ export interface Ability {
   run(args: Record<string, any>, j: Job): Promise<Outcome>;
 }
 
+/** 'https://www.acme.com/careers?x=1' → 'acme.com'. People see what kerr is reading, not its address. */
+export const siteName = (url: unknown) => { const s = String(url ?? ''); try { return new URL(/^https?:/.test(s) ? s : `https://${s}`).hostname.replace(/^www\./, ''); } catch { return 'a page'; } };
 export const fail = (error: string): Outcome => ({ data: { error } });
 /** How long the user has to decide: a one-off job waits 6 hours, a job that runs on its own nearly a day. */
 export const timeToDecide = (j: Job) => (j.goal ? 20 : 6) * 3600;

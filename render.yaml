@@ -33,3 +33,7 @@ services:
       - { key: LLM_FAST_MODEL, sync: false }
       - { key: LLM_SMART_MODEL, sync: false }
       - { key: LLM_FALLBACK, sync: false }
+      - { key: BACKUP_S3_URL, sync: false }
+      - { key: BACKUP_S3_KEY, sync: false }
+      - { key: BACKUP_S3_SECRET, sync: false }
+      - { key: BACKUP_PASSWORD, sync: false }

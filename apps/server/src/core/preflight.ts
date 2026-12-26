@@ -20,6 +20,11 @@ export function preflight(c: Config): { stop: string[]; warn: string[] } {
   want(!c.AGENTMAIL_API_KEY || c.AGENTMAIL_WEBHOOK_SECRET, 'AGENTMAIL_WEBHOOK_SECRET is missing: inbound email is refused.');
   want(!c.PADDLE_API_KEY || c.PADDLE_ENV === 'production', 'Paddle is in test mode: nobody is really charged.');
   want(c.LEGAL_NAME && c.SUPPORT_EMAIL, 'LEGAL_NAME and SUPPORT_EMAIL are missing: the privacy and terms pages don\'t say who runs this or how to reach you.');
+  const away = [c.BACKUP_S3_URL, c.BACKUP_S3_KEY, c.BACKUP_S3_SECRET, c.BACKUP_PASSWORD].filter(Boolean).length;
+  need(away === 0 || away === 4, 'Backups elsewhere are half set up: BACKUP_S3_URL, BACKUP_S3_KEY, BACKUP_S3_SECRET and BACKUP_PASSWORD go together.');
+  need(!c.BACKUP_PASSWORD || c.BACKUP_PASSWORD.length >= 16, 'BACKUP_PASSWORD must have at least 16 characters.');
+  want(away, 'BACKUP_S3_URL is not set: backups are only on this server, and are lost if its disk is.');
+  want(c.SHOPPING === 'off' || (c.SHOPIFY_CLIENT_ID && c.SHOPIFY_CLIENT_SECRET), 'SHOPPING is on without SHOPIFY_CLIENT_ID: product search shares one limit with everybody and can stop answering.');
   want(c.LLM_FALLBACK, 'LLM_FALLBACK is not set: if the AI provider is down, every task fails.');
   return { stop, warn };
 }

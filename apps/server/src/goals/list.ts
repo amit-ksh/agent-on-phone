@@ -17,7 +17,7 @@ import { answersOf, changeGoal, memoryOf, planOf, runGoalNow, setGoalStatus, typ
 export type JobGroup = 'waiting' | 'working' | 'scheduled' | 'done';
 export interface JobView {
   id: string; title: string; request: string; group: JobGroup; status: string; repeats: boolean; when: string | null; next: string | null; next_at: string | null;
-  news: string | null; waiting: number; source: string | null; runs: number; at: string; actions: string[];
+  news: string | null; /** What it is doing at this moment. */ doing: string | null; waiting: number; source: string | null; runs: number; at: string; actions: string[];
 }
 interface TaskLine { id: string; prompt: string; status: TaskStatus; source: string; result_json: string | null; created_at: string; updated_at: string }
 
@@ -25,6 +25,11 @@ const spokenIn = (json: string | null) => (json ? (JSON.parse(json) as { spoken?
 const firstLine = (prompt: string) => { const s = prompt.split('\n\nYou asked: ')[0]!.split('\n\n[Attached ')[0]!.trim().split('\n')[0]!; return s.length > 110 ? `${s.slice(0, 108).replace(/\s+\S*$/, '')}…` : s; };
 const lastRun = (goalId: string) => one<TaskLine>("SELECT t.* FROM tasks t JOIN goal_links l ON l.kind = 'run' AND l.ref_id = t.id WHERE l.goal_id = ? ORDER BY t.created_at DESC, t.rowid DESC LIMIT 1", goalId);
 const goalWaiting = (goalId: string) => one<{ n: number }>("SELECT COUNT(*) n FROM approvals a JOIN goal_links l ON l.kind = 'approval' AND l.ref_id = a.id WHERE l.goal_id = ? AND a.status IN ('pending','calling')", goalId)!.n;
+
+/** The latest step of work that is going on, in words written for the user. */
+export const doingNow = (taskId: string) => one<{ message: string }>("SELECT message FROM task_events WHERE task_id = ? AND kind = 'tool' ORDER BY id DESC LIMIT 1", taskId)?.message ?? null;
+/** One-time tasks being worked on now, for someone who asks how it's going (STATUS). */
+export const workingOn = (userId: string) => all<TaskLine>("SELECT * FROM tasks WHERE user_id = ? AND source != 'goal' AND status IN ('queued','running') ORDER BY created_at DESC LIMIT 5", userId).map((t) => ({ title: firstLine(t.prompt), doing: doingNow(t.id) }));
 
 const TASK_GROUP: Record<TaskStatus, JobGroup> = { queued: 'working', running: 'working', waiting_approval: 'waiting', waiting_connection: 'waiting', waiting_answer: 'waiting', done: 'done', failed: 'done', cancelled: 'done' };
 const TASK_LABEL: Record<TaskStatus, string> = { queued: 'Working', running: 'Working', waiting_approval: 'Needs your yes', waiting_connection: 'Needs an app', waiting_answer: 'Has a question', done: 'Done', failed: "Didn't work", cancelled: 'Stopped' };
@@ -36,7 +41,7 @@ function taskView(t: TaskLine): JobView {
   return {
     id: t.id, title: firstLine(t.prompt), request: t.prompt.split('\n\n[Attached ')[0]!, group: doing ? 'working' : TASK_GROUP[t.status], status: doing ? 'Working' : TASK_LABEL[t.status], repeats: false, when: null, next: null, next_at: null,
     news: t.status === 'waiting_connection' ? 'Sign in with the link I sent you, and I carry on.' : t.status === 'waiting_approval' ? null : spokenIn(t.result_json),
-    waiting, source: t.source, runs: 1, at: t.updated_at, actions: TASK_GROUP[t.status] === 'done' ? [] : ['stop'],
+    doing: ['queued', 'running'].includes(t.status) ? doingNow(t.id) : null, waiting, source: t.source, runs: 1, at: t.updated_at, actions: TASK_GROUP[t.status] === 'done' ? [] : ['stop'],
   };
 }
 
@@ -52,7 +57,7 @@ function goalView(g: GoalRow, zone: string): JobView {
     repeats: plan.when?.type !== 'once', when: plan.when ? sayWhen(plan.when, zone) : `every ${{ hourly: 'hour', daily: 'day', weekly: 'week' }[plan.cadence]}`,
     next: g.status === 'running' && g.next_run_at ? sayTime(g.next_run_at, zone) : null, next_at: g.status === 'running' ? g.next_run_at : null,
     news: g.status === 'setting_up' && missing ? `Needs ${missing} ${missing === 1 ? 'answer' : 'answers'} from you on WhatsApp.` : plan.say && !last ? plan.say : (last && spokenIn(last.result_json)) ?? memoryOf(g).at(-1) ?? null,
-    waiting, source: null, runs: g.runs, at: g.last_run_at ?? g.created_at,
+    doing: busy ? doingNow(last.id) : null, waiting, source: null, runs: g.runs, at: g.last_run_at ?? g.created_at,
     actions: over ? [] : [...(g.status === 'running' && !plan.say ? ['run'] : []), ...(g.status === 'running' ? ['pause'] : []), ...(g.status === 'paused' ? ['resume'] : []), 'change', 'stop'],
   };
 }
@@ -72,7 +77,7 @@ const mine = (userId: string, id: string) => ({
   task: one<TaskLine>('SELECT * FROM tasks WHERE id = ? AND user_id = ?', id, userId),
 });
 const gone = () => new ApiError(404, 'not_found', 'That job no longer exists.');
-const stepsOf = (taskId: string) => all<{ message: string }>("SELECT message FROM task_events WHERE task_id = ? AND kind IN ('tool','note') ORDER BY id", taskId).map((e) => e.message);
+export const stepsOf = (taskId: string) => all<{ message: string }>("SELECT message FROM task_events WHERE task_id = ? AND kind IN ('tool','note') ORDER BY id", taskId).map((e) => e.message);
 
 /** One job with everything about it: what it does, what it asked for, what it did and what waits for a yes. */
 export async function jobDetail(userId: string, id: string) {
@@ -89,10 +94,11 @@ export async function jobDetail(userId: string, id: string) {
   }
   if (!goal) throw gone();
   const plan = planOf(goal), answers = answersOf(goal);
+  const last = lastRun(goal.id), busy = !!last && ['queued', 'running'].includes(last.status);
   const linked = (kind: 'run' | 'approval', limit: number) => all<{ ref_id: string }>('SELECT ref_id FROM goal_links WHERE goal_id = ? AND kind = ? ORDER BY created_at DESC, rowid DESC LIMIT ?', goal.id, kind, limit).map((l) => l.ref_id);
   return {
     ...goalView(goal, zoneOf(user)), does: plan.say ?? plan.each_run, stop_when: plan.stop_when ?? null, notes: memoryOf(goal).slice(-50).reverse(), uses: plan.apps, watching: plan.watch.map((w) => w.url ?? w.search!),
-    recipe: findRecipe(userId, plan.recipe)?.title ?? null, steps: [], details: null,
+    recipe: findRecipe(userId, plan.recipe)?.title ?? null, steps: busy ? stepsOf(last.id) : [], details: null,
     answers: plan.needs.map((n) => ({ question: n.question, answer: answers[n.key]?.replace(/^\[([^\]\n]+)\]\n[\s\S]*$/, 'File: $1').slice(0, 400) ?? null })),
     approvals: await view(linked('approval', 30)),
     runs_list: linked('run', 20).map((x) => one<TaskLine>('SELECT * FROM tasks WHERE id = ?', x)).filter((t) => !!t).map((t) => ({ id: t!.id, status: t!.status, at: t!.created_at, result: spokenIn(t!.result_json) })),

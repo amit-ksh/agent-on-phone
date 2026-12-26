@@ -4,7 +4,7 @@ import { toast } from '@pah/ui';
 import { mockSource } from './mock.ts';
 import { httpSource } from './http.ts';
 import type { DataSource, LiveEvent } from './source.ts';
-import type { EventKind } from './types.ts';
+import type { EventKind, Job, JobDetail, Task } from './types.ts';
 
 export * from './types.ts';
 export { SIGNED_OUT } from './http.ts';
@@ -16,7 +16,7 @@ export const queryClient = new QueryClient({ defaultOptions: { queries: { staleT
 
 export const keys = {
   me: ['me'] as const, stats: ['stats'] as const, approvals: (f?: object) => ['approvals', f ?? {}] as const, tasks: ['tasks'] as const,
-  activity: (k?: EventKind) => ['activity', k ?? 'all'] as const, apps: ['apps'] as const, agents: ['agents'] as const, billing: ['billing'] as const, jobs: ['jobs'] as const, knows: ['knows'] as const, rules: ['rules'] as const, files: ['files'] as const,
+  activity: (k?: EventKind) => ['activity', k ?? 'all'] as const, apps: ['apps'] as const, agents: ['agents'] as const, billing: ['billing'] as const, jobs: ['jobs'] as const, knows: ['knows'] as const, rules: ['rules'] as const, files: ['files'] as const, push: ['push'] as const,
 };
 
 export const useMe = () => useQuery({ queryKey: keys.me, queryFn: () => data.me() });
@@ -29,6 +29,7 @@ export const useJob = (id: string) => useQuery({ queryKey: [...keys.jobs, id], q
 export const useKnows = () => useQuery({ queryKey: keys.knows, queryFn: () => data.knows() });
 export const useRules = () => useQuery({ queryKey: keys.rules, queryFn: () => data.rules() });
 export const useFiles = () => useQuery({ queryKey: keys.files, queryFn: () => data.files() });
+export const usePush = () => useQuery({ queryKey: keys.push, queryFn: () => data.push(), staleTime: Infinity });
 export const useBilling = () => useQuery({ queryKey: keys.billing, queryFn: () => data.billing() });
 export const useActivity = (kind?: EventKind) => useInfiniteQuery({
   queryKey: keys.activity(kind), queryFn: ({ pageParam }) => data.activity(pageParam, kind), initialPageParam: undefined as string | undefined, getNextPageParam: (p) => p.next,
@@ -52,6 +53,15 @@ export function useLive(onEvent?: (e: LiveEvent) => void) {
       void qc.invalidateQueries({ queryKey: ['approvals'] }); void qc.invalidateQueries({ queryKey: keys.stats });
       if (e.isNew) toast(`Calling you: ${e.approval.summary}`, { description: `${e.approval.agent} · pick up to approve` });
       else if (e.approval.result?.ok) toast.success(e.approval.summary, { description: e.approval.result.text });
+    }
+    if (e.type === 'step') {
+      // Shown at once, from what the server just said, without asking it for everything again.
+      const doing = e.tool ? { doing: e.text } : {};
+      qc.setQueryData<Task[]>(keys.tasks, (l) => l?.map((t) => (t.id === e.taskId ? { ...t, ...doing, steps: [...t.steps, e.text] } : t)));
+      qc.setQueryData<JobDetail>([...keys.jobs, e.taskId], (d) => d && { ...d, steps: [...d.steps, e.text] });
+      // A run of a repeating job has its own id, so only the server knows which job it belongs to.
+      if (qc.getQueryData<Job[]>(keys.jobs)?.some((j) => j.id === e.taskId)) qc.setQueryData<Job[]>(keys.jobs, (l) => l?.map((j) => (j.id === e.taskId ? { ...j, ...doing } : j)));
+      else void qc.invalidateQueries({ queryKey: keys.jobs });
     }
     if (e.type === 'refresh') {
       if (e.scope !== 'tasks') { void qc.invalidateQueries({ queryKey: ['approvals'] }); void qc.invalidateQueries({ queryKey: keys.stats }); }

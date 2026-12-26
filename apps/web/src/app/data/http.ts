@@ -4,6 +4,7 @@
 import type { ActivityEvent, Agent, AppInfo, Approval, Billing, Checkout, Job, Known, Knows, Me, PhoneStep, Plan, Rules, Stats, StoredFile, Task, TaskStatus } from './types.ts';
 import type { DataSource, LiveEvent } from './source.ts';
 import { plainKey, saveFile } from '../util.ts';
+import { pushState, turnOff, turnOn } from './push.ts';
 
 const OFFLINE = "Can't reach kerr right now. Check your connection, or that the server is running.";
 
@@ -32,7 +33,7 @@ interface ServerApproval {
   action: { type: string; payload: Record<string, any> }; edited_payload: Record<string, any> | null; action_hash: string;
   confirmed_via: string[]; execution: { status: string; error?: string; via?: string } | null; expires_at: string; created_at: string;
 }
-interface ServerTask { id: string; prompt: string; status: string; source: string; steps: string[]; reply: string | null; created_at: string }
+interface ServerTask { id: string; prompt: string; status: string; source: string; steps: string[]; doing: string | null; reply: string | null; created_at: string }
 interface ServerApps { configured: boolean; catalogue: Array<{ toolkit: string; name: string; group: string }>; connected: Array<{ id: string; toolkit: string; status: string }> }
 
 const toMe = (u: ServerUser): Me => ({
@@ -87,11 +88,11 @@ function toApproval(a: ServerApproval): Approval {
 
 const SOURCES: Record<string, Task['source']> = { dashboard: 'web', voice: 'call', sms: 'sms', whatsapp: 'whatsapp', email: 'email' };
 const toTask = (t: ServerTask): Task => ({
-  id: t.id, prompt: t.prompt, status: t.status as TaskStatus, source: SOURCES[t.source] ?? 'agent', steps: t.steps, reply: t.reply ?? undefined, createdAt: t.created_at,
+  id: t.id, prompt: t.prompt, status: t.status as TaskStatus, source: SOURCES[t.source] ?? 'agent', steps: t.steps, doing: t.doing ?? undefined, reply: t.reply ?? undefined, createdAt: t.created_at,
 });
 
-type ServerJob = Omit<Job, 'when' | 'next' | 'nextAt' | 'news'> & { when: string | null; next: string | null; next_at: string | null; news: string | null };
-const toJob = ({ when, next, next_at, news, ...j }: ServerJob): Job => ({ ...j, when: when ?? undefined, next: next ?? undefined, nextAt: next_at ?? undefined, news: news ?? undefined });
+type ServerJob = Omit<Job, 'when' | 'next' | 'nextAt' | 'news' | 'doing'> & { when: string | null; next: string | null; next_at: string | null; news: string | null; doing: string | null };
+const toJob = ({ when, next, next_at, news, doing, ...j }: ServerJob): Job => ({ ...j, doing: doing ?? undefined, when: when ?? undefined, next: next ?? undefined, nextAt: next_at ?? undefined, news: news ?? undefined });
 interface ServerRules { spend_limit: { cents: number; currency: string }; read_email: boolean; never: string[] }
 const toRules = (r: ServerRules): Rules => ({ limit: r.spend_limit.cents / 100, currency: r.spend_limit.currency, readEmail: r.read_email, never: r.never });
 
@@ -99,22 +100,40 @@ let connectionIds: Record<string, string> = {};
 /** Proof that the phone code was entered. Kept only in this tab's memory: reloading the page locks approving again. */
 let unlockToken: string | null = null;
 
+const pushServer = {
+  key: async () => (await api<{ key: string | null }>('/push')).key,
+  add: async (device: PushSubscriptionJSON, again = false) => (await api<{ on: boolean }>('/push', { json: { device, again } })).on,
+  remove: async (endpoint: string) => { await api('/push', { method: 'DELETE', json: { endpoint } }); },
+};
+
 export const httpSource: DataSource = {
   kind: 'http',
   subscribe(listener) {
     // Any server event means something changed; the hooks refetch what's on screen.
-    const es = new EventSource('/api/events');
-    es.onmessage = (m) => {
-      const e = JSON.parse(m.data) as { type: string };
+    let es: EventSource, lost = false, again = 0;
+    const connect = () => {
+      es = new EventSource('/api/events');
+      // What happened while the connection was away was missed, so everything is fetched again.
+      es.onopen = () => { if (lost) listener({ type: 'refresh', scope: 'all' }); lost = false; };
+      // Browsers reconnect by themselves, but give up when a server that is restarting answers with an error page.
+      es.onerror = () => { lost = true; if (es.readyState === EventSource.CLOSED) again = window.setTimeout(connect, 5000); };
+      es.onmessage = heard;
+    };
+    const heard = (m: MessageEvent<string>) => {
+      const e = JSON.parse(m.data) as { type: string; taskId: string; kind: string; message: string };
+      if (e.type === 'task.event' && (e.kind === 'tool' || e.kind === 'note')) return listener({ type: 'step', taskId: e.taskId, text: e.message, tool: e.kind === 'tool' });
       const scope: Extract<LiveEvent, { type: 'refresh' }>['scope'] = e.type.startsWith('approval') ? 'approvals' : e.type.startsWith('task') ? 'tasks' : e.type.startsWith('call') ? 'approvals' : 'all';
       listener({ type: 'refresh', scope });
     };
-    return () => es.close();
+    connect();
+    return () => { window.clearTimeout(again); es.close(); };
   },
   welcome: () => api('/welcome'),
   startSignIn: async (phone, via) => { await api('/signin', { json: { phone, via } }); },
   confirmSignIn: async (phone, code) => { await api('/signin/confirm', { json: { phone, code } }); },
-  signOut: async () => { unlockToken = null; connectionIds = {}; await api('/signout', { json: {} }); },
+  signOut: async () => { await turnOff(pushServer).catch(() => {}); unlockToken = null; connectionIds = {}; await api('/signout', { json: {} }); },
+  push: () => pushState(pushServer),
+  setPush: (on) => (on ? turnOn(pushServer) : turnOff(pushServer)),
   me: async () => toMe(await api<ServerUser>('/me')),
   async updateMe(patch) {
     const body: Record<string, unknown> = {};

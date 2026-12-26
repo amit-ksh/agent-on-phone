@@ -8,7 +8,7 @@ import {
 import { PageBoundary } from './components.tsx';
 import { Link, useRouter } from './router.tsx';
 import { firstName } from './util.ts';
-import { data, useAction, useApprovals, useBilling, useLive, useMe, keys } from './data/index.ts';
+import { data, useAction, useApprovals, useBilling, useLive, useMe, usePush, keys } from './data/index.ts';
 
 const Home = lazy(() => import('./pages/Home.tsx'));
 const Approvals = lazy(() => import('./pages/Approvals.tsx'));
@@ -64,6 +64,13 @@ export function Shell() {
   const { data: billing } = useBilling();
   const showBilling = !!billing?.available;
   useLive();
+  usePush(); // on every visit, so a device with notifications on keeps them after signing in again
+  // A tapped notification opens its page here instead of in a new window.
+  useEffect(() => {
+    const f = (e: MessageEvent) => { const to = (e.data as { open?: unknown } | null)?.open; if (typeof to === 'string' && to.startsWith('/app')) go(to); };
+    navigator.serviceWorker?.addEventListener('message', f);
+    return () => navigator.serviceWorker?.removeEventListener('message', f);
+  }, [go]);
   const create = useAction((p: string) => data.createTask(p), [keys.tasks, keys.jobs], () => "Got it. I'll message you if it needs your yes.");
   const ring = useAction(() => data.ringMe('intake'), [], () => 'Calling you now. Pick up to give your task.');
   const callMe = () => ring.mutate([]);

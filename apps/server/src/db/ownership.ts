@@ -14,7 +14,7 @@ const LINKS: Record<string, Record<string, string>> = {
   gaps: { task_id: 'tasks' },
 };
 /** Every table whose rows belong to one user. Deleting an account empties exactly these (core/account.ts). */
-export const OWNED = ['agents', 'tasks', 'approvals', 'calls', 'messages', 'asks', 'outbox', 'held_messages', 'files', 'connect_links', 'goals', 'records', 'record_events', 'recipes', 'gaps', 'sessions', 'chat', 'subscriptions'];
+export const OWNED = ['agents', 'tasks', 'approvals', 'calls', 'messages', 'asks', 'outbox', 'held_messages', 'files', 'connect_links', 'goals', 'records', 'record_events', 'recipes', 'gaps', 'sessions', 'chat', 'subscriptions', 'push_devices'];
 
 const STOP = "BEGIN SELECT RAISE(ABORT, 'belongs to another user'); END";
 

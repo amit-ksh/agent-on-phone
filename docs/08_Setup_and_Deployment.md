@@ -36,6 +36,8 @@ Open http://localhost:5173.
 | `TTS_PROVIDER`, `TTS_VOICE` | Default ElevenLabs + Twilio default voice | Voice tuning |
 | `DATABASE_URL` | `file:./data/pah.db` (relative to `apps/server`) | |
 | `BACKUP_DIR` | `./data/backups`; a daily copy in production, 7 kept | Backups |
+| `BACKUP_S3_URL`, `BACKUP_S3_KEY`, `BACKUP_S3_SECRET`, `BACKUP_PASSWORD` | A bucket at AWS, Cloudflare R2, Backblaze or another S3-compatible storage; the password is one you make up (16+ characters) | A second, locked copy of each backup away from the server. `BACKUP_S3_REGION` only for other storage |
+| `SHOPPING` (`off`), `SHOPIFY_CLIENT_ID`, `SHOPIFY_CLIENT_SECRET` | `on` means you accept Shopify's API terms; the id and secret come from its Dev Dashboard | Finding things to buy, see [12](12_Connected_Apps_and_Scaling.md) |
 | `TRUST_PROXY` (1) | How many proxies stand in front of the server | Request limits per visitor |
 | `LEGAL_NAME`, `SUPPORT_EMAIL` | **You fill in** | Shown on `/privacy` and `/terms` |
 | `WEBHOOK_SIGNING_SECRET`, `API_KEY_PEPPER` | Generated random 32-byte hex. Changing the pepper ends every agent key | Security |
@@ -65,10 +67,12 @@ Requirements: public HTTPS + WSS on port 443, long-lived WebSockets, a persisten
 - Anywhere else that runs a container with a disk: `docker build -t kerr .`, mount a disk at `/data`, pass the settings, send traffic to `PORT`. Allow 30 seconds to stop.
 - Leave `DASHBOARD_TOKEN` empty there; you sign in with your phone like everyone else. Then re-run `twilio:configure` / `agentmail:setup` against the deployed URL.
 - The server refuses to start with unsafe settings and prints `[setup]` lines for what is only half done. Read those first.
-- `/health` says the process is up; `/ready` also checks the database and that work isn't piling up. Point an uptime monitor at `/ready`.
+- `/health` says the process is up; `/ready` also checks the database, that work isn't piling up, and that daily backups are still made (locally and away). Point an uptime monitor at `/ready`.
 - If people are told "too many requests" for no reason, `TRUST_PROXY` is too low for the host.
 - A new release cuts calls that are going on, so release at a quiet time. Jobs carry on by themselves.
-- Backups are on the same disk: they help against mistakes, not against losing the disk. Copy `/data/backups` somewhere else, or turn on the host's disk snapshots. To restore, stop the server, put a copy in place of the database, delete the `-wal` and `-shm` files next to it, and start.
+- Backups on the server's own disk help against mistakes, not against losing the disk. Set `BACKUP_S3_*` for a second copy elsewhere: seven files, one per weekday, each replaced a week later. Give the key only the right to read and write that bucket, and keep `BACKUP_PASSWORD` outside the server too.
+- To get a copy back from there: `pnpm --filter @pah/server backup:restore` (the newest) or `backup:restore monday`. It writes and checks a new file, never the database in use. Try it once before you need it.
+- To restore, stop the server, put a copy in place of the database, delete the `-wal` and `-shm` files next to it, and start.
 
 ### Before real people use it
 Only you can do these:

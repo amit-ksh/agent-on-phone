@@ -60,4 +60,7 @@ The user's consent; their phone number; the agent inbox's sending reputation; AP
 - Changing the number takes a code from the old and the new phone
 - An email makes a task only if the sender's domain vouches for it (SPF, DKIM or DMARC, matching the address)
 - Security headers, a page policy that allows only our own scripts and Paddle, request limits per person, agent or address (`core/harden.ts`)
-- Still open: receipt signing keys and the database are not encrypted by kerr itself, so the host's disk encryption matters
+- Notifications (`notify/push.ts`) only tell: no codes, no sign-in links, nothing to approve with. They stop when that browser signs out, and only the browsers' own push services are accepted as addresses
+- Copies of the database that leave the server are locked first (AES-256-GCM, key from `BACKUP_PASSWORD`); a changed file or a wrong password gives nothing (`jobs/offsite.ts`)
+- Product search (`stores/catalog.ts`) sends the search words, country and currency, never who asks; links must lead to the shop they name, and are opened only by the person
+- Still open: receipt signing keys and the database in use are not encrypted by kerr itself, so the host's disk encryption matters

@@ -25,4 +25,6 @@ The original product brief is [Phone-a-Human Application Documentation.pdf](./Ph
 
 **Update (Dec 21, evening):** the product is now called **kerr** (domain not bought yet; free .com options found: getkerr, usekerr, kerrapp, callkerr, askkerr). New logo: a Kerr black hole (dark horizon, photon ring, lensed arc, tilted accretion disk in the brand gradient): everything spirals into one point, your yes. Loading: light streaks orbit; done: a check forms in the core (`LogoMark`, `Loader`, `BootLoader` in `@pah/ui`). AWS architecture chosen: see [aws-architecture.html](aws-architecture.html).
 
+**Update (Dec 26, later):** notifications when something needs a yes, live progress, finding things to buy with a link to the shop's checkout (off until you accept Shopify's terms), and locked backups away from the server.
+
 **Update (Dec 26):** ready to be put online: safe restarts, backups, clean-up of old data, download and delete my account, privacy and terms, request limits, a container and CI. What is left needs accounts and a real phone; see "Before real people use it" in [08](08_Setup_and_Deployment.md) and the plan in [07](07_Implementation_Plan.md).

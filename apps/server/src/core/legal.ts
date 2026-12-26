@@ -1,6 +1,8 @@
 import type { FastifyInstance } from 'fastify';
 import { config, publicUrl } from '../config.ts';
 import { PRO } from '../billing/plan.ts';
+import { offsiteOn } from '../jobs/offsite.ts';
+import { shoppingOn } from '../stores/catalog.ts';
 
 /**
  * Privacy and terms, in the same plain words kerr uses everywhere. They describe what the code really does: how long
@@ -46,6 +48,9 @@ ${list([
   'Composio, which keeps the sign-in to the apps you connect. kerr never sees those passwords.',
   'AgentMail, which delivers email from kerr to you.',
   'Services that search and read public web pages.',
+  ...(shoppingOn() ? ['Shopify, which searches online shops when you want to buy something. It gets what you are looking for and your country, not who you are. The shop you choose then sees what you enter there.'] : []),
+  'The maker of your browser (Google, Apple, Mozilla or Microsoft), which delivers notifications if you turn them on. They are locked, so it can\'t read them.',
+  ...(offsiteOn() ? ['A storage company that holds copies of the database in case the server is lost. They are locked, so it can\'t read them.'] : []),
   'Paddle, if you pay for Pro. It takes the payment, and kerr never sees your card.',
   'The people and businesses you tell kerr to contact. They get what you approved, nothing more.',
 ])}

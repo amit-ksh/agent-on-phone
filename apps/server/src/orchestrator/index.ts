@@ -13,6 +13,7 @@ import { decide, effectiveAction, getApproval, setStatus, type ApprovalRow } fro
 import { getUser, type User } from '../core/users.ts';
 import { enqueue, enqueueOnce, registerJob } from '../jobs/queue.ts';
 import { messageUser, nudge } from '../notify/index.ts';
+import { pushUser } from '../notify/push.ts';
 import { holdMessage, isJustOpening, mustNudge, whatsAppOpen } from '../notify/whatsapp.ts';
 import { holdFor } from '../core/quiet.ts';
 import { ASK_ONE, EXACT } from '../core/language.ts';
@@ -137,6 +138,9 @@ export async function reachOut(userId: string, o: { lead?: string; by?: 'message
     if (o.lead) await messageUser(userId, `kerr: ${o.lead}`.slice(0, 1200)).catch(() => {});
     if (await ring(userId)) return;
   }
+  // On top of the message, for devices where they turned it on. Not when they are writing with kerr right now.
+  if (!o.again) void (async () => pushUser(userId, { body: fresh.length === 1 ? `Needs your yes: ${await oneLine(effectiveAction(fresh[0]!))}` : `${fresh.length} things need your yes`, url: '/app/approvals', tag: 'ask' }))()
+    .catch((e) => console.warn('[push]', (e as Error).message));
   // After a day without a message from the user, WhatsApp only delivers a notice; the list follows when they reply.
   if (mustNudge(userId) && await nudge(userId, 'ask')) {
     if (o.lead) holdMessage(userId, `kerr: ${o.lead}`.slice(0, 1200));

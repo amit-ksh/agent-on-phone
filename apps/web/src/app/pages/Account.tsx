@@ -3,11 +3,11 @@ import { useQueryClient } from '@tanstack/react-query';
 import { Badge, Button, Card, Dialog, DialogClose, Empty, Field, Input, Meter, Skeleton, TabPanel, Tabs, toast } from '@pah/ui';
 import { checkAssistantName } from '@pah/core/names';
 import { PhoneInput, formatPhone } from '@pah/ui/phone';
-import { CreditCard, Download, ExternalLink, FileText, ShieldCheck, Trash2, Upload, Volume2 } from 'lucide-react';
+import { Bell, BellOff, CreditCard, Download, ExternalLink, FileText, ShieldCheck, Trash2, Upload, Volume2 } from 'lucide-react';
 import { PageHeader } from '../Shell.tsx';
 import { useRouter } from '../router.tsx';
 import { CodeForm, Load } from '../components.tsx';
-import { data, keys, useAction, useBilling, useFiles, useMe, type Me, type PhoneStep, type Plan, type StoredFile } from '../data/index.ts';
+import { data, keys, useAction, useBilling, useFiles, useMe, usePush, type Me, type PhoneStep, type Plan, type PushState, type StoredFile } from '../data/index.ts';
 import { pay } from '../data/paddle.ts';
 import { fmtDate } from '../util.ts';
 
@@ -226,6 +226,27 @@ function BillingTab() {
   );
 }
 
+const PUSH_TEXT: Record<PushState, string> = {
+  on: 'On for this device. They only tell you: you still decide in the dashboard, on WhatsApp or on a call.',
+  off: 'This device can tell you the moment something needs your yes, even when kerr is closed.',
+  blocked: "This browser blocks notifications from kerr. Allow them in the site settings (the icon next to the address), then open this page again.",
+  install: 'On an iPhone or iPad, add kerr to your home screen first: tap Share, then "Add to Home Screen". Open it from there and come back here.',
+  unsupported: "Notifications aren't available in this browser.",
+};
+function Notifications() {
+  const q = usePush();
+  const set = useAction((on: boolean) => data.setPush(on), [keys.push], (s) => (s === 'on' ? 'Notifications are on' : s === 'off' ? 'Notifications are off' : undefined));
+  return (
+    <Card className="stack">
+      <h2 className="h4">Notifications on this device</h2>
+      <Load q={q} what="notifications" skeleton={<Skeleton h={40} />}>{(state) => <>
+        <p>{PUSH_TEXT[state]}</p>
+        {(state === 'on' || state === 'off') && <Button style={{ justifySelf: 'start' }} variant="secondary" loading={set.isPending} onClick={() => set.mutate([state === 'off'])}>{state === 'on' ? <><BellOff /> Turn off</> : <><Bell /> Turn on</>}</Button>}
+      </>}</Load>
+    </Card>
+  );
+}
+
 function Reach() {
   const meQ = useMe();
   const me = meQ.data;
@@ -238,6 +259,7 @@ function Reach() {
         <p>Codes for high-risk actions, receipts, recaps and sign-in links go to <b>{whatsapp ? 'WhatsApp' : 'text messages'}</b>{me.phone ? <> at <span className="mono">{me.phone}</span></> : ''}. If a message can't be delivered, kerr emails you instead.</p>
         <p className="caption">Reports and anything kerr makes for you go to your email{me.email ? ` (${me.email})` : ''}. Emails to other people go out from your own Gmail or Outlook, after you approve them.</p>
       </Card>
+      <Notifications />
       {whatsapp && (
         <Card tone="warm" className="stack">
           <h2 className="h4">Start the chat on WhatsApp</h2>

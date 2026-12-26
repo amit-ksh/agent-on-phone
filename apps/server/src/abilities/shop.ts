@@ -2,13 +2,23 @@ import { CreateApprovalRequest } from '@pah/core';
 import { createApproval } from '../approvals/engine.ts';
 import { taskEvent } from '../agent/tasks.ts';
 import { money } from '../core/rules.ts';
+import { findProducts, shoppingOn } from '../stores/catalog.ts';
 import { priceOrder, readyStores } from '../stores/index.ts';
 import { timeToDecide, type Ability } from './types.ts';
 
 const haveStore = async (j: { user: { id: string } }) => (await readyStores(j.user.id)).length > 0;
 
-/** Ordering from stores the user has signed in to. Only offered when there is one. */
+/** Finding things to buy, and ordering from stores the user has signed in to (only offered when there is one). */
 export const shop: Ability[] = [
+  {
+    available: shoppingOn,
+    tool: { name: 'find_to_buy', description: 'Search online shops for something to buy. Returns products with the shop, price, delivery cost and a link to the shop\'s checkout, where the user pays themselves. You can\'t order these. Give the user the best one to three, with the shop, price and link exactly as returned, and say that the shop shows the final price.', parameters: { type: 'object', properties: { query: { type: 'string', description: 'What to look for, in English, with the details that matter (size, colour, material). Never anything about the user.' }, max_price: { type: 'number', description: 'Highest price in the user\'s currency, only if they said one' } }, required: ['query'] } },
+    async run(a, j) {
+      taskEvent(j.task.id, 'tool', `Looking for ${a.query} in online shops`);
+      const found = await findProducts(j.user, String(a.query), { max: Number(a.max_price) || undefined });
+      return { data: found.length ? found : { note: 'nothing found; try other words, or search_web' } };
+    },
+  },
   {
     available: haveStore,
     tool: { name: 'find_products', description: 'Search the stores the user can order from. Returns product ids, names and prices.', parameters: { type: 'object', properties: { query: { type: 'string' } }, required: ['query'] } },

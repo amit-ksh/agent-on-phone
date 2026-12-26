@@ -4,10 +4,11 @@ import { config } from '../config.ts';
 import { all, audit, one, run } from '../db/index.ts';
 import { bus, type BusEvent } from '../events.ts';
 import { getUser } from '../core/users.ts';
-import { confirmSignIn, endOtherSessions, endSession, sessionCookie, startSignIn, whoIs } from '../core/session.ts';
+import { confirmSignIn, endOtherSessions, endSession, sessionCookie, sessionOf, startSignIn, whoIs } from '../core/session.ts';
 import { canJoin } from '../core/limits.ts';
 import { changeEmail, pendingEmail } from '../core/email.ts';
 import { codeToPhone } from '../notify/index.ts';
+import { addDevice, pushKey, removeDevice } from '../notify/push.ts';
 import { channelOf } from '../notify/whatsapp.ts';
 import { accountRoutes } from '../core/account.ts';
 import { createAgentWithKey, revokeAgent, setAgentPaused } from '../core/apikeys.ts';
@@ -29,7 +30,7 @@ import { APP_CATALOGUE, apps } from '../integrations/apps.ts';
 import { activeConnections, forgetConnections } from '../integrations/tools.ts';
 import { connectInBrowser, offerConnect } from '../integrations/connect.ts';
 import { enqueue } from '../jobs/queue.ts';
-import { jobAction, jobDetail, listJobs } from '../goals/list.ts';
+import { doingNow, jobAction, jobDetail, listJobs, stepsOf } from '../goals/list.ts';
 import { editRecord, forget, getRecord, recall, spending } from '../memory/index.ts';
 import { deleteRecipe, learnedRecipes } from '../recipes/index.ts';
 import { loosens, Rules, rulesOf, saveRules } from '../core/rules.ts';
@@ -228,7 +229,7 @@ export async function dashboardRoutes(app: FastifyInstance) {
       'SELECT id, prompt, status, source, result_json, created_at FROM tasks WHERE user_id = ? ORDER BY created_at DESC LIMIT 20', req.userId,
     ).map((t) => ({
       ...t,
-      steps: all<{ message: string }>("SELECT message FROM task_events WHERE task_id = ? AND kind IN ('tool','note') ORDER BY id", t.id).map((e) => e.message),
+      steps: stepsOf(t.id), doing: ['queued', 'running'].includes(t.status) ? doingNow(t.id) : null,
       reply: t.result_json ? (JSON.parse(t.result_json) as { spoken?: string }).spoken ?? null : null,
     })));
 
@@ -300,6 +301,11 @@ export async function dashboardRoutes(app: FastifyInstance) {
     api.post<{ Params: { id: string } }>('/billing/invoices/:id', async (req, reply) => answer(reply, async () => ({ url: await invoiceUrl(req.userId, req.params.id) })));
 
     api.get('/audit', async (req) => all('SELECT * FROM audit_log WHERE user_id = ? ORDER BY id DESC LIMIT 100', req.userId));
+
+    /** Notifications on this device (notify/push.ts). The key is public: the browser needs it to turn them on. */
+    api.get('/push', async () => ({ key: pushKey() }));
+    api.post<{ Body: { device?: unknown; again?: boolean } }>('/push', async (req, reply) => answer(reply, async () => ({ on: await addDevice(req.userId, sessionOf(req), req.body?.device, req.body?.again === true) })));
+    api.delete<{ Body: { endpoint?: string } }>('/push', async (req) => { removeDevice(req.userId, String(req.body?.endpoint ?? '')); return { ok: true }; });
 
     /** Server-sent events: live task progress, call status and transcripts. */
     api.get('/events', async (req, reply) => {

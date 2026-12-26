@@ -230,9 +230,12 @@ export function WithLinks({ text }: { text: string }) {
   })}</>;
 }
 
+/** What kerr is doing at this moment. Each new step slides in where the last one was. */
+export const Doing = ({ text }: { text: string }) => <span className="doing" key={text}>{text}</span>;
+
 /** What kerr did step by step, hidden until asked for. */
-export function Steps({ steps, working }: { steps: string[]; working: boolean }) {
-  const [show, setShow] = useState(false);
+export function Steps({ steps, working, open = false }: { steps: string[]; working: boolean; open?: boolean }) {
+  const [show, setShow] = useState(open);
   const id = useId();
   return (
     <div>
@@ -253,7 +256,7 @@ export function TaskThread({ t }: { t: Task }) {
       <div className="task-prompt">{t.prompt}</div>
       <div className="task-reply">
         <div className="row" style={{ ['--gap' as string]: '8px' }}><Orb size="xs" live={working} /><Status value={t.status} /><span className="caption">· {timeAgo(t.createdAt)} · via {VIA[t.source]}</span></div>
-        <p className="task-answer" aria-live="polite"><WithLinks text={t.reply ?? STATE_TEXT[t.status] ?? ''} /></p>
+        <p className="task-answer" aria-live="polite">{working && t.doing ? <Doing text={t.doing} /> : <WithLinks text={t.reply ?? STATE_TEXT[t.status] ?? ''} />}</p>
         {t.status === 'waiting_answer' && t.reply && <p className="caption">Reply on WhatsApp and I'll carry on.</p>}
         {t.steps.length > 0 && <Steps steps={t.steps} working={working} />}
       </div>

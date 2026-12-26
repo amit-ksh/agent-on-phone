@@ -1,10 +1,12 @@
 /** The one interface every screen talks to. Mock today; HTTP (same shape) when the backend lands. */
-import type { ActivityEvent, Agent, AppInfo, Approval, Billing, Checkout, EventKind, Job, JobAction, JobDetail, Knows, Me, Page, PhoneStep, Rules, Stats, StoredFile, Task } from './types.ts';
+import type { ActivityEvent, Agent, AppInfo, Approval, Billing, Checkout, EventKind, Job, JobAction, JobDetail, Knows, Me, Page, PhoneStep, PushState, Rules, Stats, StoredFile, Task } from './types.ts';
 import type { Tier } from '@pah/ui';
 
 export type LiveEvent =
   | { type: 'approval'; approval: Approval; isNew?: boolean }
   | { type: 'task'; task: Task }
+  /** One more step of a task that is being worked on. */
+  | { type: 'step'; taskId: string; text: string; tool: boolean }
   | { type: 'activity'; event: ActivityEvent }
   | { type: 'app'; app: AppInfo; connected?: boolean }
   /** The server only says that something changed; the hooks refetch. */
@@ -23,6 +25,9 @@ export interface DataSource {
   /** Changing the number takes a code from the current phone, then one from the new phone. */
   startPhoneChange(phone: string, via: 'message' | 'call'): Promise<PhoneStep>;
   confirmPhoneChange(code: string): Promise<PhoneStep | 'done'>;
+  /** Notifications on this device when something needs a yes. */
+  push(): Promise<PushState>;
+  setPush(on: boolean): Promise<PushState>;
   /** Saves a copy of everything kerr keeps about the user as a file. */
   exportData(): Promise<void>;
   /** Deletes the account for good. 'code_needed' until the code from the phone was entered. */

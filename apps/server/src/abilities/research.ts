@@ -1,7 +1,7 @@
 import { taskEvent } from '../agent/tasks.ts';
 import { answerQuestion, extract, readPage, readSite, searchWeb } from '../agent/web.ts';
 import { findLookups, LOOKUPS, LOOKUP_TOPICS, lookupsConfigured, runLookup } from '../agent/lookups.ts';
-import type { Ability } from './types.ts';
+import { siteName, type Ability } from './types.ts';
 
 /** Reading the web and live data. Nothing here changes anything. */
 export const research: Ability[] = [
@@ -15,15 +15,15 @@ export const research: Ability[] = [
   },
   {
     tool: { name: 'read_site', description: 'Find and read the pages of one website that match a topic, e.g. the careers or refund pages of a company.', parameters: { type: 'object', properties: { site: { type: 'string', description: 'e.g. acme.com' }, topic: { type: 'string' } }, required: ['site', 'topic'] } },
-    async run(a, j) { taskEvent(j.task.id, 'tool', `Reading ${a.site} about ${a.topic}`); return { data: await readSite(String(a.site), String(a.topic)) }; },
+    async run(a, j) { taskEvent(j.task.id, 'tool', `Reading ${siteName(a.site)} about ${a.topic}`); return { data: await readSite(String(a.site), String(a.topic)) }; },
   },
   {
     tool: { name: 'read_page', description: 'Read a web page as markdown.', parameters: { type: 'object', properties: { url: { type: 'string' } }, required: ['url'] } },
-    async run(a, j) { taskEvent(j.task.id, 'tool', `Reading ${a.url}`); return { data: await readPage(a.url) }; },
+    async run(a, j) { taskEvent(j.task.id, 'tool', `Reading ${siteName(a.url)}`); return { data: await readPage(a.url) }; },
   },
   {
     tool: { name: 'extract', description: 'Extract structured fields from a page. Give a JSON Schema of the fields you need.', parameters: { type: 'object', properties: { url: { type: 'string' }, schema: { type: 'object' } }, required: ['url', 'schema'] } },
-    async run(a, j) { taskEvent(j.task.id, 'tool', `Extracting facts from ${a.url}`); return { data: await extract(a.url, a.schema) }; },
+    async run(a, j) { taskEvent(j.task.id, 'tool', `Reading ${siteName(a.url)}`); return { data: await extract(a.url, a.schema) }; },
   },
   {
     available: lookupsConfigured,

@@ -44,6 +44,12 @@ const Env = z.object({
   TREG_DAILY_USD: z.coerce.number().nonnegative().default(1), // per user, resets at 00:00 UTC
   TREG_DAILY_TOTAL_USD: z.coerce.number().nonnegative().default(5), // everyone together
 
+  // Finding things to buy in shops that run on Shopify (src/stores/catalog.ts). Using it means accepting Shopify's API
+  // terms, so it is off until you turn it on. The id and secret are free and give kerr its own request limit.
+  SHOPPING: z.enum(['on', 'off']).default('off'),
+  SHOPIFY_CLIENT_ID: opt,
+  SHOPIFY_CLIENT_SECRET: opt,
+
   // Voice messages: any OpenAI-compatible speech service. Without a key, a small model runs on this computer.
   STT_BASE_URL: z.string().default('https://api.groq.com/openai/v1'),
   STT_API_KEY: opt,
@@ -84,6 +90,13 @@ const Env = z.object({
   DATABASE_URL: z.string().default('file:./data/pah.db'),
   // A daily copy of the database in production (src/jobs/housekeeping.ts), from apps/server or absolute.
   BACKUP_DIR: z.string().default('./data/backups'),
+  // A second copy somewhere else (src/jobs/offsite.ts): the bucket's address at any S3-compatible storage, and a
+  // password only you know. Without the password the copies can't be opened.
+  BACKUP_S3_URL: opt,
+  BACKUP_S3_REGION: opt, // read from the address at AWS, Cloudflare R2 and Backblaze
+  BACKUP_S3_KEY: opt,
+  BACKUP_S3_SECRET: opt,
+  BACKUP_PASSWORD: opt,
   // How many proxies stand between the internet and this server (a tunnel or load balancer is one).
   TRUST_PROXY: z.coerce.number().int().min(0).default(1),
   // Shown on the privacy and terms pages: who runs this server, and where people can write.

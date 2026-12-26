@@ -53,7 +53,7 @@ const state = {
   ] as Agent[],
   jobs: [
     { id: 'goal_1', title: 'Find a backend job', request: 'Help me get a new backend job; keep applying until I say stop', group: 'waiting', status: 'Needs your yes', repeats: true, when: 'every day at 9:00 AM', next: 'tomorrow at 9:00 AM', nextAt: ahead(1500), waiting: 2, runs: 4, at: ago(600), actions: ['run', 'pause', 'change', 'stop'] },
-    { id: 'tk_3', title: 'Find out whether my gym membership auto-renews', request: 'Find out whether my gym membership auto-renews', group: 'working', status: 'Working', repeats: false, waiting: 0, runs: 1, at: ago(0.5), actions: ['stop'] },
+    { id: 'tk_3', title: 'Find out whether my gym membership auto-renews', request: 'Find out whether my gym membership auto-renews', group: 'working', status: 'Working', repeats: false, doing: 'Reading the gym\'s terms', waiting: 0, runs: 1, at: ago(0.5), actions: ['stop'] },
     { id: 'goal_2', title: 'Medicine', request: 'remind me to take my medicine at 9 every night', group: 'scheduled', status: 'Scheduled', repeats: true, when: 'every day at 9:00 PM', next: 'today at 9:00 PM', nextAt: ahead(300), news: 'Time to take your medicine', waiting: 0, runs: 12, at: ago(1200), actions: ['pause', 'change', 'stop'] },
     { id: 'goal_3', title: 'Morning message', request: 'every morning send me what is coming up', group: 'scheduled', status: 'Scheduled', repeats: true, when: 'every day at 8:00 AM', next: 'tomorrow at 8:00 AM', nextAt: ahead(1440), news: 'Dentist at 11. Electricity is due on Friday. You are probably low on rice.', waiting: 0, runs: 5, at: ago(700), actions: ['run', 'pause', 'change', 'stop'] },
     { id: 'tk_2', title: 'Move my design review to Friday afternoon', request: 'Move my design review to Friday afternoon', group: 'done', status: 'Done', repeats: false, news: 'Moved to Friday 3 pm and everyone got the update.', waiting: 0, runs: 1, at: ago(45), actions: [] },
@@ -127,6 +127,7 @@ function resolve(apId: string, status: Approval['status'], via: string[], text: 
 
 /* In the demo there is no phone, so the unlock code shows up in the activity list. */
 const DEMO_CODE = '123456';
+let demoPush: 'on' | 'off' = 'off';
 let unlocked = false, newPhone = '', oldConfirmed = false;
 let demoFiles: StoredFile[] = [{ id: 'file_1', name: 'Sam Rivera resume.pdf', size: 184_320, source: 'whatsapp', createdAt: ago(60 * 30) }];
 const toastDemoCode = () => log('sms', `Demo code: ${DEMO_CODE}`, 'On a real account this goes to your phone');
@@ -147,6 +148,8 @@ export const mockSource: DataSource = {
     if (state.me.phone && !oldConfirmed) { oldConfirmed = true; return { step: 'new', ending: newPhone.slice(-4) }; }
     oldConfirmed = false; Object.assign(state.me, { phone: newPhone, phoneVerified: true }); return 'done';
   },
+  async push() { await wait(); return demoPush; },
+  async setPush(on) { await wait(300); return (demoPush = on ? 'on' : 'off'); },
   async exportData() { await wait(400); saveFile('kerr-demo.json', JSON.stringify(state, null, 2)); },
   async deleteAccount() { await wait(400); return unlocked ? 'deleted' : 'code_needed'; },
   async files() { await wait(); return [...demoFiles]; },
@@ -189,7 +192,7 @@ export const mockSource: DataSource = {
     const t: Task = { id: id('tk'), prompt, status: 'queued', source: 'web', steps: [], createdAt: new Date().toISOString() };
     state.tasks.unshift(t); emit({ type: 'task', task: t });
     setTimeout(() => { t.status = 'running'; t.steps.push('Understood the task'); emit({ type: 'task', task: t }); }, 900);
-    setTimeout(() => { t.steps.push('Checked your connected apps'); emit({ type: 'task', task: t }); }, 2600);
+    setTimeout(() => { t.steps.push('Checking your connected apps'); t.doing = 'Checking your connected apps'; emit({ type: 'task', task: t }); }, 2600);
     setTimeout(() => { t.status = 'done'; t.steps.push('Nothing risky needed'); t.reply = 'Done. This was a preview task: in mock mode nothing is sent.'; emit({ type: 'task', task: t }); log('task', `Task done: ${prompt.slice(0, 48)}`); }, 5200);
     return t;
   },

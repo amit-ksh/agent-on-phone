@@ -17,6 +17,7 @@ import { FORWARDED } from '../recipes/index.ts';
 import { note, openOffer } from '../core/chat.ts';
 import { placeCall } from '../voice/calls.ts';
 import { answerSetup, goalCommand } from './index.ts';
+import { workingOn } from './list.ts';
 
 export const MAX_FILES = 3;
 
@@ -116,7 +117,10 @@ async function answer(userId: string, text: string, files: InboundFile[], source
   }
   text = withoutName(text, getUser(userId)?.assistant_name ?? DEFAULT_ASSISTANT_NAME);
   if (/^\s*later\b[\s.!]*$/i.test(text)) { postpone(userId, 3); return "Okay, I won't call about this for the next few hours. Nothing happens until you say yes."; }
+  // "Status" while a one-time task is going on is about that task.
+  const working = /^\s*status\b[\s.!?]*$/i.test(text) ? workingOn(userId).map((w) => `• Working on "${w.title}"${w.doing ? `: ${w.doing}` : ''}`) : [];
   const command = goalCommand(userId, text);
+  if (working.length) return [...working, /^You have no active/.test(command ?? '') ? '' : command].filter(Boolean).join('\n');
   if (command) {
     const n = /^\s*status\b/i.test(text) ? waitingApprovals(userId).length : 0;
     return n ? `${command}\n${n === 1 ? 'One thing needs' : `${n} things need`} your yes.` : command;

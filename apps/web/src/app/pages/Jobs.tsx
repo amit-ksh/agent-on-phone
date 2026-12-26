@@ -3,7 +3,7 @@ import { AppLogo, Badge, Button, Composer, Dialog, DialogClose, Empty, Field, Se
 import { Check, CheckCircle2, Circle, CircleAlert, Clock, ListChecks, Loader, Pause, Pencil, Play, Plus, RotateCw, Square } from 'lucide-react';
 import { PageHeader } from '../Shell.tsx';
 import { useRouter } from '../router.tsx';
-import { ApprovalRow, ApprovalSheet, Load, Steps, WithLinks, isOpen } from '../components.tsx';
+import { ApprovalRow, ApprovalSheet, Doing, Load, Steps, WithLinks, isOpen } from '../components.tsx';
 import { data, keys, useAction, useJob, useJobs, type Approval, type Job, type JobAction, type TaskStatus } from '../data/index.ts';
 import { timeAgo } from '../util.ts';
 import { History } from './History.tsx';
@@ -34,7 +34,7 @@ function JobCard({ j, onOpen }: { j: Job; onOpen: () => void }) {
         <span className="job-text"><span className="h4 job-title">{j.title}</span><span className="caption">{line(j)}</span></span>
         <Badge tone={g.tone}>{j.status}</Badge>
       </span>
-      {news && <span className={`job-news ${j.waiting ? 'is-waiting' : ''}`}>{news}</span>}
+      {j.group === 'working' && j.doing ? <span className="job-news"><Doing text={j.doing} /></span> : news && <span className={`job-news ${j.waiting ? 'is-waiting' : ''}`}>{news}</span>}
     </button>
   );
 }
@@ -95,7 +95,7 @@ function JobDialog({ j, onClose }: { j: Job; onClose: () => void }) {
             <ul className="job-runs">{d.runs.map((r) => <li key={r.id}><time className="caption" dateTime={r.at} title={new Date(r.at).toLocaleString()}>{timeAgo(r.at)}</time><span className="small">{r.result ?? RUN_TEXT[r.status] ?? 'Finished.'}</span></li>)}</ul>
           ) : <p className="caption">{j.group === 'waiting' && !j.runs ? 'It starts once it has what it needs from you.' : 'It has not run yet.'}</p>}</Part>}
           {decided.length > 0 && <Part title="Already decided"><ul className="ap-list">{decided.map((a) => <ApprovalRow key={a.id} a={a} onOpen={setApproval} />)}</ul></Part>}
-          {d.steps.length > 0 && <Steps steps={d.steps} working={j.group === 'working'} />}
+          {d.steps.length > 0 && <Steps steps={d.steps} working={j.group === 'working'} open={j.group === 'working'} />}
         </>;
       }}</Load>
 

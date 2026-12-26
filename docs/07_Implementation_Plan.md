@@ -106,12 +106,16 @@ Deadline **Mon Jan 25, 2027, 5:00 PM PST**. Record on **Jan 23**; Jan 24-25 are 
 | Pausing one agent works; revoking cancels its requests | ✅ | Test |
 | Home for everyday people: first steps, what is coming up, no developer words; landing page the same | ✅ | Desktop and 390 px checked |
 | A tab left open over a release loads the new version by itself; missing pages and files answer "not found" | ✅ | Acted out in a browser |
+| Notifications on phones and computers when something needs a yes | ✅ | Tests; one really delivered through Google's service to Chrome. 🔜 iPhone and Android by hand |
+| What kerr is doing is shown live on Home and Jobs, and by STATUS; the page reconnects after a release | ✅ | Tests; Chrome on desktop and 390 px |
+| Finding things to buy, with a link to the shop's checkout | ✅ off by default, 🔜 Shopify id | Tests; a real search for the US and India, two checkouts opened |
+| Locked backups away from the server, and a command to get them back | ✅, 🔜 a bucket | Tests against a stand-in for S3, restore included |
 | Dockerfile, CI, Render blueprint | ✅ written, 🔜 first image build | Same steps tried by hand from a clean install; Docker itself not run yet |
 
 ## Week 2 · Dec 28-Jan 3 · Intake and worker
 - ✅ Intake call polish: several tasks, answers on the call, silence handling.
 - ⬜ Worker on real tasks: Acme-style cancellation (build a small "Acme" demo site with a terms page + support email we control), flight search report.
-- ⬜ Task progress in dashboard (SSE) with numbered tool steps.
+- ✅ Task progress in dashboard (SSE) with numbered tool steps.
 - ⬜ SMS intake end-to-end.
 - **Exit**: call in a task, hang up, see the worker's steps live, get a draft approval created.
 

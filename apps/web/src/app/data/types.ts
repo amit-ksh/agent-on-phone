@@ -13,7 +13,10 @@ export interface Approval {
 export interface EditableField { key: string; label: string; value: string; long: boolean }
 
 export type TaskStatus = 'queued' | 'running' | 'waiting_approval' | 'waiting_connection' | 'waiting_answer' | 'done' | 'failed' | 'cancelled';
-export interface Task { id: string; prompt: string; status: TaskStatus; source: 'web' | 'call' | 'sms' | 'whatsapp' | 'email' | 'agent'; steps: string[]; reply?: string; createdAt: string; approvalId?: string }
+export interface Task { id: string; prompt: string; status: TaskStatus; source: 'web' | 'call' | 'sms' | 'whatsapp' | 'email' | 'agent'; steps: string[]; /** What it is doing at this moment. */ doing?: string; reply?: string; createdAt: string; approvalId?: string }
+
+/** Notifications in this browser: 'install' means the site has to be on the home screen first (iPhone). */
+export type PushState = 'on' | 'off' | 'blocked' | 'install' | 'unsupported';
 
 export type EventKind = 'approval' | 'call' | 'executed' | 'failed' | 'task' | 'app' | 'sms';
 export interface ActivityEvent { id: string; kind: EventKind; title: string; detail?: string; at: string; agent?: string }
@@ -57,7 +60,7 @@ export type JobAction = 'run' | 'pause' | 'resume' | 'change' | 'stop';
 export interface Job {
   id: string; title: string; request: string; group: 'waiting' | 'working' | 'scheduled' | 'done'; status: string; repeats: boolean;
   /** The schedule and the next time, already in plain words; one-time tasks have neither. */
-  when?: string; next?: string; /** The same moment as a timestamp, for sorting. */ nextAt?: string; news?: string; waiting: number; runs: number; at: string; actions: JobAction[];
+  when?: string; next?: string; /** The same moment as a timestamp, for sorting. */ nextAt?: string; news?: string; /** What it is doing at this moment. */ doing?: string; waiting: number; runs: number; at: string; actions: JobAction[];
 }
 /** Everything about one job, for its dialog. */
 export interface JobDetail {

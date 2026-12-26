@@ -45,6 +45,7 @@ export function exportAccount(userId: string) {
     files: rows('SELECT name, mime type, size, source, text, created_at FROM files WHERE user_id = ? ORDER BY created_at'),
     ways_of_working: rows('SELECT title, use_for, steps, created_at FROM recipes WHERE user_id = ? ORDER BY created_at'),
     agents: rows('SELECT name, status, created_at FROM agents WHERE user_id = ? ORDER BY created_at'),
+    devices_with_notifications: rows('SELECT seen_at last_opened FROM push_devices WHERE user_id = ? ORDER BY seen_at'),
     activity: rows('SELECT event, channel, created_at FROM audit_log WHERE user_id = ? ORDER BY id'),
   };
 }

@@ -3,8 +3,9 @@ import { mkdirSync, readdirSync, renameSync, rmSync } from 'node:fs';
 import { join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { config, isProd } from '../config.ts';
-import { db, run } from '../db/index.ts';
+import { db, one, run } from '../db/index.ts';
 import { forgetOld } from '../signup/index.ts';
+import { offsiteOn, sendOffsite } from './offsite.ts';
 import { enqueue, enqueueOnce, registerJob } from './queue.ts';
 
 /**
@@ -14,6 +15,8 @@ import { enqueue, enqueueOnce, registerJob } from './queue.ts';
 export const KEEP_DAYS = 30;
 const JOB_DAYS = 7;
 const CHAT_DAYS = 7;
+/** Notifications stop on a device where the dashboard wasn't opened for this long. */
+const DEVICE_DAYS = 60;
 export const BACKUPS = 7;
 const DAY_S = 24 * 3600;
 const ago = (days: number) => new Date(Date.now() - days * DAY_S * 1000).toISOString();
@@ -32,7 +35,8 @@ export function tidy() {
   run("DELETE FROM asks WHERE status = 'closed' AND created_at < ?", old);
   run('DELETE FROM connect_links WHERE expires_at < ?', old);
   run('DELETE FROM sessions WHERE expires_at < ?', new Date().toISOString());
-  run("DELETE FROM kv WHERE (key LIKE 'signin:%' OR key LIKE 'email:%' OR key LIKE 'pay:%' OR key LIKE 'relay:%' OR key LIKE 'dash-unlock:%') AND json_extract(value, '$.expires') < ?", Date.now() - DAY_S * 1000);
+  run("DELETE FROM kv WHERE (key LIKE 'signin:%' OR key LIKE 'email:%' OR key LIKE 'pay:%' OR key LIKE 'buy:%' OR key LIKE 'relay:%' OR key LIKE 'dash-unlock:%') AND json_extract(value, '$.expires') < ?", Date.now() - DAY_S * 1000);
+  run('DELETE FROM push_devices WHERE seen_at < ?', ago(DEVICE_DAYS));
   forgetOld();
 }
 
@@ -51,11 +55,19 @@ export async function backUp(dir = folder()): Promise<string> {
   return to;
 }
 
+/** Whether the daily copies have stopped being made. Says nothing before the first one. */
+export const backupsLate = (at = Date.now()) => { const last = one<{ value: string }>("SELECT value FROM kv WHERE key = 'backup:last'")?.value; return !!last && at - Date.parse(last) > 2.5 * DAY_S * 1000; };
+
 export function registerHousekeeping() {
   registerJob('housekeeping', async () => {
     enqueue('housekeeping', {}, { delaySeconds: DAY_S, maxAttempts: 3 });
     tidy();
-    if (isProd) await backUp().catch((e) => console.error('[backup] FAILED:', (e as Error).message));
+    if (!isProd) return;
+    try {
+      const file = await backUp();
+      if (offsiteOn()) await sendOffsite(file);
+      run("INSERT OR REPLACE INTO kv (key, value) VALUES ('backup:last', ?)", new Date().toISOString());
+    } catch (e) { console.error('[backup] FAILED:', (e as Error).message); }
   });
   enqueueOnce('housekeeping', {}, { delaySeconds: 120, maxAttempts: 3 });
 }

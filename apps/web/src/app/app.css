@@ -73,6 +73,7 @@
 .task-steps li { display: flex; align-items: center; gap: var(--s-2); font-size: 14px; color: var(--ink-2); }
 .task-steps .cite { display: inline-grid; place-items: center; min-width: 20px; height: 20px; padding: 0 4px; border-radius: 6px; background: var(--paper-2); font-size: 11px; color: var(--ink-3); }
 .task-answer { color: var(--ink); font-size: 15px; overflow-wrap: anywhere; }
+.doing { display: inline-block; color: var(--ink-2); animation: fade-in 260ms ease both; }
 
 /* Activity virtual list */
 .vlist { height: min(68vh, 760px); overflow: auto; overscroll-behavior: contain; }

@@ -112,7 +112,17 @@ Costs are capped by `TREG_MAX_CALL_USD` and `TREG_DAILY_USD` (per user, resets a
 PDFs with a text layer and plain text files are read on the server. Scans, photos and Office files are sent to
 context.dev to be converted; zero data retention there needs a request to their support.
 
+## Finding things to buy
+`stores/catalog.ts` searches the shops that run on Shopify, through its [product search for assistants](https://shopify.dev/docs/agents/catalog) (version 2026-08-25). kerr gives one to three options with shop, price, delivery and a link; the link opens the shop's own checkout, where the person sees the final price and pays. kerr orders and pays nothing, so there is nothing to approve.
+
+- Off until `SHOPPING=on`, because using it means accepting Shopify's API terms. Without `SHOPIFY_CLIENT_ID` it works, but shares one request limit with everybody, which Shopify says is not for production.
+- Shopify reads `/.well-known/ucp` on kerr's address to know who asks, so it must be reachable from the internet and must not redirect.
+- Checkout links are long and one changed letter would buy something else, so the AI only sees a short one (`/buy/…`, works for a week).
+- Its own price filter counts in dollars, so a limit in another currency is applied here, and prices in other currencies are then left out.
+
 ## Stores (ordering)
 `stores/index.ts` defines what a store must offer: search, price a cart, place the order. No store is switched on.
 
 Swiggy Instamart is the first candidate (checked Dec 23, 2026). It has an official MCP server at `https://mcp.swiggy.com/im`, takes cash on delivery only, has no test mode, and orders can't be cancelled. Its [manifest](https://github.com/Swiggy/swiggy-mcp-server-manifest) says third-party apps aren't permitted yet, while its [developer page](https://mcp.swiggy.com/builders/developers/) allows free local development and asks for an application to go live. Ask Swiggy before adding it. Until then kerr keeps the shopping list and the user orders.
+
+Checked again Dec 26, 2026: Swiggy now takes applications from developers and companies at [Builders Club](https://mcp.swiggy.com/builders). It asks for the app's name, sign-in addresses, what it does and a demo video, then gives access to staging and later production. Only the owner of kerr can apply. Once accepted, Instamart becomes one file in `stores/` using the `Store` interface.

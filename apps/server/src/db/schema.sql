@@ -313,6 +313,15 @@ CREATE TABLE IF NOT EXISTS sessions (    -- signed in to the dashboard (core/ses
   created_at TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ','now'))
 );
 
+CREATE TABLE IF NOT EXISTS push_devices ( -- where someone turned notifications on (notify/push.ts)
+  endpoint TEXT PRIMARY KEY,             -- the browser's own address at its push service
+  user_id TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+  p256dh TEXT NOT NULL,                  -- what is sent is locked with these, so only that browser can read it
+  auth TEXT NOT NULL,
+  session_hash TEXT,                     -- works only while that browser is signed in
+  seen_at TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ','now'))
+);
+
 CREATE TABLE IF NOT EXISTS subscriptions ( -- who pays for kerr Pro, as Paddle last told us (billing/index.ts)
   user_id TEXT PRIMARY KEY REFERENCES users(id) ON DELETE CASCADE,
   subscription_id TEXT NOT NULL UNIQUE,

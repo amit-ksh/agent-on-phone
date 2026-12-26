@@ -89,7 +89,7 @@ export const emailTo = (p: { to: string[]; cc?: string[]; attachments?: Attachme
 /** The free text an action would send (an email body, a chat message, an issue), or nothing for other actions. */
 export function messageText(action: Action): string | undefined {
   if (action.type === 'submit_form') return action.payload.fields.filter((f) => !f.file).map((f) => `${f.label}: ${f.value}`).join('; ').replace(/\s+/g, ' ') || undefined;
-  if (action.type === 'phone_call') return `${action.payload.goal}${action.payload.may_share.length ? ` I may tell them: ${action.payload.may_share.join('; ')}.` : ''}`;
+  if (action.type === 'phone_call') return `${action.payload.goal}${action.payload.may_share.length ? `${/[.!?]\s*$/.test(action.payload.goal) ? '' : '.'} I may tell them: ${action.payload.may_share.join('; ')}.` : ''}`;
   const args: Args = action.payload;
   const v = action.type === 'send_email' ? action.payload.body
     : action.type === 'tool_call' ? ['body', 'message_body', 'markdown_text', 'text', 'content'].map((k) => (action.payload.arguments as Args)[k]).find((x) => typeof x === 'string')
