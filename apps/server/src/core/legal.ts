@@ -29,7 +29,7 @@ ${list([
   'What you ask for and what came of it, and what you ask it to remember: lists, bills, dates, people.',
   'Files you send it, until you delete them.',
   'What you said yes or no to, and exactly what was sent.',
-  'What was said on calls, as text. Calls are not recorded as audio.',
+  'What was said on calls, as text. Calls are not recorded as audio. If you have kerr phone someone regularly, that includes what they say, and a short summary stays with that job until you delete it.',
 ])}
 <p>It refuses to save passwords, card numbers and identity numbers.</p>
 <h2>How long</h2>
@@ -52,7 +52,7 @@ ${list([
   'The maker of your browser (Google, Apple, Mozilla or Microsoft), which delivers notifications if you turn them on. They are locked, so it can\'t read them.',
   ...(offsiteOn() ? ['A storage company that holds copies of the database in case the server is lost. They are locked, so it can\'t read them.'] : []),
   'Paddle, if you pay for Pro. It takes the payment, and kerr never sees your card.',
-  'The people and businesses you tell kerr to contact. They get what you approved, nothing more.',
+  'The people and businesses you tell kerr to contact. They get what you approved, nothing more. Someone kerr phones regularly hears that it is an AI calling for you, has to press 1 to agree, and can stop the calls at any time; we then keep their number only to never call it again.',
 ])}
 <p>These companies keep their own records under their own rules.</p>
 <h2>Your choices</h2>
@@ -69,7 +69,7 @@ const terms = () => doc('Terms', `
 <h2>What kerr does</h2>
 <p>kerr is an AI, not a person. It looks things up, reminds you, and writes, books and calls for you. Before it sends, spends or signs up for anything, it asks you. What you approve is done in your name, so check it first.</p>
 <h2>It can be wrong</h2>
-<p>kerr makes mistakes, and calls and messages can fail or arrive late. Don't rely on it alone for anything where that would do harm, such as medicine, legal deadlines or emergencies. It can't call emergency services. It doesn't give medical, legal or financial advice.</p>
+<p>kerr makes mistakes, and calls and messages can fail or arrive late. Don't rely on it alone for anything where that would do harm, such as medicine, legal deadlines or emergencies. Regular calls to someone you care about tell you what they said, not whether they are well. kerr can't call emergency services. It doesn't give medical, legal or financial advice.</p>
 <h2>Your part</h2>
 ${list([
   'Use a phone number that is yours, and keep the codes kerr sends you to yourself.',

@@ -144,5 +144,5 @@ test('a task for an app that is not connected sends a sign-in link right away', 
   const t = createTask({ userId: OWNER_ID, prompt: 'Delete the test event from my calendar', source: 'mcp' });
   await runTask(t.id);
   assert.equal(getTask(t.id)!.status, 'waiting_connection');
-  assert.deepEqual(all<{ toolkit: string; task_id: string }>('SELECT toolkit, task_id FROM connect_links').map((l) => ({ ...l })), [{ toolkit: 'googlecalendar', task_id: t.id }]);
+  assert.deepEqual(all<{ toolkit: string; task_id: string }>('SELECT toolkit, task_id FROM connect_links').map((l) => ({ ...l })), [{ toolkit: 'googlecalendar', task_id: t.id }]); // they use Gmail, so Google's
 });

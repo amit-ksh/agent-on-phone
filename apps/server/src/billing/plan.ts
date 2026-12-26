@@ -4,8 +4,8 @@ import { one } from '../db/index.ts';
 /** What each plan gives. The price here is what Paddle is asked to charge. */
 export const PRO = { name: 'Pro', cents: 1200, currency: 'USD', price: '$12', trialDays: 14 } as const;
 export const PLANS = {
-  free: { id: 'free', name: 'Free', price: '$0', calls: 50, apps: 3 as number | null, more: 1 },
-  pro: { id: 'pro', name: PRO.name, price: PRO.price, calls: 500, apps: null as number | null, more: 4 },
+  free: { id: 'free', name: 'Free', price: '$0', calls: 50, apps: 3 as number | null, more: 1, people: 1 },
+  pro: { id: 'pro', name: PRO.name, price: PRO.price, calls: 500, apps: null as number | null, more: 4, people: 5 },
 };
 export type PlanId = keyof typeof PLANS;
 

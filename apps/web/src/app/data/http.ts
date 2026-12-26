@@ -34,7 +34,7 @@ interface ServerApproval {
   confirmed_via: string[]; execution: { status: string; error?: string; via?: string } | null; expires_at: string; created_at: string;
 }
 interface ServerTask { id: string; prompt: string; status: string; source: string; steps: string[]; doing: string | null; reply: string | null; created_at: string }
-interface ServerApps { configured: boolean; catalogue: Array<{ toolkit: string; name: string; group: string }>; connected: Array<{ id: string; toolkit: string; status: string }> }
+interface ServerApps { configured: boolean; catalogue: Array<{ toolkit: string; name: string; group: string }>; connected: Array<{ id: string; toolkit: string; status: string }>; suggested?: Array<{ toolkit: string; why: string }> }
 
 const toMe = (u: ServerUser): Me => ({
   name: u.name, assistantName: u.assistant_name, email: u.email ?? '', pendingEmail: u.pending_email ?? undefined, phone: u.phone ?? '', phoneVerified: !!u.phone_verified_at, assistantNumber: u.assistant_number ?? '',
@@ -75,6 +75,11 @@ function toApproval(a: ServerApproval): Approval {
   if (a.action.type === 'phone_call') {
     const calling = ex?.status === 'calling' || ex?.status === 'reporting';
     return { ...base, app: { slug: 'phone', name: 'Phone call' }, tool: 'phone_call', fields: [['Call', `${p.name}, ${p.to}`], ['May share', (p.may_share ?? []).join('; ') || 'Only your name']], body: p.goal, editable: editable({ name: p.name, goal: p.goal }), result: calling ? undefined : ex?.status === 'failed' ? { ok: false, text: ex.error ?? 'Failed' } : result };
+  }
+  if (a.action.type === 'check_in_calls') {
+    const days = p.days ? p.days.map((d: string) => d[0]!.toUpperCase() + d.slice(1)).join(', ') : 'Every day';
+    return { ...base, app: { slug: 'phone', name: 'Regular calls' }, tool: 'check_in_calls', body: p.say.join(' '), result: result?.ok ? { ok: true, text: 'Booked' } : result,
+      fields: [['Call', `${p.name}, ${p.to}`], ['When', `${days} at ${p.at.join(' and ')}${p.zone_name ? ` (${p.zone_name})` : ''}`], ['Until', new Date(`${p.until}T12:00:00`).toLocaleDateString(undefined, { day: 'numeric', month: 'long' })]] };
   }
   if (a.action.type === 'order') {
     const cash = (c: number) => new Intl.NumberFormat(undefined, { style: 'currency', currency: p.currency }).format(c / 100);
@@ -205,7 +210,7 @@ export const httpSource: DataSource = {
   async apps() {
     const r = await api<ServerApps>('/apps?fresh=1');
     connectionIds = Object.fromEntries(r.connected.map((c) => [c.toolkit, c.id]));
-    return r.catalogue.map((a): AppInfo => ({ slug: a.toolkit, name: a.name, group: a.group, connected: a.toolkit in connectionIds }));
+    return r.catalogue.map((a): AppInfo => ({ slug: a.toolkit, name: a.name, group: a.group, connected: a.toolkit in connectionIds, why: r.suggested?.find((s) => s.toolkit === a.toolkit)?.why }));
   },
   async connectApp(slug, via) {
     if (via === 'browser') {

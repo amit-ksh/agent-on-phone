@@ -40,14 +40,13 @@ test('an email with no mail app connected is refused before any call, and a sign
   const r = await ask();
   assert.equal(r.statusCode, 409);
   assert.equal(r.json().error.code, 'app_not_connected');
-  assert.equal(links().length, 1);
-  assert.equal(links()[0]!.toolkit, 'gmail');
+  assert.deepEqual(links().map((l) => l.toolkit), ['gmail', 'outlook']); // nothing says which one they use
   assert.equal(all('SELECT id FROM approvals WHERE summary = ?', 'Email Priya the Q3 report').length, 0);
 });
 
 test('asking again reuses the live link instead of messaging twice', async () => {
   await ask();
-  assert.equal(links().length, 1);
+  assert.equal(links().length, 2);
 });
 
 test('the link opens the app sign-in and is watched until connected', async () => {

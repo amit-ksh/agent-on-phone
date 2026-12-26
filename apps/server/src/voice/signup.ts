@@ -5,9 +5,9 @@ import { saveSignup, settleZone, signupOnCall, verifyByCall } from '../signup/in
 import { appendTranscript, updateCall, type CallRow } from './calls.ts';
 
 /** Someone without an account called. Asks their name and for a yes, then hangs up and calls back to prove the number. */
-export const signupGreeting = "Hi, this is kerr, an AI assistant. I don't know this number yet, so let's set you up. It takes a minute. What's your name?";
+export const signupGreeting = "Hi, I'm kerr, an AI assistant. I don't think we've met yet! Let's get you set up, it only takes a minute. What's your name?";
 
-const offer = (name: string) => `Hi ${name}. I remember what you tell me so I can do your jobs, other people who use kerr never see it, and I'll call and message you on this number. Shall I create your account? Say yes or no.`;
+const offer = (name: string, met = false) => `${met ? `Nice to meet you, ${name}!` : `Got it, ${name}.`} I remember what you tell me so I can do your jobs, other people who use kerr never see it, and I'll call and message you on this number. Shall I create your account? Say yes or no.`;
 const MAX_MISSES = 3;
 
 export function handleSignupCall(ws: WebSocket, call: CallRow) {
@@ -27,7 +27,7 @@ export function handleSignupCall(ws: WebSocket, call: CallRow) {
       if (!name) return missed("Sorry, I didn't catch that. What's your first name?");
       misses = 0;
       saveSignup(phone, { name, step: 'agree' });
-      return say(offer(name));
+      return say(offer(name, true));
     }
     if (s.step === 'agree') {
       const answer = spokenYesNo(text);

@@ -74,6 +74,7 @@ lists. Spoken templates exist for ~30 common tools; any other tool is read as "u
 - REST: `GET /v1/apps`, `GET /v1/apps/tools?toolkit=&q=`, `POST /v1/apps/use` (200 done / 202 pending).
   `POST /v1/approvals` also accepts `{"type":"tool_call","payload":{toolkit, tool, arguments}}`.
 - MCP: `list_apps`, `find_app_tools`, `use_app` (plus the existing approval/task tools).
+- Which app to ask for (`integrations/choose.ts`): kerr's own lists and reminders first, then a connected app that does the same job, the app the user named, and else a free one they most likely have. If nothing tells, one message has a link for Gmail and one for Outlook; "I use Outlook" switches. The Apps page suggests two at most and hides the rest behind "I use another app".
 - Dashboard: `GET /api/apps`, `POST /api/apps/connect` → Composio Connect Link, `POST /api/apps/:id/disconnect`.
 - Agent policy: `allowed_toolkits` limits which apps a key may use.
 - Built-in worker: gets `find_app_tools` and `use_app` when the user has connected apps.

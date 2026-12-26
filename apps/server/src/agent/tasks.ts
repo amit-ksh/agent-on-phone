@@ -27,6 +27,15 @@ export function logDone(t: { userId: string; prompt: string; spoken: string }): 
   return id;
 }
 
+/** One run that isn't done by the worker, such as a call to someone: it shows as going on until `setTaskStatus` ends it. */
+export function openRun(t: { userId: string; prompt: string; step: string }): string {
+  const id = newId('tsk');
+  run("INSERT INTO tasks (id, user_id, source, prompt, status) VALUES (?,?,'goal',?,'running')", id, t.userId, t.prompt);
+  taskEvent(id, 'tool', t.step);
+  bus.emit({ type: 'task.updated', taskId: id, status: 'running' });
+  return id;
+}
+
 /** Puts a paused task back to work from where it stopped. */
 export function continueTask(id: string) {
   setTaskStatus(id, 'queued');

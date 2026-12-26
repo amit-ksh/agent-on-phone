@@ -9,6 +9,7 @@ import { tell } from '../orchestrator/outbox.ts';
 import { plainError, resultLine } from '../orchestrator/summary.ts';
 import { describeAction } from '../voice/speech.ts';
 import { appName } from '../integrations/apps.ts';
+import { startCheckIn } from '../goals/checkins.ts';
 import { expectReply } from '../goals/replies.ts';
 import { sendEmailAsUser } from './email.ts';
 import { runApprovedTool } from './apps.ts';
@@ -26,6 +27,8 @@ const RUN: { [K in Action['type']]?: (action: Extract<Action, { type: K }>, by: 
   // The call runs on; its result is reported when it ends (voice/business.ts).
   phone_call: (action, by) => callBusiness(by.userId, by.approvalId, action.payload),
   order: (action, by) => placeOrder(by.userId, action.payload),
+  // Books the calls. Each one is checked against this yes again (goals/checkins.ts).
+  check_in_calls: (action, by) => startCheckIn(by.userId, by.approvalId, action.payload),
 };
 
 /**
@@ -57,7 +60,7 @@ export async function executeApproval(approvalId: string, actionHash: string) {
   audit({ userId: a.user_id, approvalId, actionHash: a.action_hash, event: execution.status === 'failed' ? 'action.failed' : 'action.executed', actor: 'system', detail: { status: execution.status, error: execution.error ?? null } });
 
   if (execution.status === 'calling') return execution;
-  return reportResult(approvalId, execution);
+  return reportResult(approvalId, execution, typeof execution.said === 'string' ? execution.said : undefined);
 }
 
 /** Tells the user, the task and the agent how an approved action went. */
@@ -69,7 +72,7 @@ export async function reportResult(approvalId: string, execution: Record<string,
   if (a.tier !== 'low') {
     const app = action.type === 'tool_call' ? appName(action.payload.toolkit) : 'your email app';
     // Forms, files and calls explain their own failures in plain words; errors from apps are translated.
-    const own = action.type === 'submit_form' || action.type === 'phone_call' || action.type === 'order' || /nothing was sent$/.test(String(execution.error));
+    const own = action.type === 'submit_form' || action.type === 'phone_call' || action.type === 'check_in_calls' || action.type === 'order' || /nothing was sent$/.test(String(execution.error));
     const why = own ? String(execution.error) : plainError(execution.error, app);
     const outcome = said ? `${ran && execution.status !== 'unconfirmed' ? '✓' : execution.status === 'unconfirmed' || execution.talked ? '•' : '✗'} ${said}`
       : execution.status === 'unconfirmed' ? `• ${await resultLine(action)} ${action.type === 'order' ? 'The store' : 'The site'} didn't confirm it, so it's worth checking.`

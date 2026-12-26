@@ -2,11 +2,12 @@ import { randomBytes } from 'node:crypto';
 import type { FastifyInstance } from 'fastify';
 import { config, publicUrl } from '../config.ts';
 import { all, now, one, run } from '../db/index.ts';
-import { continueTask, taskEvent } from '../agent/tasks.ts';
+import { continueTask, setTaskStatus, taskEvent } from '../agent/tasks.ts';
 import { checkApps } from '../core/limits.ts';
 import { enqueue, registerJob } from '../jobs/queue.ts';
 import { messageUser } from '../notify/index.ts';
 import { appName, apps } from './apps.ts';
+import { appNames, appsNamed, otherFor, whatFor } from './choose.ts';
 import { activeConnections, forgetConnections } from './tools.ts';
 import { advanceSetupForUser } from '../goals/index.ts';
 
@@ -17,6 +18,8 @@ import { advanceSetupForUser } from '../goals/index.ts';
  */
 const TTL_MINUTES = 15;
 const WATCH_EVERY_S = 10;
+/** A task that still has no app after this is over: nobody wants last month's email to go out when they do sign in. */
+const WAIT_DAYS = 2;
 
 interface Link { token: string; user_id: string; toolkit: string; task_id: string | null; status: 'sent' | 'opened' | 'connected' | 'expired'; expires_at: string }
 
@@ -31,18 +34,47 @@ function createLink(userId: string, toolkit: string, taskId?: string | null): st
 
 const roomFor = async (userId: string, toolkit: string) => checkApps(userId, toolkit, (await activeConnections(userId).catch(() => [])).map((c) => c.toolkit));
 
-/** Sends a sign-in link to the user's phone, reusing a live one for the same app so they're never spammed. */
-export async function offerConnect(userId: string, toolkit: string, taskId?: string | null) {
+const LIVE = "SELECT * FROM connect_links WHERE user_id = ? AND toolkit = ? AND status IN ('sent','opened') AND expires_at > ?";
+
+/**
+ * Sends one message with a sign-in link, reusing a live one for the same app so they're never spammed.
+ * With two apps, either will do: they tap the one they use (choose.ts). `chosen`: they asked for this one themselves.
+ */
+export async function offerConnect(userId: string, toolkits: string | string[], taskId?: string | null, chosen = false) {
   if (!apps().configured) return null;
-  const live = one<Link>("SELECT * FROM connect_links WHERE user_id = ? AND toolkit = ? AND status IN ('sent','opened') AND expires_at > ?", userId, toolkit, now());
-  if (live) {
-    if (taskId && !live.task_id) run('UPDATE connect_links SET task_id = ? WHERE token = ?', taskId, live.token);
-    return { url: linkUrl(live.token), channel: 'already_sent' as const };
-  }
-  await roomFor(userId, toolkit);
-  const url = linkUrl(createLink(userId, toolkit, taskId));
-  const channel = await messageUser(userId, `kerr: tap to connect ${appName(toolkit)}: ${url}\nOne use, expires in ${TTL_MINUTES} minutes.`, { subject: `Connect ${appName(toolkit)}` });
-  return { url, channel };
+  const wanted = [toolkits].flat(), live = wanted.map((t) => one<Link>(LIVE, userId, t, now()));
+  for (const l of live) if (l && taskId && !l.task_id) run('UPDATE connect_links SET task_id = ? WHERE token = ?', taskId, l.token);
+  if (taskId) enqueue('connect.waited', { taskId }, { delaySeconds: WAIT_DAYS * 86_400 });
+  if (live.every((l) => l)) return { url: linkUrl(live[0]!.token), channel: 'already_sent' as const };
+  for (const t of wanted) await roomFor(userId, t);
+  const urls = wanted.map((t, i) => linkUrl(live[i]?.token ?? createLink(userId, t, taskId)));
+  const [app] = wanted as [string], other = chosen ? undefined : otherFor(app), why = whatFor(app), once = `for ${TTL_MINUTES} minutes`;
+  const text = wanted.length > 1
+    ? `to ${why}, sign in once to the one you use:\n${wanted.map((t, i) => `${appName(t)}: ${urls[i]}`).join('\n')}\nBoth are free and one is enough. The links work once, ${once}.`
+    : why ? `to ${why}, sign in to ${appName(app)} once: ${urls[0]}\nIt's free. The link works once, ${once}.${other ? ` If you use ${appName(other)} instead, just tell me.` : ''}`
+      : `tap to sign in to ${appName(app)}: ${urls[0]}\nThe link works once, ${once}.`;
+  const channel = await messageUser(userId, `kerr: ${text}`, { subject: `Connect ${appNames(wanted)}` });
+  return { url: urls[0]!, channel };
+}
+
+/** Words around an app's name that say nothing else: "no, I use Outlook instead". */
+const FILLER = /\b(no|nope|sorry|please|pls|i|we|only|just|use|using|have|got|my|it'?s|is|connect|with|to|on|the|a|an|instead|rather|actually|can|you|send|link|for|app|account|email|mail|calendar|one|mine|google|microsoft)\b/gi;
+/**
+ * "I use Outlook": they'd rather sign in to another app than the one kerr just asked for. Read by fixed rules, only
+ * right after kerr asked, and only for an app that does the same job. Returns false if the message is about anything else.
+ */
+export async function switchApp(userId: string, text: string): Promise<boolean> {
+  const named = appsNamed(text);
+  if (text.length > 80 || named.length !== 1 || /\b(not|don'?t|do not|without|never)\b/i.test(text)) return false;
+  const [app] = named as [string];
+  if (/\p{L}/u.test(text.replace(/hotmail|office ?365|discord/gi, '').replace(new RegExp(appName(app).split(' ').join('|'), 'gi'), '').replace(FILLER, ''))) return false;
+  const asked = all<Link>("SELECT * FROM connect_links WHERE user_id = ? AND status != 'connected' AND created_at > ? ORDER BY created_at DESC", userId, new Date(Date.now() - 86_400_000).toISOString())
+    .find((l) => l.toolkit === app || otherFor(l.toolkit) === app);
+  if (!asked) return false;
+  // Asked for by name just now, so a link that is somewhere up in the chat is sent once more.
+  run("UPDATE connect_links SET status = 'expired' WHERE user_id = ? AND toolkit = ? AND status = 'sent'", userId, app);
+  await offerConnect(userId, app, asked.task_id, true);
+  return true;
 }
 
 /** Starts the sign-in for a link and begins watching for the connection. Returns the provider's sign-in URL. */
@@ -68,6 +100,11 @@ function resumeWaitingTasks(userId: string, toolkit: string) {
 }
 
 export function registerConnectJobs() {
+  registerJob('connect.waited', async ({ taskId }) => {
+    if (one<{ status: string }>('SELECT status FROM tasks WHERE id = ?', taskId)?.status !== 'waiting_connection') return;
+    const kits = all<{ toolkit: string }>('SELECT DISTINCT toolkit FROM connect_links WHERE task_id = ?', taskId).map((l) => l.toolkit);
+    setTaskStatus(taskId, 'failed', { spoken: `I didn't do this, because ${kits.length ? appNames(kits) : 'the app it needs'} wasn't connected. Ask me again any time.` });
+  });
   registerJob('connect.watch', async ({ token }) => {
     const link = one<Link>('SELECT * FROM connect_links WHERE token = ?', token);
     if (!link || link.status !== 'opened') return;

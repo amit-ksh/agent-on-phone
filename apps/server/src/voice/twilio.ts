@@ -29,7 +29,7 @@ export function conversationRelayTwiml(p: { greeting: string; assistant: string;
   return `<?xml version="1.0" encoding="UTF-8"?><Response><Connect action="${esc(publicUrl('/voice/connect-action'))}"><ConversationRelay url="${esc(relayUrl())}" welcomeGreeting="${esc(p.greeting)}"${voice} dtmfDetection="true" interruptible="any" reportInputDuringAgentSpeech="speech"${p.plain ? '' : TURNS} hints="${esc(`approve,cancel,edit,not now,${p.assistant}`)}">${params}</ConversationRelay></Connect></Response>`;
 }
 
-export const sayTwiml = (text: string) => `<?xml version="1.0" encoding="UTF-8"?><Response><Say>${esc(text)}</Say><Hangup/></Response>`;
+export const sayTwiml = (text: string, /** Twilio language code */ code = 'en-US') => `<?xml version="1.0" encoding="UTF-8"?><Response><Say${code === 'en-US' ? '' : ` language="${esc(code)}"`}>${esc(text)}</Say><Hangup/></Response>`;
 
 /** Answers a WhatsApp message or SMS in the reply to Twilio itself; no text means no answer. */
 export const messageTwiml = (text?: string | null) => `<?xml version="1.0" encoding="UTF-8"?><Response>${text ? `<Message>${esc(text.slice(0, 1500))}</Message>` : ''}</Response>`;

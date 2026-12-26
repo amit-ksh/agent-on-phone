@@ -28,6 +28,7 @@ import { createTask } from '../agent/tasks.ts';
 import { placeCall } from '../voice/calls.ts';
 import { APP_CATALOGUE, apps } from '../integrations/apps.ts';
 import { activeConnections, forgetConnections } from '../integrations/tools.ts';
+import { suggestApps } from '../integrations/choose.ts';
 import { connectInBrowser, offerConnect } from '../integrations/connect.ts';
 import { enqueue } from '../jobs/queue.ts';
 import { doingNow, jobAction, jobDetail, listJobs, stepsOf } from '../goals/list.ts';
@@ -154,7 +155,7 @@ export async function dashboardRoutes(app: FastifyInstance) {
     api.get<{ Querystring: { fresh?: string } }>('/apps', async (req) => {
       if (!apps().configured) return { configured: false, catalogue: APP_CATALOGUE, connected: [] };
       const connected = await activeConnections(req.userId, req.query.fresh === '1').catch(() => []);
-      return { configured: true, catalogue: APP_CATALOGUE, connected };
+      return { configured: true, catalogue: APP_CATALOGUE, connected, suggested: suggestApps(getUser(req.userId)!, connected.map((c) => c.toolkit)) };
     });
     /** Connect an app: sign in here (returns the sign-in URL) or get a one-use link on the phone. */
     api.post<{ Body: { toolkit: string; via?: 'browser' | 'message' } }>('/apps/connect', async (req, reply) => {

@@ -52,7 +52,7 @@ const gist = (text: string) => write('gist', 'You summarise a message for the pe
 /** What the action does, starting with a verb: 'add 5 jobs to your spreadsheet, including Hawk (Google Sheets)'. */
 async function does(action: Action): Promise<string> {
   if (action.type === 'submit_form') { const terms = agreesTo(action.payload); return `${describeAction(action)}${terms.length ? ', which also agrees to their terms or consent box' : ''}`; }
-  if (action.type === 'send_email' || action.type === 'payment' || action.type === 'order' || action.type === 'phone_call' || (action.type === 'tool_call' && hasTemplate(action.payload.tool))) return describeAction(action);
+  if (action.type === 'send_email' || action.type === 'payment' || action.type === 'order' || action.type === 'phone_call' || action.type === 'check_in_calls' || (action.type === 'tool_call' && hasTemplate(action.payload.tool))) return describeAction(action);
   const app = action.type === 'tool_call' ? appName(action.payload.toolkit) : undefined;
   const text = await write('does', 'You say what a software action will do for the user: one phrase of at most 20 words, starting with a verb like "add", "create", "change" or "delete".',
     action.type === 'tool_call' ? { app, tool: action.payload.tool, input: action.payload.arguments } : { action: action.type, input: action.payload }, 200);
@@ -94,6 +94,7 @@ export async function resultLine(action: Action, failure?: string): Promise<stri
   const what = action.type === 'send_email' ? `send your email to ${action.payload.to.join(' and ')} about "${clip(action.payload.subject, 80)}"` : await does(action);
   if (failure && action.type === 'submit_form') return `The form on ${action.payload.site} wasn't sent: ${failure.replace(/, so nothing was sent$/, '')}. Do it yourself here: ${action.payload.url}`;
   if (failure && action.type === 'order') return `Nothing was ordered from ${action.payload.store_name}: ${failure.replace(/, so nothing was ordered$/, '')}.`;
+  if (failure && action.type === 'check_in_calls') return `The calls to ${action.payload.name} aren't booked: ${failure}.`;
   if (failure) return `Couldn't ${what}: ${failure}.`;
   if (action.type === 'send_email') return `Email sent to ${action.payload.to.join(' and ')}.`;
   if (action.type === 'order') return `Ordered from ${action.payload.store_name} for ${money(action.payload.total_cents, action.payload.currency)}.`;
@@ -109,6 +110,7 @@ export function whatChanged(before: Action, after: Action): string {
     const changed = before.payload.fields.filter((f) => now.get(f.key) !== f.value).map((f) => f.label);
     return changed.length ? `I changed ${changed.slice(0, 3).join(', ')}.` : 'Nothing changed.';
   }
+  if (before.type === 'check_in_calls' && after.type === 'check_in_calls') return `Now I'd ${describeAction(after)}.`;
   if (before.type !== 'send_email' || after.type !== 'send_email') return 'Changed.';
   const a = before.payload, b = after.payload, said: string[] = [];
   if (a.to.join() !== b.to.join()) said.push(`It now goes to ${b.to.join(' and ')}.`);
@@ -136,10 +138,10 @@ export async function spokenSummary(a: Pick<ApprovalRow, 'tier'> & { user_id?: s
   const [what, about] = await Promise.all([does(action), text && !short ? gist(text) : null]);
   // In quotes, because words that will be sent are never translated (core/language.ts).
   const quoted = (t: string) => `"${t.replace(/["“”]/g, "'")}"${/[.!?…]$/.test(t) ? '' : '.'}`;
-  const says = !text ? '' : short ? ` It says: ${quoted(text)}`
+  const says = !text ? '' : action.type === 'check_in_calls' ? ` I'd say hello, ask how they are, and then: ${text}` /* no quotation marks: those are never translated */ : short ? ` It says: ${quoted(text)}`
     : `${about ? ` In short, ${about}.` : ` It starts: ${quoted(clip(text, 120))}`} Say "read it" for the full message.`;
-  const high = a.tier === 'high' ? ` This is high risk, so I'll also send a code to your ${channelName(a.user_id)}.` : '';
-  return `${agentName ? `${agentName} wants to` : 'I would like to'} ${says && about && action.type === 'send_email' ? emailTo(action.payload) : what}.${says}${high} ${more ? 'Approve, edit or cancel?' : 'Say approve, edit or cancel, or press 1, 2 or 3.'}`;
+  const high = a.tier === 'high' ? ` ${action.type === 'check_in_calls' ? 'One yes covers all of these calls,' : 'This is high risk,'} so I'll also send a code to your ${channelName(a.user_id)}.` : '';
+  return `${agentName ? `${agentName} wants to` : "I'd like to"} ${says && about && action.type === 'send_email' ? emailTo(action.payload) : what}.${says}${high} ${more ? 'Approve, edit or cancel?' : 'Say approve, edit or cancel, or press 1, 2 or 3.'}`;
 }
 
 /** Why something failed, without codes or stack traces. The exact error stays in the dashboard. */

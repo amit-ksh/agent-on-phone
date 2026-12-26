@@ -3,6 +3,7 @@ import type { FastifyInstance } from 'fastify';
 import { config, publicUrl } from '../config.ts';
 import { ApiError } from '../core/errors.ts';
 import { csp } from '../core/harden.ts';
+import { TO_OTHERS } from '../core/limits.ts';
 import { getUser } from '../core/users.ts';
 import { audit, now, one, run } from '../db/index.ts';
 import { page } from '../integrations/connect.ts';
@@ -108,7 +109,7 @@ const money = (minor: string | undefined, currency: string) => new Intl.NumberFo
 
 export function usageOf(userId: string) {
   const from = new Date(Date.now() - MONTH_MS).toISOString();
-  const c = one<{ calls: number; seconds: number | null }>("SELECT COUNT(*) calls, SUM(duration_s) seconds FROM calls WHERE user_id = ? AND direction = 'outbound' AND purpose != 'business' AND created_at > ?", userId, from)!;
+  const c = one<{ calls: number; seconds: number | null }>(`SELECT COUNT(*) calls, SUM(duration_s) seconds FROM calls WHERE user_id = ? AND direction = 'outbound' AND NOT ${TO_OTHERS} AND created_at > ?`, userId, from)!;
   return { calls: c.calls, minutes: Math.ceil((c.seconds ?? 0) / 60), tasks: one<{ n: number }>("SELECT COUNT(*) n FROM tasks WHERE user_id = ? AND created_at > ?", userId, from)!.n, period_start: from };
 }
 

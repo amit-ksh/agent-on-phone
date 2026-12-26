@@ -1,4 +1,5 @@
 import { DEFAULT_ASSISTANT_NAME, type Action, type Attachment } from '@pah/core';
+import { describeCheckIn, wordsOf } from '../core/checkin.ts';
 import { clock, isDay, sayDay } from '../core/clock.ts';
 import { money as priced } from '../core/rules.ts';
 import { appName } from '../integrations/apps.ts';
@@ -19,6 +20,7 @@ export function describeAction(action: Action): string {
       return `send an email to ${action.payload.to.join(' and ')}${action.payload.cc?.length ? `, copying ${action.payload.cc.join(' and ')},` : ''} with the subject "${clip(action.payload.subject, 80)}"${attached(action.payload.attachments)}`;
     case 'submit_form': return `send the "${clip(action.payload.title, 60)}" form on ${action.payload.site}${attached(action.payload.fields.flatMap((f) => (f.file ? [f.file] : [])))}`;
     case 'phone_call': return `phone ${clip(action.payload.name, 60)} at ${action.payload.to}`;
+    case 'check_in_calls': return describeCheckIn(action.payload);
     case 'order': {
       const { items } = action.payload, n = items.reduce((x, i) => x + i.qty, 0);
       const what = items.slice(0, 3).map((i) => `${i.qty > 1 ? `${i.qty} ` : ''}${clip(i.name, 40)}`).join(', ');
@@ -95,6 +97,7 @@ export const emailTo = (p: { to: string[]; cc?: string[]; attachments?: Attachme
 export function messageText(action: Action): string | undefined {
   if (action.type === 'submit_form') return action.payload.fields.filter((f) => !f.file).map((f) => `${f.label}: ${f.value}`).join('; ').replace(/\s+/g, ' ') || undefined;
   if (action.type === 'phone_call') return `${action.payload.goal}${action.payload.may_share.length ? `${/[.!?]\s*$/.test(action.payload.goal) ? '' : '.'} I may tell them: ${action.payload.may_share.join('; ')}.` : ''}`;
+  if (action.type === 'check_in_calls') return wordsOf(action.payload);
   const args: Args = action.payload;
   const v = action.type === 'send_email' ? action.payload.body
     : action.type === 'tool_call' ? ['body', 'message_body', 'markdown_text', 'text', 'content'].map((k) => (action.payload.arguments as Args)[k]).find((x) => typeof x === 'string')
@@ -123,20 +126,21 @@ export function callTopic(action: Action): string {
     case 'payment': return 'a payment that needs your okay';
     case 'submit_form': return 'a form that needs your okay';
     case 'phone_call': return 'a call I can make for you';
+    case 'check_in_calls': return 'regular calls I can make for you';
     case 'tool_call': return `something in ${appName(action.payload.toolkit)} that needs your okay`;
     default: return 'a request that needs your okay';
   }
 }
 
-/** "your AI assistant from kerr" always stays in: the caller must know it's an AI and who is calling. */
-const me = (assistant: string) => (assistant === DEFAULT_ASSISTANT_NAME ? 'your AI assistant from kerr' : `${assistant}, your AI assistant from kerr`);
+/** Friendly, but "your AI assistant" always stays in: the caller must know it's an AI and who is calling. */
+const me = (assistant: string) => (assistant === DEFAULT_ASSISTANT_NAME ? "it's kerr, your AI assistant" : `it's ${assistant}, your AI assistant from kerr`);
 
 export const greeting = {
-  intake: (name: string, assistant: string) => `Hi ${name}, this is ${me(assistant)}. What do you need?`,
-  approval: (name: string, assistant: string, topic: string) => `Hi ${name}, this is ${me(assistant)}, calling about ${topic}. Is now okay for thirty seconds?`,
-  test: (name: string, assistant: string) => `Hi ${name}, this is ${me(assistant)}. This is a test call. Say approve, or press 1.`,
-  report: (name: string, assistant: string, topic: string) => `Hi ${name}, this is ${me(assistant)} with an update on ${topic}. Is now a good time?`,
-  review: (name: string, assistant: string, n: number) => `Hi ${name}, this is ${me(assistant)}. ${n === 1 ? 'One thing needs' : `${n} things need`} your yes. Is now a good time?`,
-  stranger: "Hi, this is an AI assistant from kerr. I can't take new people from this number right now. Goodbye.",
-  voicemail: 'Hi, this is an AI assistant from kerr with an update for you. Please check your messages. Goodbye.',
+  intake: (name: string, assistant: string) => `Hi ${name}, ${me(assistant)}! What can I do for you?`,
+  approval: (name: string, assistant: string, topic: string) => `Hi ${name}, ${me(assistant)}. I'm ringing about ${topic}. Have you got half a minute?`,
+  test: (name: string, assistant: string) => `Hi ${name}, ${me(assistant)}. This is just a test call to see that we can hear each other. Say approve, or press 1.`,
+  report: (name: string, assistant: string, topic: string) => `Hi ${name}, ${me(assistant)}. I've got news about ${topic}. Is now a good time?`,
+  review: (name: string, assistant: string, n: number) => `Hi ${name}, ${me(assistant)}. I've got ${n === 1 ? 'one thing that needs' : `${n} things that need`} your yes. Is now a good time?`,
+  stranger: "Hi, it's kerr, the AI assistant. Sorry, I can't take new people from this number right now. Goodbye!",
+  voicemail: "Hi, it's kerr, the AI assistant. I've got an update for you, so have a look at your messages when you can. Goodbye!",
 };

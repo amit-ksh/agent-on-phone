@@ -257,7 +257,7 @@ function Apps() {
     <section id="apps" className="section apps" aria-labelledby="apps-h">
       <div className="container"><Reveal className="section-head">
         <h2 className="h1" id="apps-h">It works with the apps <span className="muted">you already use.</span></h2>
-        <p className="lede">Mail, calendar, files, lists and chat. Connect an app once, when you need it. kerr never sees your password.</p>
+        <p className="lede">One free account you already have, like Gmail or Outlook, is enough. Lists, notes and reminders need no app at all. kerr never sees your password.</p>
       </Reveal></div>
       <div className="apps-rows">{row(APPS.slice(0, 9))}{row(APPS.slice(9), true)}</div>
       <div className="container">
@@ -315,8 +315,8 @@ function Statement({ start }: { start: Start }) {
 
 function Pricing({ start }: { start: Start }) {
   const plans = [
-    { n: 'Free', p: '$0', d: 'For everyday things.', f: ['50 calls a month', '3 connected apps', 'WhatsApp, texts and calls', 'Reminders, lists and memory'], cta: 'Start free' },
-    { n: 'Pro', p: '$12', d: 'For people who use it all day.', f: ['500 calls a month', 'All 250+ apps', 'Four times more tasks a day', '14 days free', 'Cancel any time'], cta: 'Start free, upgrade later', featured: true },
+    { n: 'Free', p: '$0', d: 'For everyday things.', f: ['50 calls a month', '3 connected apps', 'WhatsApp, texts and calls', 'Reminders, lists and memory', 'Check-in calls to one person'], cta: 'Start free' },
+    { n: 'Pro', p: '$12', d: 'For people who use it all day.', f: ['500 calls a month', 'All 250+ apps', 'Four times more tasks a day', 'Check-in calls to 5 people', '14 days free', 'Cancel any time'], cta: 'Start free, upgrade later', featured: true },
   ];
   return (
     <section id="pricing" className="container section" aria-labelledby="pricing-h">

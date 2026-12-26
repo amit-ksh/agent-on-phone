@@ -97,7 +97,7 @@ test('people in copy and the contents of custom actions are spoken', async () =>
   const cc = { type: 'send_email' as const, payload: { ...email('Hi').payload, cc: ['boss@acme.example'] } };
   assert.match(await spokenSummary({ tier: 'medium' }, cc), /copying boss@acme\.example/);
   gist = async () => '{"text": "Delete the customers table"}';
-  assert.match(await spokenSummary({ tier: 'high' }, { type: 'delete_data', payload: { name: 'customers table' } }), /I would like to delete the customers table\. This is high risk/);
+  assert.match(await spokenSummary({ tier: 'high' }, { type: 'delete_data', payload: { name: 'customers table' } }), /I'd like to delete the customers table\. This is high risk/);
 });
 
 const sheet = { type: 'tool_call' as const, payload: { toolkit: 'googlesheets', tool: 'GOOGLESHEETS_UPSERT_ROWS', arguments: { spreadsheetId: '1M55ndoy1TAU4AlG4iZAeXFXuVf6yRIHeTgYouNFJXfA', sheetName: 'Sheet1', keyColumn: 'Company', headers: ['Company', 'Role', 'Apply Link'], rows: [['Hawk', 'Frontend Engineer', 'https://jobs.example/1'], ['Omnea', 'Lead', 'https://jobs.example/2']] } } };
@@ -106,7 +106,7 @@ const RAW = /spreadsheetId|1M55|keyColumn|headers|https?:|UPSERT|Sheet1|[{}[\]]/
 test('an action with lots of data is described in one plain sentence, on calls and in messages', async () => {
   gist = async () => '{"text": "Add 2 jobs to your job tracker, Hawk and Omnea"}';
   assert.equal(await oneLine(sheet), 'Add 2 jobs to your job tracker, Hawk and Omnea, in Google Sheets');
-  assert.match(await spokenSummary({ tier: 'medium' }, sheet), /^I would like to add 2 jobs to your job tracker, Hawk and Omnea, in Google Sheets\. Say approve/);
+  assert.match(await spokenSummary({ tier: 'medium' }, sheet), /^I'd like to add 2 jobs to your job tracker, Hawk and Omnea, in Google Sheets\. Say approve/);
 });
 
 test('raw fields never get through, even if the model returns them or is down', async () => {

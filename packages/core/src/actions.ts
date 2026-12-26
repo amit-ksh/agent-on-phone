@@ -55,6 +55,29 @@ export const PhoneCallPayload = z.strictObject({
   may_share: z.array(z.string().min(1).max(200)).max(12).default([]),
 });
 
+/**
+ * kerr phones someone the user cares about again and again, to ask or tell them a few exact things. One yes covers this
+ * person, these times and these words until the last day, and nothing else.
+ */
+export const CheckInPayload = z.strictObject({
+  to: z.string().regex(/^\+[1-9]\d{6,14}$/, 'a phone number like +14155550123'),
+  /** What the user calls them: "Mum". */
+  name: z.string().min(1).max(60),
+  /** Said to them word for word, or in their language. */
+  say: z.array(z.string().min(2).max(200)).min(1).max(5),
+  /** Times on their own clock. */
+  at: z.array(z.string().regex(/^([01]\d|2[0-3]):[0-5]\d$/)).min(1).max(3),
+  /** Every day when left out. */
+  days: z.array(z.enum(['mon', 'tue', 'wed', 'thu', 'fri', 'sat', 'sun'])).min(1).max(6).optional(),
+  zone: z.string().min(1).max(60),
+  /** Said with the times when their clock isn't the user's: "London time". */
+  zone_name: z.string().max(60).optional(),
+  /** The last day. No yes lasts longer than 30 days. */
+  until: z.string().regex(/^\d{4}-\d{2}-\d{2}$/),
+  language: z.string().min(2).max(10),
+});
+export type CheckInPayload = z.infer<typeof CheckInPayload>;
+
 /** Buying something from a store. Prices, fees and the address are what the store said, never an agent's words. */
 export const OrderPayload = z.strictObject({
   store: z.string().regex(/^[a-z0-9_]{2,40}$/),
@@ -90,6 +113,7 @@ export const Action = z.discriminatedUnion('type', [
   z.strictObject({ type: z.literal('submit_form'), payload: SubmitFormPayload }),
   z.strictObject({ type: z.literal('phone_call'), payload: PhoneCallPayload }),
   z.strictObject({ type: z.literal('order'), payload: OrderPayload }),
+  z.strictObject({ type: z.literal('check_in_calls'), payload: CheckInPayload }),
 ]);
 export type Action = z.infer<typeof Action>;
 export type ActionType = Action['type'];

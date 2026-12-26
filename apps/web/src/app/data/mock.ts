@@ -45,7 +45,7 @@ const state = {
     { id: 'tk_2', prompt: 'Move my design review to Friday afternoon', status: 'done', source: 'call', steps: ['Checked 4 calendars', 'Friday 3 pm works for everyone', 'You approved by voice'], reply: 'Done. Moved to Friday 3 pm and everyone got the update.', createdAt: ago(45) },
     { id: 'tk_3', prompt: 'Find out whether my gym membership auto-renews', status: 'running', source: 'web', steps: ['Searching your inbox for "membership"'], createdAt: ago(0.5) },
   ] as Task[],
-  apps: CATALOGUE.map(([slug, name, group]) => ({ slug, name, group, connected: ['gmail', 'googlecalendar', 'github'].includes(slug), account: slug === 'gmail' ? 'sam@example.com' : slug === 'github' ? 'samrivera' : slug === 'googlecalendar' ? 'sam@example.com' : undefined, usedToday: slug === 'gmail' ? 4 : slug === 'github' ? 2 : slug === 'googlecalendar' ? 1 : 0 })) as AppInfo[],
+  apps: CATALOGUE.map(([slug, name, group]) => ({ slug, name, group, connected: ['gmail', 'github'].includes(slug), why: slug === 'googlecalendar' ? 'See your day and add to it. Free' : undefined, account: slug === 'gmail' ? 'sam@example.com' : slug === 'github' ? 'samrivera' : slug === 'googlecalendar' ? 'sam@example.com' : undefined, usedToday: slug === 'gmail' ? 4 : slug === 'github' ? 2 : slug === 'googlecalendar' ? 1 : 0 })) as AppInfo[],
   agents: [
     { id: 'ag_1', name: 'Claude Desktop', kind: 'mcp', keyPrefix: 'pah_live_7Hk2', lastUsed: ago(1), approvals7d: 23, paused: false },
     { id: 'ag_2', name: 'Coding agent', kind: 'mcp', keyPrefix: 'pah_live_q9Xe', lastUsed: ago(3), approvals7d: 11, paused: false },

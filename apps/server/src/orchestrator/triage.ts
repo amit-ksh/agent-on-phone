@@ -31,6 +31,9 @@ const DOES = [...WITH_NUMBER, 'never_call', 'call_when_it_matters', 'ask_again',
 /** Always a job for later, whatever the model makes of it. */
 export const REMIND_ME = /(\bremind me\b|\bya+d (dila|karwa)|याद दिला)(?!.*\?\s*$)/i;
 
+/** Calling someone else again and again: also always a job for later (goals/checkins.ts). */
+export const REGULAR_CALL = /\b(call|phone|ring)\b(?!\s+me\b)[^.!?\n]{0,140}\b(every|each|daily|weekly|on \w+days)\b|\b(every|each|daily|weekly)\b[^.!?\n]{0,60}\b(call|phone|ring)\b(?!\s+me\b)/i;
+
 export async function triage(userId: string, request: string, chat = ''): Promise<Triage> {
   // What's attached is material for the task, not instructions about kerr.
   const [text = '', ...attached] = request.split('\n\n[Attached ');
@@ -66,7 +69,7 @@ Examples (with a goal 1 "Find a job" and waiting requests 1 and 2):
  "make it more formal" (request 1 is an email that is waiting) → controls [{"do":"change_request","n":1,"text":"make it more formal"}], task null
  "stop the job search and find me a flat" → controls [{"do":"stop_goal","n":1}], task "find me a flat"
 "task": the work that is left, in the user's words and complete on its own (e.g. "Send me the link of the job sheet"), or null if nothing is left.
-"ongoing": true if the task is for a later time, repeats, waits for something to happen, or keeps running until stopped (any "remind me", also "remind me in 20 minutes"; "remind me at 6", "on Friday email Sam", "tell me 3 days before my bills", "when the bank emails me, tell me", "send me a summary every morning", "help me get a new job"); false if it should be done now, once (e.g. "email Priya", "add milk to my list", "what bills are due this week?", "book a table for tomorrow", "my electricity bill of 900 is due on the 5th").
+"ongoing": true if the task is for a later time, repeats, waits for something to happen, or keeps running until stopped (any "remind me", also "remind me in 20 minutes"; "remind me at 6", "on Friday email Sam", "tell me 3 days before my bills", "when the bank emails me, tell me", "send me a summary every morning", "help me get a new job", "call Mum every day at 9 and ask how she slept"); false if it should be done now, once (e.g. "email Priya", "add milk to my list", "what bills are due this week?", "book a table for tomorrow", "my electricity bill of 900 is due on the 5th").
 "urgent": true only if it must happen within about an hour ("right now", "before my 3 pm flight"). Most requests are not urgent.
 "recipe": the id that fits the task best, or null if none really fits: ${recipesFor(userId).map((x) => `${x.id} (${x.use_for})`).join('; ')}.
 "call_me": true only if the user asks to be phoned themselves: "call me when it's done" is true. "Call the dentist" and "book a call" are false.` },
@@ -84,7 +87,7 @@ Examples (with a goal 1 "Find a job" and waiting requests 1 and 2):
   const task = controls.length ? left && [left, ...attached].join('\n\n[Attached ') : request;
   const means = r.refers === true && typeof r.means === 'string' && r.means.trim().length > 3 ? r.means.trim().slice(0, 1500) : undefined;
   return {
-    controls, task, refers: r.refers === true, means, goal: r.ongoing === true || (!!task && REMIND_ME.test(means ?? text)), urgent: r.urgent === true,
+    controls, task, refers: r.refers === true, means, goal: r.ongoing === true || (!!task && (REMIND_ME.test(means ?? text) || REGULAR_CALL.test(means ?? text))), urgent: r.urgent === true,
     language: typeof r.language === 'string' ? r.language : undefined,
     recipe: typeof r.recipe === 'string' ? r.recipe : undefined,
     // In English the words must really be there:

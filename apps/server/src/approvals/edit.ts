@@ -1,6 +1,8 @@
 import { Action } from '@pah/core';
+import { getUser } from '../core/users.ts';
 import { listFiles, withFiles } from '../files/store.ts';
 import { withValues } from '../forms/index.ts';
+import { rewriteCheckIn } from '../goals/checkins.ts';
 import { chatJson } from '../llm/index.ts';
 import { applyEdit, effectiveAction, getApproval } from './engine.ts';
 
@@ -9,6 +11,7 @@ export async function editByInstruction(id: string, instruction: string, channel
   const a = getApproval(id)!;
   const action = effectiveAction(a);
   if (action.type === 'order') throw new Error('orders are made again, not changed');
+  if (action.type === 'check_in_calls') return applyEdit(id, { ...action, payload: (await rewriteCheckIn(getUser(a.user_id)!, action.payload, instruction)).p }, channel);
   if (action.type === 'submit_form') {
     // Only the answers can change, so only the answers are rewritten.
     const r = await chatJson<{ values?: Record<string, unknown> }>('smart', [

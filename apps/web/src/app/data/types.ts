@@ -21,7 +21,7 @@ export type PushState = 'on' | 'off' | 'blocked' | 'install' | 'unsupported';
 export type EventKind = 'approval' | 'call' | 'executed' | 'failed' | 'task' | 'app' | 'sms';
 export interface ActivityEvent { id: string; kind: EventKind; title: string; detail?: string; at: string; agent?: string }
 
-export interface AppInfo { slug: string; name: string; group: string; connected: boolean; account?: string; usedToday?: number; pendingLink?: { via: 'sms' | 'whatsapp'; expiresAt: string } }
+export interface AppInfo { slug: string; name: string; group: string; connected: boolean; /** Worth connecting first, and what for. */ why?: string; account?: string; usedToday?: number; pendingLink?: { via: 'sms' | 'whatsapp'; expiresAt: string } }
 
 export interface Agent { id: string; name: string; kind: 'mcp' | 'rest' | 'builtin'; keyPrefix: string; lastUsed?: string; approvals7d: number; paused: boolean }
 

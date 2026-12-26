@@ -25,7 +25,7 @@ function Steps({ onHide }: { onHide: () => void }) {
   if (!ready || all) return null;
   const steps = [
     { done: did.asked, title: 'Ask for something small', text: `Type anything below, or try "${FIRST}".`, action: <Button size="sm" variant="secondary" loading={first.isPending} onClick={() => first.mutate([])}>Try it</Button> },
-    { done: did.app, title: 'Connect your email or calendar', text: 'Then kerr can find, write and plan things for you. It still asks before sending.', action: <Button size="sm" variant="secondary" asChild><Link to="/app/apps">Connect <ArrowRight aria-hidden="true" /></Link></Button> },
+    { done: did.app, title: 'Connect your email or calendar', text: 'One free account you already have is enough. kerr still asks before sending anything.', action: <Button size="sm" variant="secondary" asChild><Link to="/app/apps">Connect <ArrowRight aria-hidden="true" /></Link></Button> },
     { done: did.email, title: 'Add your email address', text: 'Long answers and reports go there.', action: <Button size="sm" variant="secondary" asChild><Link to="/app/account">Add <ArrowRight aria-hidden="true" /></Link></Button> },
     // Only where it can be done with one tap.
     ...(push === 'on' || push === 'off' ? [{ done: push === 'on', title: 'Get told when something needs you', text: 'A notification on this device, even when kerr is closed.', action: <Button size="sm" variant="secondary" loading={notify.isPending} onClick={() => notify.mutate([])}>Turn on</Button> }] : []),

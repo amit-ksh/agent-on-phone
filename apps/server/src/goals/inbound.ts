@@ -15,9 +15,11 @@ import { answerByButton, answerByMessage, buttonsFor, postpone, waitingApprovals
 import { sendPlanLink } from '../billing/index.ts';
 import { asksForPlan } from '../billing/plan.ts';
 import { FORWARDED } from '../recipes/index.ts';
+import { unblock } from '../signup/index.ts';
 import { note, openOffer } from '../core/chat.ts';
 import { placeCall } from '../voice/calls.ts';
-import { answerSetup, goalCommand } from './index.ts';
+import { switchApp } from '../integrations/connect.ts';
+import { answerSetup, goalAsking, goalCommand } from './index.ts';
 import { workingOn } from './list.ts';
 
 export const MAX_FILES = 3;
@@ -113,7 +115,7 @@ async function answer(userId: string, text: string, files: InboundFile[], source
   const attached = files.map((f, i) => `\n\n[Attached ${f.name}${saved[i] ? `, file_id ${saved[i].id}` : ''}]\n${f.text.slice(0, 6000)}`).join('');
   if (how.forwarded) {
     // Someone else wrote it, so it can't be a command, an answer or a yes. A file kerr is waiting for may come this way.
-    if (!files.length || !(openQuestion(userId) || one("SELECT 1 FROM goals WHERE user_id = ? AND status = 'setting_up' AND last_asked IS NOT NULL", userId))) return forwarded(userId, text, files, attached, source);
+    if (!files.length || !(openQuestion(userId) || goalAsking(userId))) return forwarded(userId, text, files, attached, source);
     text = '';
   }
   text = withoutName(text, getUser(userId)?.assistant_name ?? DEFAULT_ASSISTANT_NAME);
@@ -126,6 +128,12 @@ async function answer(userId: string, text: string, files: InboundFile[], source
     const n = /^\s*status\b/i.test(text) ? waitingApprovals(userId).length : 0;
     return n ? `${command}\n${n === 1 ? 'One thing needs' : `${n} things need`} your yes.` : command;
   }
+
+  // They told kerr on a call from someone else not to ring them again (goals/checkins.ts), and take it back.
+  if (source === 'whatsapp' && /^\W*start\W*$/i.test(text) && unblock(getUser(userId)?.phone ?? '')) return 'Okay, people who set up calls to you with me can do that again. You will always be asked first.';
+
+  // "I use Outlook", right after kerr asked for Gmail: the link comes in a message of its own.
+  if (!files.length && await switchApp(userId, text)) return null;
 
   if (asksForPlan(text)) return (await sendPlanLink(userId)) ? null : "Paid plans aren't available right now.";
 
@@ -142,7 +150,7 @@ async function answer(userId: string, text: string, files: InboundFile[], source
 
   if (!files.length && HELLO.test(text) && !openQuestion(userId) && !openOffer(userId)) { await hello(userId, getUser(userId)!.name.split(' ')[0]!); return null; }
 
-  const settingUp = one<{ id: string; updated_at: string }>("SELECT id, updated_at FROM goals WHERE user_id = ? AND status = 'setting_up' AND last_asked IS NOT NULL ORDER BY created_at DESC LIMIT 1", userId);
+  const settingUp = goalAsking(userId);
   const question = openQuestion(userId);
   // "Yes" answers whichever question came last: a task's or goal's own question, or a request for approval.
   const lastAsk = one<{ at: string | null }>("SELECT MAX(created_at) at FROM asks WHERE user_id = ? AND status = 'open'", userId)?.at;

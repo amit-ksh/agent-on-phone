@@ -57,21 +57,29 @@ Fast model, one JSON reply per turn: tasks (up to five at once), a question to l
 - **When have they finished?** Twilio's turn detection listens for a finished sentence (`turnDetection`, at least 0.6 s of quiet, at most 3 s). If they still go on after a pause, the parts are joined and nothing is done with the half. "Remind me to…" gets 2 more seconds.
 - **Quick answers**: the shopping list, dates, plans and what is waiting are answered at once. Anything else is looked up by the ordinary worker while they wait; after 40 seconds the answer is sent instead.
 - **Privacy**: caller ID can be faked, so on calls the user places, answers go to their phone as a message, unless the network vouches for the number (`StirVerstat` A). "Call me back" makes kerr ring them.
-- **Ending**: after a task, an answer or an approval kerr asks "Is there anything else, or shall we end the call?". Silence is asked about once, then kerr says goodbye.
+- **Ending**: after a task, an answer or an approval kerr asks "Is there anything else?". Silence is asked about once, then kerr says goodbye.
 - Inbound callers must match a verified phone; others are offered an account. Inbound calls can never approve.
 
 ## Languages and accents (`core/language.ts`)
 A call uses the user's language with a native voice for it (Hindi `hi-IN`, Tamil `ta-IN`, ...). English follows the country of the user's number: Indian English for +91, British for +44. Lines are written in English and translated as they are spoken; `approve`, `edit` and `cancel` stay as they are and 1, 2 and 3 always work. If a voice can't start, the same call goes on in English.
 
 ## Calls to a business (`voice/business.ts`)
-After a yes to the exact number, reason and shareable facts, kerr dials the business. It opens with "Hi, this is an AI assistant calling for Sam", keeps to one or two sentences, can press menu keys, repeats the key details, and ends. Voicemail gets no message. The user gets one line back, such as "Luigi's booked your table for 2 on Friday at 7 pm."
+After a yes to the exact number, reason and shareable facts, kerr dials the business. It opens with "Hi there! I'm kerr, Sam's AI assistant. Is this Luigi's?", keeps to one or two sentences, can press menu keys, repeats the key details, and ends. Voicemail gets no message. The user gets one line back, such as "Luigi's booked your table for 2 on Friday at 7 pm."
+
+## Regular calls to family (`goals/checkins.ts`, `voice/checkin.ts`)
+"Call Mum every day at 9 and ask if she took her medicine" becomes a job that phones her. The user says yes once, on a call and with the code, to the person, number, times and words; that lasts 30 days at most, and kerr asks again three days before it ends.
+
+1. **First call**: "Hello! I'm kerr, Arjun's AI assistant. Arjun asked me to give you a little call every day at 9:00 AM, to ask: ... Would you like that? Press 1 for yes, or 2 for no, and I won't call again." Nothing is asked before the 1.
+2. **Every call after**: "Hello again! ... How are you today?", a little chat, then the approved questions, in her language and at her local time. She can say "stop calling me" or press 2 whenever she likes.
+3. **Nobody answers**: once more after 15 minutes, then the user is told. If she rings back, kerr hangs up and calls her.
+4. **Afterwards**: one short message, "Mum says she took her medicine". Never "she is fine". If she says she needs help, kerr tells her to call the emergency number, and rings the user at once.
 
 ## Scripts (from structured fields only, `voice/speech.ts`)
-- **Intake**: "Hi Sam, this is your AI assistant from kerr. What do you need?"
-- **Callback**: "Hi Sam, this is your AI assistant from kerr, calling about an email that needs your okay. Is now okay for thirty seconds?"
+- **Intake**: "Hi Sam, it's kerr, your AI assistant! What can I do for you?"
+- **Callback**: "Hi Sam, it's kerr, your AI assistant. I'm ringing about an email that needs your okay. Have you got half a minute?"
 - **Summary**: "{Agent} wants to send an email to support@acme.com with the subject "Cancel my trial". In short, it asks them to cancel your trial before it renews. It's about 90 words. Say "read it" to hear the whole message. Say approve, edit or cancel, or press 1, 2 or 3." Messages of 40 words or fewer are read in full. kerr writes the summary from the exact text; the agent's own summary is never spoken.
 - **High risk**: "Thanks. I've sent a six-digit code by text. Please read it to me."
-- **Voicemail** (AMD): "Hi, this is an AI assistant from kerr with an update for you. Please check your messages." (no details)
+- **Voicemail** (AMD): "Hi, it's kerr, the AI assistant. I've got an update for you, so have a look at your messages when you can." (no details)
 - **Test call**: "…This is a test call. Say approve, or press 1."
 
 ## Failure paths

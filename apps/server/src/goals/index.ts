@@ -10,18 +10,21 @@ import { z } from 'zod';
 import { all, newId, now, one, run } from '../db/index.ts';
 import { createTask, logDone, taskEvent } from '../agent/tasks.ts';
 import { comingDays, localTime, nextTime, onSaidDay, sayTime, sayWhen, When, zoneOf } from '../core/clock.ts';
+import { CheckInPlan } from '../core/checkin.ts';
 import { langOf } from '../core/language.ts';
 import { getUser, type User } from '../core/users.ts';
 import { dueSoon, line, Note, remember } from '../memory/index.ts';
 import { callMode, hold, reachOut } from '../orchestrator/index.ts';
 import type { Recipe } from '../recipes/index.ts';
 import { placeCall } from '../voice/calls.ts';
+import { askForCheckIn, changeCheckIn, CHECK_IN_RULES, dropAsk, planCheckIn, registerCheckInJobs, runCheckIn } from './checkins.ts';
 import { mailSince, watchMail } from './mail.ts';
 import { checkReply } from './replies.ts';
 import { enqueue, registerJob } from '../jobs/queue.ts';
 import { chatJson } from '../llm/index.ts';
 import { messageUser } from '../notify/index.ts';
 import { APP_CATALOGUE, appName } from '../integrations/apps.ts';
+import { chooseApp } from '../integrations/choose.ts';
 import { offerConnect } from '../integrations/connect.ts';
 import { activeConnections } from '../integrations/tools.ts';
 import { registerWatchJobs, syncWatches, takeChanges } from './watches.ts';
@@ -41,6 +44,8 @@ export const GoalPlan = z.object({
   recipe: z.string().max(60).optional(),
   /** One look whether an email was answered (replies.ts). Set by code only, never by AI. */
   reply: z.object({ to: z.string(), subject: z.string(), sent: z.string() }).optional(),
+  /** Regular calls to someone they care about (checkins.ts). Built and checked by code, one yes for all of them. */
+  check_in: CheckInPlan.optional(),
   /** Dates they told us along with the request ("mom's birthday is 14 March, remind me"); saved when the job is made. */
   save: z.array(Note).max(10).optional(),
   needs: z.array(z.object({ key: z.string().regex(/^[a-z][a-z0-9_]{1,30}$/), question: z.string().max(200), file: z.boolean().default(false) })).max(6).default([]),
@@ -59,7 +64,7 @@ export type GoalPlan = z.infer<typeof GoalPlan>;
 export type GoalStatus = 'setting_up' | 'running' | 'paused' | 'stopped' | 'done';
 export interface GoalRow {
   id: string; user_id: string; title: string; request: string; plan_json: string; answers_json: string; memory_json: string;
-  status: GoalStatus; last_asked: string | null; next_run_at: string | null; last_run_at: string | null; runs: number; created_at: string;
+  status: GoalStatus; last_asked: string | null; next_run_at: string | null; last_run_at: string | null; runs: number; created_at: string; updated_at: string;
 }
 
 const APP_IDS = APP_CATALOGUE.map((a) => a.toolkit);
@@ -69,7 +74,7 @@ export const getGoal = (id: string) => one<GoalRow>('SELECT * FROM goals WHERE i
 export const planOf = (g: GoalRow) => GoalPlan.parse(JSON.parse(g.plan_json));
 export const answersOf = (g: GoalRow) => JSON.parse(g.answers_json) as Record<string, string>;
 export const memoryOf = (g: GoalRow) => JSON.parse(g.memory_json) as string[];
-const setGoal = (id: string, fields: Partial<Pick<GoalRow, 'status' | 'title' | 'plan_json' | 'answers_json' | 'memory_json' | 'last_asked' | 'next_run_at' | 'last_run_at'>>) => {
+export const setGoal = (id: string, fields: Partial<Pick<GoalRow, 'status' | 'title' | 'plan_json' | 'answers_json' | 'memory_json' | 'last_asked' | 'next_run_at' | 'last_run_at'>>) => {
   const keys = Object.keys(fields);
   run(`UPDATE goals SET ${keys.map((k) => `${k} = ?`).join(', ')}, updated_at = ? WHERE id = ?`, ...Object.values(fields), now(), id);
 };
@@ -88,11 +93,14 @@ const PLAN_RULES = `"title": short title,
 "by_call": true only if they ask to be called or woken by phone,
 "report": "always" if they want a message every time (a summary, a daily brief), "news" if only when something comes up,
 "needs": [{"key": snake_case, "question": one short question for the user, "file": true if the answer is a document like a resume}] (only what you truly need and can't find yourself, at most 6; [] for reminders and summaries),
-"apps": app ids it must use, only from: ${APP_IDS.join(', ')} (e.g. gmail to email people as the user; [] if it can work without),
+"apps": app ids it must use, only from: ${APP_IDS.join(', ')} (e.g. gmail to email people as the user; [] if it can work without. As few as possible: kerr keeps lists, notes, dates and reminders itself, so never an app for those unless the user named it),
 "each_run": precise instructions for one run (what to look up, how to choose, what to draft, what to track),
 "max_actions_per_run": how many actions needing approval one run may prepare (1-10),
 "stop_when": when the job is complete, if that's clear,
 "watch": [{"url": a page the user named, or "search": a web search, "look_for": which change matters}] (at most 2; a change starts a run early. Only when reacting quickly helps, e.g. a price or a sold-out page; otherwise []. Never guess a url)`;
+
+/** The clock a job runs on: the user's, or that of the person it phones. */
+const zoneOfPlan = (g: GoalRow, plan: GoalPlan) => plan.check_in?.zone ?? zoneOf(getUser(g.user_id)!);
 
 const clockFor = (u: User) => { const zone = zoneOf(u), t = localTime(zone); return `It is now ${t.weekday} ${t.day} ${t.time} for the user (${zone}). The next days: ${comingDays(zone)}.`; };
 
@@ -117,7 +125,7 @@ function readPlan(r: Partial<GoalPlan>, user: User): GoalPlan | null {
   const watch = (Array.isArray(r.watch) ? r.watch : []).filter((w) => GoalPlan.shape.watch.safeParse([w]).success).slice(0, 2);
   const drop = <T>(v: T | null | undefined | '') => v || undefined;
   const plan = GoalPlan.safeParse({
-    ...r, reply: undefined, watch, stop_when: drop(r.stop_when), say: drop(r.say), when: readWhen(r.when, zoneOf(user)), by_call: r.by_call === true, report: r.report === 'always' ? 'always' : 'news',
+    ...r, reply: undefined, check_in: undefined, watch, stop_when: drop(r.stop_when), say: drop(r.say), when: readWhen(r.when, zoneOf(user)), by_call: r.by_call === true, report: r.report === 'always' ? 'always' : 'news',
     needs: r.say ? [] : r.needs ?? undefined, each_run: r.each_run || r.say || undefined, save: readNotes(r.save), max_actions_per_run: r.max_actions_per_run || undefined, apps: r.say ? [] : (r.apps ?? []).filter((a) => APP_IDS.includes(a)),
   });
   if (!plan.success) return null;
@@ -131,27 +139,31 @@ function readPlan(r: Partial<GoalPlan>, user: User): GoalPlan | null {
 export async function planGoal(request: string, user: User, recipe?: Recipe, reminder = false): Promise<GoalPlan | null> {
   const r = await chatJson<{ is_goal: boolean } & Partial<GoalPlan>>('smart', [
     { role: 'system', content: `You plan work for kerr, an assistant that acts for a user and asks them before anything risky.
-The request is for later, repeats, or goes on until the user says stop. ${reminder ? 'They asked to be reminded, so is_goal is true, even if it is only a minute from now.' : 'Set is_goal to false only if it clearly should be done right now, once.'}
+The request is for later, repeats, or goes on until the user says stop. ${reminder ? 'They asked to be reminded, even if it is only a minute from now.' : 'Set is_goal to false only if it clearly should be done right now, once.'}
 ${clockFor(user)}
-If it is for later or ongoing, return JSON: {"is_goal": true, ${PLAN_RULES}}.
+${reminder ? 'Return' : 'If it is for later or ongoing, return'} JSON: {"is_goal": true, ${PLAN_RULES},
+${CHECK_IN_RULES}}.
 Runs can search and read the web, look up live jobs, flights, hotels, places, shop prices and stock prices, and use what kerr has saved about the user (shopping list, bills, subscriptions, birthdays, documents, parcels).
-Otherwise return {"is_goal": false}. Never plan anything that needs passwords, payments, or logging in to websites on the user's behalf.${recipe ? `\nHow this kind of job is usually done: ${recipe.steps}` : ''}` },
+${reminder ? 'They do the thing themselves; you only plan when to remind them.' /* small models take any way out they are offered */ : "Otherwise return {\"is_goal\": false}. Never plan anything that needs passwords, payments, or logging in to websites on the user's behalf."}${recipe ? `\nHow this kind of job is usually done: ${recipe.steps}` : ''}` },
     { role: 'user', content: request },
   ], 1200);
-  if (!r.is_goal) return null;
+  if (!r.is_goal && !reminder) return null;
+  const calls = planCheckIn(r, user, request);
+  if (calls) return calls;
   const plan = readPlan(r, user);
   if (plan?.when) plan.when = onSaidDay(plan.when, request, zoneOf(user));
   return plan && { ...plan, recipe: plan.say ? undefined : recipe?.id };
 }
 
-export async function createGoal(userId: string, request: string, plan: GoalPlan) {
+/** `say`: how to tell the user what comes next, when not by message. */
+export async function createGoal(userId: string, request: string, plan: GoalPlan, say?: Say) {
   const id = newId('goal');
   if (plan.save?.length) {
     remember(userId, plan.save);
     if (plan.when?.type === 'before') plan = { ...plan, when: { ...plan.when, names: plan.save.map((n) => n.name) } };
   }
   run('INSERT INTO goals (id, user_id, title, request, plan_json) VALUES (?,?,?,?,?)', id, userId, plan.title, request.slice(0, 4000), JSON.stringify(plan));
-  await advanceSetup(id);
+  await advanceSetup(id, say);
   return getGoal(id)!;
 }
 
@@ -165,18 +177,27 @@ export function bookReplyCheck(userId: string, day: string, reply: NonNullable<G
 
 /* ── Setup: ask for what's missing, then start ──────────── */
 
+type Say = (text: string) => unknown;
 /** Asks for whatever the goal still needs (answers, app sign-ins); starts it once nothing is missing. */
-export async function advanceSetup(goalId: string) {
+export async function advanceSetup(goalId: string, say?: Say) {
   const g = getGoal(goalId);
   if (!g || g.status !== 'setting_up') return;
   const plan = planOf(g);
   const answers = answersOf(g);
   const missingNeeds = plan.needs.filter((n) => !answers[n.key]);
-  const connected = new Set((await activeConnections(g.user_id).catch(() => [])).map((c) => c.toolkit));
-  const missingApps = plan.apps.filter((a) => !connected.has(a));
+  const connected = (await activeConnections(g.user_id).catch(() => [])).map((c) => c.toolkit);
+  // A job that waits for an email needs the inbox it can watch; for the rest any app that does the job will do.
+  const choices = plan.apps.map((a) => chooseApp(getUser(g.user_id)!, a, { connected, said: g.request, exact: a === 'gmail' && plan.when?.type === 'email' }));
+  const missingApps = choices.flatMap((c) => (c.ask ? [c.ask] : []));
 
+  if (plan.check_in && !missingNeeds.length) {
+    const text = plan.check_in.asked ? undefined : await askForCheckIn(goalId);
+    if (text) await (say ? say(text) : messageUser(g.user_id, `kerr: ${text}`, { subject: g.title }).catch(() => {}));
+    return;
+  }
   if (!missingNeeds.length && !missingApps.length) {
     const user = getUser(g.user_id)!;
+    setGoal(goalId, { plan_json: JSON.stringify({ ...plan, apps: [...new Set(choices.flatMap((c) => c.use ?? []))] }) });
     start(g);
     if (plan.watch.length) syncWatches(goalId);
     const when = plan.when ? sayWhen(plan.when, zoneOf(user)) : plan.cadence === 'hourly' ? 'every hour' : plan.cadence === 'weekly' ? 'every week' : 'every day';
@@ -197,13 +218,16 @@ export async function advanceSetup(goalId: string) {
   if (lines.length) {
     await messageUser(g.user_id, `kerr: to start "${g.title}" I need:\n${lines.join('\n')}\nReply here; one message with everything is fine.`, { subject: `A few questions for "${g.title}"` }).catch(() => {});
   }
-  for (const app of missingApps) await offerConnect(g.user_id, app).catch(() => null);
+  for (const ask of new Map(missingApps.map((a) => [a.join(), a])).values()) await offerConnect(g.user_id, ask).catch(() => null);
 }
 
 /** Re-checks goals that are waiting for apps, e.g. right after the user connects one. */
 export async function advanceSetupForUser(userId: string) {
   for (const g of all<{ id: string }>("SELECT id FROM goals WHERE user_id = ? AND status = 'setting_up'", userId)) await advanceSetup(g.id);
 }
+
+/** The job that is waiting for an answer from the user, if any. One that only waits for an app isn't: messages go on as usual. */
+export const goalAsking = (userId: string) => all<GoalRow>("SELECT * FROM goals WHERE user_id = ? AND status = 'setting_up' AND last_asked IS NOT NULL ORDER BY created_at DESC", userId).find((g) => planOf(g).needs.some((n) => !answersOf(g)[n.key]));
 
 /** A reply to setup questions: maps it (and any files) onto the goal's needs, then continues setup. */
 export async function answerSetup(goalId: string, text: string, files: InboundFile[] = []) {
@@ -231,8 +255,8 @@ export async function answerSetup(goalId: string, text: string, files: InboundFi
 /* ── Runs ───────────────────────────────────────────────── */
 
 /** Books the next run. A job with an exact time waits for it; an older one, or one with no time, starts now. */
-function start(g: GoalRow) {
-  const plan = planOf(g), zone = zoneOf(getUser(g.user_id)!);
+export function start(g: GoalRow) {
+  const plan = planOf(g), zone = zoneOfPlan(g, plan);
   if (plan.when?.type === 'email') { setGoal(g.id, { status: 'running', next_run_at: null, last_asked: null }); watchMail(); return; }
   const next = plan.when ? nextTime(plan.when, zone) : now();
   // Resumed after its time has passed: there is nothing left to do.
@@ -244,7 +268,7 @@ const LATE_MS = 3 * 3600_000;
 /** Books the run after this one, or returns false if this was the last. */
 function bookNext(g: GoalRow): boolean {
   const plan = planOf(g);
-  const next = plan.when ? nextTime(plan.when, zoneOf(getUser(g.user_id)!)) : new Date(Date.now() + CADENCE_S[plan.cadence] * 1000).toISOString();
+  const next = plan.when ? nextTime(plan.when, zoneOfPlan(g, plan)) : new Date(Date.now() + CADENCE_S[plan.cadence] * 1000).toISOString();
   setGoal(g.id, { next_run_at: next });
   if (next) enqueue('goal.run', { goalId: g.id }, { delaySeconds: (Date.parse(next) - Date.now()) / 1000 });
   return !!next;
@@ -255,6 +279,8 @@ async function runGoal(goalId: string, scheduled: boolean) {
   const g = getGoal(goalId);
   if (!g || g.status !== 'running') return;
   const plan = planOf(g), was = g.next_run_at;
+  // Only the times the user said yes to: never "now", and never made up for later.
+  if (plan.check_in) { if (scheduled && was) { bookNext(g); await runCheckIn(g, was); } return; }
   const more = !scheduled || bookNext(g);
   // The computer was off at the time: a repeating job waits for its next turn, a one-time job is still worth doing.
   const late = scheduled && !!was && Date.now() - Date.parse(was) > LATE_MS;
@@ -359,6 +385,7 @@ export function setGoalStatus(goalId: string, status: GoalStatus) {
   else setGoal(goalId, { status, next_run_at: null });
   // What it had prepared stays in the dashboard, but kerr stops asking about it.
   if (status === 'stopped') for (const l of all<{ ref_id: string }>("SELECT ref_id FROM goal_links WHERE goal_id = ? AND kind = 'approval'", goalId)) hold(l.ref_id);
+  if (status === 'stopped') dropAsk(planOf(g).check_in?.asked);
   if (planOf(g).watch.length) syncWatches(goalId);
 }
 
@@ -367,6 +394,7 @@ export async function changeGoal(goalId: string, instruction: string): Promise<s
   const g = getGoal(goalId);
   if (!g || ['stopped', 'done'].includes(g.status)) return null;
   const user = getUser(g.user_id)!, plan = planOf(g);
+  if (plan.check_in) return changeCheckIn(goalId, instruction);
   const r = await chatJson<Partial<GoalPlan>>('smart', [
     { role: 'system', content: `You change a planned job of kerr, a personal assistant, the way the user asks. Return the whole plan as JSON with the same keys and only the requested change. Keep every "key" in "needs".\n${clockFor(user)}\nThe plan has: ${PLAN_RULES}` },
     { role: 'user', content: `Plan: ${JSON.stringify(plan)}\nChange: ${instruction.slice(0, 1000)}` },
@@ -387,6 +415,7 @@ export function runGoalNow(goalId: string) { enqueue('goal.run', { goalId, manua
 /* ── Jobs ───────────────────────────────────────────────── */
 
 export function registerGoalJobs() {
+  registerCheckInJobs();
   registerWatchJobs(getGoal, (g) => planOf(g).watch);
   registerJob('goal.run', async ({ goalId, manual }) => {
     const g = getGoal(goalId);

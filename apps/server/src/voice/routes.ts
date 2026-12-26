@@ -12,6 +12,8 @@ import { signupGreeting } from './signup.ts';
 import { messageFailed, messageUser } from '../notify/index.ts';
 import { heardOnWhatsApp, isJustOpening, takeHeld, whatsAppOpen } from '../notify/whatsapp.ts';
 import { businessGreeting, finishBusinessCall } from './business.ts';
+import { checkInGreeting } from './checkin.ts';
+import { finishCheckIn, returnCall } from '../goals/checkins.ts';
 import { handleUserMessage, MAX_FILES, readTwilioMedia } from '../goals/inbound.ts';
 import { afterMissedCall, showAgain, waitingApprovals } from '../orchestrator/index.ts';
 import type { InboundFile } from '../agent/files.ts';
@@ -25,6 +27,7 @@ function verified(req: TwilioReq) {
 /** An unanswered call becomes a message; kerr doesn't keep ringing. */
 function missed(call: CallRow, why: string) {
   if (call.purpose === 'business') return void finishBusinessCall(call.id, why);
+  if (call.purpose === 'check_in') return void finishCheckIn(call.id, why);
   if (!call.user_id || call.direction !== 'outbound') return;
   if (call.purpose === 'approval' || call.purpose === 'review') afterMissedCall(call.user_id, call.approval_id);
   if (call.purpose === 'report' && call.task_id) enqueue('report.message', { taskId: call.task_id });
@@ -51,8 +54,10 @@ function greetingFor(call: CallRow): string {
 const inTheirs = (user: User, text: string) => localize(text, callLanguage(user), { spoken: true, timeoutMs: 4000 });
 
 /** Someone without an account called: they can get one on this call (voice/signup.ts). */
-function strangerCalls(phone: string, callSid?: string): string {
-  if (signupOf(phone)?.step === 'blocked') return sayTwiml('Hi, this is kerr, an AI assistant. This number asked me not to contact it. To change that, send me START on WhatsApp. Goodbye.');
+async function strangerCalls(phone: string, callSid?: string): Promise<string> {
+  if (signupOf(phone)?.step === 'blocked') return sayTwiml("Hi, it's kerr, the AI assistant. This number asked me not to contact it. If you've changed your mind, send me START on WhatsApp. Goodbye!");
+  const back = returnCall(phone);
+  if (back) return sayTwiml(await localize(back.text, callLanguage(back), { spoken: true, timeoutMs: 4000 }), callCode({ ...back, phone }));
   if (!beginSignup(phone, 'voice')) return sayTwiml(greeting.stranger);
   const callId = recordCall({ direction: 'inbound', purpose: 'signup', callSid });
   saveSignup(phone, { call_id: callId });
@@ -66,7 +71,7 @@ export async function voiceRoutes(app: FastifyInstance) {
   app.post('/voice/inbound', async (req: TwilioReq, reply) => {
     if (!verified(req)) return reply.code(403).send('bad signature');
     const user = userByPhone((req.body.From ?? '').replace(/^whatsapp:/, ''));
-    if (!user) return xml(reply, strangerCalls((req.body.From ?? '').replace(/^whatsapp:/, ''), req.body.CallSid));
+    if (!user) return xml(reply, await strangerCalls((req.body.From ?? '').replace(/^whatsapp:/, ''), req.body.CallSid));
     const callId = recordCall({ direction: 'inbound', purpose: 'intake', userId: user.id, callSid: req.body.CallSid });
     // The phone network itself vouches for the number (US and Canada), so it isn't a faked caller ID.
     if (req.body.StirVerstat === 'TN-Validation-Passed-A') run('INSERT INTO kv (key, value) VALUES (?, ?)', `trusted-call:${callId}`, '1');
@@ -81,11 +86,15 @@ export async function voiceRoutes(app: FastifyInstance) {
     const answeredBy = req.body.AnsweredBy ?? 'unknown';
     updateCall(call.id, { answered_by: answeredBy, status: 'answered' });
     if (answeredBy.startsWith('machine') || answeredBy === 'fax') {
-      updateCall(call.id, { outcome: 'voicemail' });
+      if (call.purpose !== 'check_in') updateCall(call.id, { outcome: 'voicemail' });
       missed(call, 'voicemail');
-      return xml(reply, call.purpose === 'business' ? '<?xml version="1.0" encoding="UTF-8"?><Response><Hangup/></Response>' : sayTwiml(greeting.voicemail));
+      return xml(reply, ['business', 'check_in'].includes(call.purpose) ? '<?xml version="1.0" encoding="UTF-8"?><Response><Hangup/></Response>' : sayTwiml(greeting.voicemail));
     }
     if (call.purpose === 'business') return xml(reply, conversationRelayTwiml({ greeting: greetingFor(call), assistant: 'kerr', params: { pass: issueRelayPass(call.id) } }));
+    if (call.purpose === 'check_in') {
+      const hello = await checkInGreeting(call);
+      return xml(reply, hello ? conversationRelayTwiml({ ...hello, assistant: 'kerr', params: { pass: issueRelayPass(call.id) } }) : sayTwiml('Goodbye.'));
+    }
     const user = getUser(call.user_id!)!;
     return xml(reply, conversationRelayTwiml({ greeting: await inTheirs(user, greetingFor(call)), assistant: user.assistant_name, code: callCode(user), params: { pass: issueRelayPass(call.id) } }));
   });
@@ -96,7 +105,7 @@ export async function voiceRoutes(app: FastifyInstance) {
     const call = getCall(req.query.call ?? '');
     if (!call || signupOnCall(call.id)?.step !== 'verify') return xml(reply, sayTwiml('Goodbye.'));
     updateCall(call.id, { status: 'answered' });
-    return xml(reply, askKeyTwiml('Hi, this is kerr, an AI assistant. Someone just asked me to set up an account for this number. If that was you, press 1. If not, press 2, and I won\'t contact you again.', `/voice/signup/key?call=${call.id}`, 'Nothing was set up. Goodbye.'));
+    return xml(reply, askKeyTwiml('Hi, it\'s kerr, the AI assistant. Someone just asked me to set up an account for this number. If that was you, press 1. If not, press 2, and I won\'t bother you again.', `/voice/signup/key?call=${call.id}`, 'Nothing was set up. Goodbye.'));
   });
   app.post('/voice/signup/key', async (req: TwilioReq, reply) => {
     if (!verified(req)) return reply.code(403).send('bad signature');
@@ -118,6 +127,7 @@ export async function voiceRoutes(app: FastifyInstance) {
       const status = req.body.CallStatus ?? 'unknown';
       updateCall(call.id, { status, ...(req.body.CallDuration ? { duration_s: Number(req.body.CallDuration) } : {}) });
       if (['no-answer', 'busy', 'failed', 'canceled'].includes(status)) missed(call, status);
+      else if (status === 'completed' && call.purpose === 'check_in') setTimeout(() => void finishCheckIn(call.id), 3000).unref();
       else if (status === 'completed' && call.purpose === 'business') setTimeout(() => void finishBusinessCall(call.id), 3000).unref(); // normally the relay has already reported
     }
     return reply.code(204).send();
@@ -132,7 +142,7 @@ export async function voiceRoutes(app: FastifyInstance) {
     if (call?.user_id && req.body.SessionStatus === 'failed' && !over.includes(call.status) && !(JSON.parse(call.transcript_json) as { role: string }[]).some((l) => l.role === 'user')) {
       const first = run('INSERT OR IGNORE INTO kv (key, value) VALUES (?, ?)', `call-retry:${call.id}`, req.body.ErrorCode ?? '').changes === 1;
       console.error(`[voice] relay failed (${req.body.ErrorCode ?? 'no code'})${first ? '; continuing in English' : ''}`);
-      if (first) return xml(reply, conversationRelayTwiml({ plain: true, greeting: greetingFor(call), assistant: getUser(call.user_id!)!.assistant_name, params: { pass: issueRelayPass(call.id) } }));
+      if (first) return xml(reply, conversationRelayTwiml({ plain: true, greeting: (call.purpose === 'check_in' && (await checkInGreeting(call, true))?.greeting) || greetingFor(call), assistant: getUser(call.user_id!)!.assistant_name, params: { pass: issueRelayPass(call.id) } }));
     }
     // The call ends here. Twilio's own report may come later or never, and until then kerr would think they are still talking and not ring.
     if (call && !over.includes(call.status)) updateCall(call.id, { status: 'completed' });

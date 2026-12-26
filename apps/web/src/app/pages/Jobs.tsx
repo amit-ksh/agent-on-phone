@@ -14,7 +14,7 @@ const GROUPS: Array<{ id: Job['group']; title: string; icon: ReactNode; tone?: '
 ];
 const FAILED = "Didn't work";
 const groupOf = (j: Job) => { const g = GROUPS.find((x) => x.id === j.group)!; return j.status === FAILED ? { ...g, icon: <CircleAlert size={18} />, tone: 'danger' as const } : g; };
-const EXAMPLES = ["We're out of milk and eggs", 'Remind me to pay rent on the 1st of every month', 'Every morning at 8, send me what is coming up', 'Help me get a new job as a backend engineer'];
+const EXAMPLES = ["We're out of milk and eggs", 'Remind me to pay rent on the 1st of every month', 'Call Mum every day at 9 and ask how she is', 'Help me get a new job as a backend engineer'];
 const DONE_SHOWN = 6;
 
 const urlFor = (search: URLSearchParams, change: Record<string, string | null>) => {

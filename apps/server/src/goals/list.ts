@@ -3,7 +3,8 @@ import { shownApproval } from '../approvals/dashboard.ts';
 import { cancelApproval, getApproval } from '../approvals/engine.ts';
 import { setTaskStatus, taskEvent } from '../agent/tasks.ts';
 import { openApprovals, saveState } from '../agent/state.ts';
-import { sayTime, sayWhen, zoneOf } from '../core/clock.ts';
+import { sayTimes, zoneLabel } from '../core/checkin.ts';
+import { DEFAULT_TIME, sayTime, sayWhen, zoneOf } from '../core/clock.ts';
 import { ApiError } from '../core/errors.ts';
 import { getUser } from '../core/users.ts';
 import { all, one } from '../db/index.ts';
@@ -54,11 +55,11 @@ function goalView(g: GoalRow, zone: string): JobView {
   return {
     id: g.id, title: g.title, request: g.request, group,
     status: waiting && !over ? 'Needs your yes' : { setting_up: missing ? 'Has a question' : 'Needs an app', running: busy ? 'Working' : 'Scheduled', paused: 'Paused', stopped: 'Stopped', done: 'Done' }[g.status],
-    repeats: plan.when?.type !== 'once', when: plan.when ? sayWhen(plan.when, zone) : `every ${{ hourly: 'hour', daily: 'day', weekly: 'week' }[plan.cadence]}`,
+    repeats: plan.when?.type !== 'once', when: plan.check_in && plan.when?.type === 'every' ? sayTimes({ at: plan.when.at ?? [DEFAULT_TIME], days: plan.when.days, zone_name: plan.check_in.zone ? zoneLabel(plan.check_in.zone, zone) : undefined }) : plan.when ? sayWhen(plan.when, zone) : `every ${{ hourly: 'hour', daily: 'day', weekly: 'week' }[plan.cadence]}`,
     next: g.status === 'running' && g.next_run_at ? sayTime(g.next_run_at, zone) : null, next_at: g.status === 'running' ? g.next_run_at : null,
-    news: g.status === 'setting_up' && missing ? `Needs ${missing} ${missing === 1 ? 'answer' : 'answers'} from you on WhatsApp.` : plan.say && !last ? plan.say : (last && spokenIn(last.result_json)) ?? memoryOf(g).at(-1) ?? null,
+    news: g.status === 'setting_up' && missing ? `Needs ${missing} ${missing === 1 ? 'answer' : 'answers'} from you on WhatsApp.` : plan.check_in && !last && !over ? (plan.check_in.approved ? `On the first call ${plan.check_in.name} presses 1 to agree.` : 'I ring you for one yes that covers all of these calls.') : plan.say && !last ? plan.say : (last && spokenIn(last.result_json)) ?? memoryOf(g).at(-1) ?? null,
     doing: busy ? doingNow(last.id) : null, waiting, source: null, runs: g.runs, at: g.last_run_at ?? g.created_at,
-    actions: over ? [] : [...(g.status === 'running' && !plan.say ? ['run'] : []), ...(g.status === 'running' ? ['pause'] : []), ...(g.status === 'paused' ? ['resume'] : []), 'change', 'stop'],
+    actions: over ? [] : [...(g.status === 'running' && !plan.say && !plan.check_in ? ['run'] : []), ...(g.status === 'running' ? ['pause'] : []), ...(g.status === 'paused' ? ['resume'] : []), 'change', 'stop'],
   };
 }
 
@@ -126,6 +127,7 @@ export async function jobAction(userId: string, id: string, action: string, text
     if (!said) throw new ApiError(422, 'not_changed', "I couldn't make that change. Try saying it another way.");
     return { said };
   }
+  if (action === 'run' && planOf(goal).check_in) throw new ApiError(400, 'bad_action', 'I only phone people at the times you said yes to.');
   if (action === 'run') { if (goal.status !== 'running') throw new ApiError(409, 'not_running', 'Only a job that is on can run now.'); runGoalNow(id); }
   else if (action === 'pause' || action === 'resume' || action === 'stop') setGoalStatus(id, action === 'pause' ? 'paused' : action === 'stop' ? 'stopped' : 'running');
   else throw new ApiError(400, 'bad_action', 'Unknown action.');

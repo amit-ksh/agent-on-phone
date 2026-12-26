@@ -110,8 +110,8 @@ test('by phone: name, yes, then a call back to prove the number', async () => {
   handleRelaySocket(ws as never);
   const tell = async (m: object) => { ws.emit('message', JSON.stringify(m)); await new Promise((ok) => setTimeout(ok, 20)); return ws.sent.at(-1)?.token ?? ''; };
   await tell({ type: 'setup', customParameters: { pass: /name="pass" value="([^"]+)"/.exec(r)![1]! } });
-  assert.match(await tell({ type: 'prompt', voicePrompt: "Hi, I'm Dev." }), /Hi Dev.*Shall I create your account/);
-  assert.match(await tell({ type: 'prompt', voicePrompt: "No, it's Devika." }), /Hi Devika/);
+  assert.match(await tell({ type: 'prompt', voicePrompt: "Hi, I'm Dev." }), /Nice to meet you, Dev!.*Shall I create your account/);
+  assert.match(await tell({ type: 'prompt', voicePrompt: "No, it's Devika." }), /Got it, Devika\./);
   assert.match(await tell({ type: 'prompt', voicePrompt: 'Yes, please.' }), /call you right back/);
   assert.equal(userByPhone(from), undefined);
   await callBack();

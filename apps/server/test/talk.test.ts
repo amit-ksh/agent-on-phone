@@ -88,7 +88,7 @@ test('kerr knows an unfinished sentence, a request to wait, and a goodbye', () =
 test('several things in one go become several tasks, and the call goes on until the user is done', async () => {
   answer = () => ({ say: "Okay, milk and a call to Mom at six.", tasks: [{ prompt: 'Add milk to my shopping list' }, { prompt: 'Remind me to call Mom at 6 PM' }] });
   const c = await phone();
-  assert.match(await c.say('Add milk and remind me to call Mom at six.'), /milk and a call to Mom.*anything else, or shall we end the call\?/);
+  assert.match(await c.say('Add milk and remind me to call Mom at six.'), /milk and a call to Mom.*anything else\?/i);
   assert.deepEqual(newTasks().map((t) => t.prompt), ['Add milk to my shopping list', 'Remind me to call Mom at 6 PM']);
   assert.ok(!c.over());
   answer = () => ({ say: 'Okay, eggs too.', tasks: [{ prompt: 'Add eggs to my shopping list' }] });
@@ -124,7 +124,7 @@ test('an answer that is ready is said on the call, and a question of a task is a
   const [t] = newTasks();
   assert.match(one<{ p: string }>("SELECT payload_json p FROM jobs WHERE kind = 'task.run'")!.p, /"quick":true/);
   assert.ok(tellOnCall(OWNER_ID, t!.id, 'You have the dentist at 4.'));
-  assert.match(c.sent.at(-1)!, /dentist at 4\. Is there anything else/);
+  assert.match(c.sent.at(-1)!, /dentist at 4\. .*anything else/i);
   assert.ok(!tellOnCall(OWNER_ID, 'tsk_other', 'Something else'), 'only things asked on this call');
 
   answer = () => ({ say: 'Okay, a table.', tasks: [{ prompt: 'Book a table' }] });
@@ -161,8 +161,8 @@ test('after an approval kerr asks if there is anything else, and a stray yes app
   const c = await phone('outbound', 'approval', a.id);
   await c.say('Yes');
   c.send({ type: 'prompt', voicePrompt: 'Approve', last: true });
-  for (let i = 0; i < 40 && !/anything else/.test(c.sent.at(-1) ?? ''); i++) await pause(25);
-  assert.match(c.sent.at(-1)!, /^Approved\..*anything else, or shall we end the call/);
+  for (let i = 0; i < 40 && !/anything else/i.test(c.sent.at(-1) ?? ''); i++) await pause(25);
+  assert.match(c.sent.at(-1)!, /^Approved\..*anything else/i);
   assert.equal(getApproval(a.id)!.status, 'approved');
   assert.match(await c.say('Yes'), /What do you need/);
   assert.match(await c.say('Goodbye'), /Goodbye/);
@@ -205,7 +205,7 @@ test('results are said one after another, and "anything else" is asked once, aft
   assert.ok(tellOnCall(OWNER_ID, milk!.id, 'Milk is on your list.'));
   assert.equal(c.sent.at(-1), 'Milk is on your list.');
   tellOnCall(OWNER_ID, look!.id, 'The dentist at 4.');
-  assert.match(c.sent.at(-1)!, /dentist at 4\. Is there anything else/);
+  assert.match(c.sent.at(-1)!, /dentist at 4\. .*anything else/i);
   run("UPDATE tasks SET status = 'done'");
   assert.equal(await c.say("No, that's all"), 'Okay. Goodbye!', 'nothing is promised when nothing is left');
   c.hangUp();

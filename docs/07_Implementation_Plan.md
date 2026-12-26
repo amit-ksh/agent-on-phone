@@ -112,7 +112,7 @@ Deadline **Mon Jan 25, 2027, 5:00 PM PST**. Record on **Jan 23**; Jan 24-25 are 
 | Finding things to buy, with a link to the shop's checkout | ✅ off by default, 🔜 Shopify id | Tests; a real search for the US and India, two checkouts opened |
 | Locked backups away from the server, and a command to get them back | ✅, 🔜 a bucket | Tests against a stand-in for S3, restore included |
 | Dockerfile, CI, Render blueprint | ✅, 🔜 first deploy | GitHub builds the image on every push |
-| Whole product acted out: 35 scenes of calls, chats, emails and dashboard with the real AI model (`simulate`), or played by hand (`simulate --play`) | ✅, 🔜 the same on a real phone | All scenes pass; see [docs/10](10_Testing_and_Demo.md#acting-it-out-calls-and-chats-without-a-phone) |
+| Whole product acted out: 39 scenes of calls, chats, emails and dashboard with the real AI model (`simulate`), or played by hand (`simulate --play`) | ✅, 🔜 the same on a real phone | All scenes pass; see [docs/10](10_Testing_and_Demo.md#acting-it-out-calls-and-chats-without-a-phone) |
 
 ## Week 2 · Dec 28-Jan 3 · Intake and worker
 - ✅ Intake call polish: several tasks, answers on the call, silence handling.
@@ -161,3 +161,5 @@ Deadline **Mon Jan 25, 2027, 5:00 PM PST**. Record on **Jan 23**; Jan 24-25 are 
 | Joining by WhatsApp, SMS or a call, with no form: name, yes, and a call back for numbers that can be faked | ✅ | 9 tests; not yet tried on a real phone |
 | Many people on one number: sign-in with a phone code, everything per user, ownership checked by the database, daily limits, fair queue | ✅ | 12 tests; two people signed in and out in a real browser, axe 0 |
 | Emails, posts and forms signed with only the user's name | ✅ | 1 test; 3 emails with the real model |
+| Regular calls to family ("call Mum every day at 9 and ask if she took her medicine"): one yes for up to 30 days, Mum presses 1 to agree, one more try after 15 minutes, then the user is told | ✅ | 23 tests; 3 scenes acted out with the real model, one in Hindi; not yet tried on a real phone |
+| Asking for as few apps as possible: uses what is connected, guesses the free one they have, offers both if unsure, "I use Outlook" switches | ✅ | 9 tests; 2 scenes with the real model |

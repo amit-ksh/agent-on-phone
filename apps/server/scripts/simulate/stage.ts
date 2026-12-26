@@ -22,7 +22,7 @@ const real = existsSync(envFile) ? parseEnv(readFileSync(envFile, 'utf8')) : {};
 const AI = /^(LLM_|ANTHROPIC_|OPENAI_|GROQ_)/;
 export const home = mkdtempSync(join(tmpdir(), 'kerr-simulate-'));
 // Windows can't remove a database that is still open, so earlier runs are cleared away by later ones.
-for (const old of readdirSync(tmpdir())) if (old.startsWith('kerr-simulate-') && Date.now() - statSync(join(tmpdir(), old)).mtimeMs > 3600_000) try { rmSync(join(tmpdir(), old), { recursive: true, force: true }); } catch { /* still in use */ }
+for (const old of readdirSync(tmpdir())) if (old.startsWith('kerr-simulate-')) try { if (Date.now() - statSync(join(tmpdir(), old)).mtimeMs > 3600_000) rmSync(join(tmpdir(), old), { recursive: true, force: true }); } catch { /* still in use, or another run was faster */ }
 export const PORT = Number(process.env.SIMULATE_PORT ?? 8791);
 export const BASE = `http://localhost:${PORT}`;
 const PUBLIC = 'https://kerr.invalid';

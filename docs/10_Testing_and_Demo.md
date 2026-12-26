@@ -11,7 +11,7 @@
 Planned: relay state-machine tests with a fake WebSocket (approve, edit-then-approve, cancel, not now, unclear ×3, SMS code wrong/expired/locked, hang-up mid-call → pending); executor tests with a fake AgentMail; worker tests with a fake LLM.
 
 ## Acting it out: calls and chats without a phone
-`pnpm --filter @pah/server simulate` starts the real server on a pretend database and plays 35 scenes against it in one to two minutes: people call and write, agents ask for things, phones ring, and the real AI model answers. Only the model's settings are read from `.env`. Twilio, Gmail, Calendar and AgentMail are played by `scripts/simulate/stage.ts`, and every other connection is refused, so nothing is really called, sent or bought. It costs a little AI usage.
+`pnpm --filter @pah/server simulate` starts the real server on a pretend database and plays 39 scenes against it in one to two minutes: people call and write, agents ask for things, phones ring, and the real AI model answers. Only the model's settings are read from `.env`. Twilio, Gmail, Calendar and AgentMail are played by `scripts/simulate/stage.ts`, and every other connection is refused, so nothing is really called, sent or bought. It costs a little AI usage.
 
 | Command | What it does |
 |---|---|

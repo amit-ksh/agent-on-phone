@@ -15,6 +15,7 @@ import { enqueue, enqueueOnce, registerJob } from '../jobs/queue.ts';
 import { messageUser, nudge } from '../notify/index.ts';
 import { pushUser } from '../notify/push.ts';
 import { chattingNow, holdMessage, isJustOpening, mustNudge, whatsAppOpen } from '../notify/whatsapp.ts';
+import { TO_OTHERS } from '../core/limits.ts';
 import { holdFor } from '../core/quiet.ts';
 import { ASK_ONE, EXACT } from '../core/language.ts';
 import { openOffer } from '../core/chat.ts';
@@ -38,7 +39,8 @@ const CALL_GAP_MS = 2 * HOUR;
 export const waitingApprovals = (userId: string) => all<ApprovalRow>(
   "SELECT * FROM approvals WHERE user_id = ? AND status = 'pending' AND expires_at > ? ORDER BY created_at", userId, now());
 
-const isGoalItem = (a: ApprovalRow) => !!one("SELECT 1 FROM goal_links WHERE kind = 'approval' AND ref_id = ?", a.id);
+/** Prepared by a job on its own. Regular calls are asked for when the user has just set them up, so those may ring. */
+const isGoalItem = (a: ApprovalRow) => effectiveAction(a).type !== 'check_in_calls' && !!one("SELECT 1 FROM goal_links WHERE kind = 'approval' AND ref_id = ?", a.id);
 /** The user said it can't wait. */
 const userUrgent = (a: ApprovalRow) => !!one('SELECT 1 FROM tasks WHERE id = ? AND urgent = 1', a.task_id);
 const isUrgent = (a: ApprovalRow) => Date.parse(a.expires_at) - Date.parse(a.created_at) <= 15 * 60_000 || userUrgent(a);
@@ -74,7 +76,7 @@ const autoCalls = (userId: string) => (JSON.parse(one<{ value: string }>('SELECT
 const autoCallsLeft = (userId: string) => { const c = autoCalls(userId); return c.length < CALLS_PER_DAY && (c.at(-1) ?? 0) < Date.now() - CALL_GAP_MS; };
 
 function onACall(userId: string) {
-  return !!one("SELECT 1 FROM calls WHERE user_id = ? AND created_at > ? AND purpose != 'business' AND status IN ('initiated','queued','ringing','answered','in-progress')", userId, new Date(Date.now() - 10 * 60_000).toISOString());
+  return !!one(`SELECT 1 FROM calls WHERE user_id = ? AND created_at > ? AND NOT ${TO_OTHERS} AND status IN ('initiated','queued','ringing','answered','in-progress')`, userId, new Date(Date.now() - 10 * 60_000).toISOString());
 }
 
 /* ── Asking by message ──────────────────────────────────── */
@@ -149,6 +151,8 @@ export async function reachOut(userId: string, o: { lead?: string; by?: 'message
     urgent: fresh.some(isUrgent), highRisk: fresh.some((a) => a.tier === 'high'), onlyGoals: fresh.every(isGoalItem), autoCallsLeft: autoCallsLeft(userId), chatting: chattingNow(userId),
   });
   if (route === 'call') {
+    // They are talking with kerr right now, and this can only be settled on another call: it rings when they hang up.
+    if (!o.lead && !fresh.some(isUrgent) && fresh.every((a) => a.tier === 'high') && onACall(userId)) { enqueueOnce('reach.ask', { userId }, { delaySeconds: 5 }); return; }
     if (o.lead) await messageUser(userId, `kerr: ${o.lead}`.slice(0, 1200)).catch(() => {});
     if (await ring(userId)) return;
   }

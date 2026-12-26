@@ -12,8 +12,8 @@ import { afterGoalRun, answersOf, createGoal, goalForTask, linkApproval, memoryO
 import { activeConnections } from '../integrations/tools.ts';
 import { enqueue } from '../jobs/queue.ts';
 import { messageUser } from '../notify/index.ts';
-import { askOnCall } from '../voice/live.ts';
-import { applyControls, REMIND_ME, triage, type Triage } from '../orchestrator/triage.ts';
+import { askOnCall, onLiveCall } from '../voice/live.ts';
+import { applyControls, REGULAR_CALL, REMIND_ME, triage, type Triage } from '../orchestrator/triage.ts';
 import { findRecipe, FORWARDED, worthLearning, type Recipe } from '../recipes/index.ts';
 import { chatBefore, followUpContext } from './context.ts';
 import { outcomes, readState, saveState } from './state.ts';
@@ -27,7 +27,7 @@ import { ASKED, askAboutTask, getTask, setTaskStatus, taskEvent } from './tasks.
 const SYSTEM = (j: Job, files: string, recipe?: Recipe) => `You are the background worker for kerr, working for ${j.user.name}.
 Do the task with the tools. Find out what you need first, then either act or finish with a report.
 ${j.connected.length ? `Connected apps: ${j.connected.join(', ')}. Prefer them: find_app_tools, then use_app. To email someone, use propose_email: it sends from the user's own Gmail or Outlook after they approve.` : 'No apps are connected yet; to email someone use propose_email (the user will be sent a link to connect their email).'}
-${j.goal ? '' : `Not connected: ${APP_CATALOGUE.filter((a) => !j.connected.includes(a.toolkit)).map((a) => a.toolkit).join(', ')}. If the task needs one of these, call connect_app at once; don't look for it in other apps.`}
+${j.goal ? '' : `Not connected: ${APP_CATALOGUE.filter((a) => !j.connected.includes(a.toolkit)).map((a) => a.toolkit).join(', ')}. You keep lists, notes, dates, bills and reminders yourself, so those never need an app. Their email does, and so does anything about their day, meetings or free time: what you remember is not their calendar. If the task needs one of these, call connect_app at once, for the app the user named or else the plainest one that does the job; never ask for a second app that does what a connected one already does, and never for one they would have to pay for.`}
 You remember things for the user: their shopping list, bills, subscriptions, people, dates, parcels and places. Use recall when the task is about those, and remember when they tell you something worth keeping. Only save what the user said or what a tool really showed.
 ${j.goal ? goalBrief(j.goal) : `Actions that need approval (use_app when it changes something, propose_email, fill_form, propose_call): make the ones that don't depend on each other together, in one turn. You then stop until the user decides. If something is left to do after that, say what in "then", and you will carry on with the result.`}
 You can't pay bills, move money, or log in to the user's accounts on websites. If the task needs that, don't ask for payment or login details: say so, and give the link or the one step they have to do.
@@ -129,6 +129,7 @@ export async function runTask(taskId: string, quick = false) {
     const request = means ?? task.prompt;
     const reminder = t.goal && REMIND_ME.test(request);
     let plan = t.goal ? await planGoal(request, user, recipe, reminder).catch(() => null) : null;
+    if (!plan && t.goal && REGULAR_CALL.test(request)) plan = await planGoal(request, user, recipe).catch(() => null);
     if (!plan && reminder) {
       plan = await planGoal(request, user, recipe, true).catch(() => null);
       // Never "I'll remind you" without a reminder that is really booked.
@@ -140,7 +141,16 @@ export async function runTask(taskId: string, quick = false) {
       }
     }
     if (plan) {
-      const g = await createGoal(user.id, request, plan);
+      let next = '';
+      const g = await createGoal(user.id, request, plan, plan.check_in ? (text) => { next = text; } : undefined);
+      if (plan.check_in) {
+        // What happens now is said where they asked: on the call they are on, or in the chat.
+        const spoken = next || `To phone ${plan.check_in.name} I still need something from you. I've sent you a message about it.`;
+        taskEvent(taskId, 'result', spoken, { goal_id: g.id });
+        setTaskStatus(taskId, 'done', { spoken, goal_id: g.id });
+        if (next || onLiveCall(user.id)) return { deliver: 'sms', spoken, details: '' };
+        return;
+      }
       const spoken = g.status === 'setting_up' ? `I've set up "${g.title}". I'll message you for what I need first.` : `I've set up "${g.title}"${plan.when ? `, ${sayWhen(plan.when, zoneOf(user))}` : ''}.`;
       taskEvent(taskId, 'result', spoken, { goal_id: g.id });
       setTaskStatus(taskId, 'done', { spoken, goal_id: g.id });

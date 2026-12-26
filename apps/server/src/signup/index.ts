@@ -97,7 +97,7 @@ export async function handleStranger(m: { phone: string; text: string; channel: 
     // WhatsApp shares the name people chose there, which saves a question.
     const name = cleanName(m.profileName ?? '');
     s = beginSignup(m.phone, m.channel, { language: languageOf(text), request: isRequest(text) ? text : null, ...(name ? { name, step: 'agree' } : {}) });
-    if (!s) return say("Hi, this is kerr, an AI assistant. I can't take new people right now. Please try again another day.");
+    if (!s) return say("Hi, I'm kerr, an AI assistant. Sorry, I can't take new people right now. Please try again another day.");
     const hi = `Hi! ${WHAT}\n\n${s.request ? "I'll start on that as soon as you have an account. It takes a minute, with no app or password." : "Let's set you up. It takes a minute, with no app or password."}`;
     return say(name ? `${hi}\n\n${terms(name)}\n\nWant another name? Just tell me.` : `${hi}\n\nWhat's your name?`);
   }
@@ -161,6 +161,9 @@ export function startRequest(user: User, s: Signup): boolean {
 export function block(phone: string, channel: SignupChannel) {
   run("INSERT INTO signups (phone, channel, step) VALUES (?,?,'blocked') ON CONFLICT (phone) DO UPDATE SET step = 'blocked', name = NULL, request = NULL, timezone = NULL, agreed_at = NULL", phone, channel);
 }
+
+/** Someone who asked not to be contacted changed their mind. Only from WhatsApp, where the sender is proven. */
+export const unblock = (phone: string) => run("DELETE FROM signups WHERE phone = ? AND step = 'blocked'", phone).changes > 0;
 
 /* ── Proving a number by calling it ─────────────────────── */
 

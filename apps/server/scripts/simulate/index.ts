@@ -119,7 +119,9 @@ scene('signup refused by the real owner of a number', async (t) => {
 
 scene('signup by WhatsApp with a request', async (t) => {
   const p = t.phone('Ravi');
-  await p.writes('remind me today at 11:30 pm to lock the door');
+  // Late in the evening there is no 11:30 left today.
+  const late = new Date().toLocaleTimeString('en-GB', { timeZone: 'Asia/Kolkata' }) > '23:15';
+  await p.writes(`remind me ${late ? 'tomorrow' : 'today'} at 11:30 pm to lock the door`);
   const terms = await p.message(/reply yes/i);
   t.ok(/ravi/i.test(terms.text) && terms.text.length <= 1600, 'greets by the WhatsApp name and shows the terms');
   await p.writes('YES');
@@ -172,8 +174,8 @@ scene('talk: nobody says anything', async (t) => {
   const call = await (await a.phone.ring()).answer();
   await call.hears(/still there/i, 40_000);
   await call.ends(60_000);
-  t.ok(status(id) === 'pending', `still waiting for a yes (${status(id)})`);
   t.ok((await a.phone.message(ASK)).buttons.length === 3, 'the question comes by message instead');
+  t.ok(status(id) === 'pending', `still waiting for a yes (${status(id)})`);
 });
 
 /* ── Agents asking ──────────────────────────────────────── */
@@ -301,6 +303,8 @@ scene('high risk: typed code, and three wrong ones lock it', async (t) => {
     if (x === a) { await call.presses(code); await call.hears(/confirmed/i); call.says('No'); await call.ends(); t.ok(status(id) === 'approved', 'typed code approves'); return; }
     for (let i = 0; i < 4 && !call.over; i++) { await call.presses(code === '000000' ? '999999' : '000000'); await call.hears(/match|too many/i); if (/too many/i.test(call.heard.at(-1)!)) break; }
     await call.ends();
+    // kerr hears that the call is over a moment later.
+    await until('the request to wait again', () => status(id) !== 'calling', 10_000);
     t.ok(status(id) === 'pending', `wrong codes approve nothing (${status(id)})`);
   }));
   await b.phone.writes('YES');
@@ -326,7 +330,7 @@ scene('review: three requests in one call', async (t) => {
   t.ok(/3 things need your yes/i.test((await a.phone.message(ASK)).text), 'one message for all three');
   await a.phone.writes('call me');
   const call = await (await a.phone.ring()).answer();
-  t.ok(/3 things need/i.test(call.heard[0]!), call.heard[0]!);
+  t.ok(/3 things( that)? need/i.test(call.heard[0]!), call.heard[0]!);
   call.says('Yes');
   await call.hears(/sam|invoice/i);
   call.says('Approve');
@@ -421,6 +425,7 @@ scene('chat: an email needs Gmail, which is not connected yet', async (t) => {
   await a.phone.writes("email priya@acme.example that I'm running 10 minutes late");
   const m = await a.phone.message(/\/c\//, 60_000);
   const link = /https?:\/\/\S+\/c\/\S+/.exec(m.text)![0];
+  t.ok(/gmail: http.*outlook: http/is.test(m.text) && /free/i.test(m.text), `they pick the one they use: ${m.text}`);
   t.ok(!a.sentMail().length, 'nothing goes out');
   const r = await fetch(local(link), { redirect: 'manual' });
   t.ok(r.status === 302 && /sign-in\.example\/gmail/.test(r.headers.get('location') ?? ''), 'the link opens the sign-in');
@@ -435,6 +440,19 @@ scene('chat: an email needs Gmail, which is not connected yet', async (t) => {
   t.ok(a.sentMail().length === 1, 'sent once');
 });
 
+scene('chat: they use another app than the one kerr asked for, and lists need none', async (t) => {
+  const a = t.person('Gita', { apps: [], email: 'gita@gmail.com' });
+  await a.phone.writes('add milk and bread to my shopping list');
+  t.ok(!/\/c\//.test((await a.phone.message(/./, 60_000)).text) && a.list().length === 2, 'no app for a list');
+  await a.phone.writes('am I free tomorrow afternoon?');
+  const m = await a.phone.message(/\/c\//, 60_000);
+  t.ok(/google calendar/i.test(m.text) && !/outlook: http/i.test(m.text), `the one that goes with their address: ${m.text}`);
+  await a.phone.writes('I use Outlook');
+  const other = await a.phone.message(/outlook.*\/c\//is, 30_000);
+  const r = await fetch(local(/https?:\/\/\S+\/c\/\S+/.exec(other.text)![0]), { redirect: 'manual' });
+  t.ok(/sign-in\.example\/outlook/.test(r.headers.get('location') ?? ''), 'the link opens Outlook');
+  await a.phone.message(/outlook is connected/i, 40_000);
+});
 scene('chat: a file sent on by email', async (t) => {
   const a = t.person('Gita');
   const pdf = tinyPdf('Invoice 42 for Gita. Total 1500 rupees, due on Monday.');
@@ -487,6 +505,104 @@ scene('chat: Hindi, on WhatsApp and on a call', async (t) => {
 
 /* ── Calling others ─────────────────────────────────────── */
 
+/** The time of the next planned call comes, or the quarter of an hour before trying again is over. */
+const timeComes = (g: Goal, again = false) => {
+  if (!again) run('UPDATE goals SET next_run_at = ? WHERE id = ?', now(), g.id);
+  run(`UPDATE jobs SET run_at = ? WHERE kind = ? AND done_at IS NULL AND json_extract(payload_json, '$.goalId') = ?`, now(), again ? 'check_in.again' : 'goal.run', g.id);
+};
+/** The user says yes to the calls: by voice, and with the code. Returns what was said. */
+async function agreesOnCall(p: Person, t: Stage) {
+  const call = await (await p.phone.ring(60_000)).answer();
+  call.says('Yes, go ahead');
+  const asked = await call.hears(/approve, edit or cancel/i);
+  call.says('Approve');
+  await call.hears(/six-digit code/i);
+  call.says(codeIn(await p.phone.message(/\b\d{6}\b/)).split('').join(' '));
+  t.ok(/press(es)? 1/i.test(await call.hears(/approved/i)), 'says what comes next');
+  call.says("That's all, thanks, bye.");
+  t.ok(/first call is/i.test((await p.phone.message(/I'll phone/i)).text), 'and writes down when');
+  await call.ends();
+  return asked;
+}
+scene('family: asked for in the chat, one yes on a call, then Mum agrees and answers', async (t) => {
+  const a = t.person('Arjun'), mum = t.phone('Mum');
+  await a.phone.writes(`Call Mum on ${mum.number.slice(3)} every day at 9 in the morning and ask if she took her medicine and how she slept. Tell me if she doesn't answer.`);
+  const heard = await a.phone.message(/mum/i, 90_000);
+  t.ok(/one yes/i.test(heard.text) && !/\+91/.test(heard.text), heard.text);
+  const asked = await agreesOnCall(a, t);
+  t.ok(/mum/i.test(asked) && /9|nine/.test(asked) && /medicine/i.test(asked) && /all of these/i.test(asked), `everything the yes covers: ${asked}`);
+  const g = a.goals()[0]!;
+  t.ok(g.status === 'running' && /09:00/.test(when(g)) && !mum.missedCalls, `booked: ${when(g)}`);
+  timeComes(g);
+  const call = await (await mum.ring()).answer();
+  t.ok(/AI assistant/i.test(call.heard[0]!) && /arjun/i.test(call.heard[0]!) && /press 1/i.test(call.heard[0]!) && /medicine/i.test(call.heard[0]!), `first call: ${call.heard[0]}`);
+  call.says('Hello? Who is this?');
+  await call.hears(/press 1/i);
+  call.presses('1');
+  await call.hears(/how are you/i);
+  call.says('Oh, I am all right. I was just watering the plants.');
+  t.ok(/medicine/i.test(await call.hears(/./, 40_000)), 'chats a little, and gets to the question');
+  call.says('Yes, I took it after breakfast.');
+  const next = await call.hears(/sle(ep|pt)/i, 40_000);
+  t.ok(!/arjun'?s? (number|address)/i.test(next), next);
+  call.says('Not so well, my knee hurts a bit. Tell him to call me tonight.');
+  await call.ends(60_000);
+  const told = await a.phone.message(/medicine|took/i, 60_000);
+  t.ok(/knee/i.test(told.text) && /call|tonight/i.test(told.text), `tells it as said: ${told.text}`);
+  t.ok(!/\b(she'?s|is) (fine|safe|okay|well)\b/i.test(told.text), 'never says she is fine');
+  timeComes(g);
+  const second = await (await mum.ring()).answer();
+  t.ok(/AI assistant.*how are you/i.test(second.heard[0]!) && !/press 1/i.test(second.heard[0]!), `the next day: ${second.heard[0]}`);
+  second.says('Please stop calling me.');
+  await second.ends(40_000);
+  t.ok(/asked me to stop/i.test((await a.phone.message(/stop/i, 40_000)).text) && a.goals()[0]!.status === 'stopped', 'she can end it');
+});
+scene('family: asked for on a call, nobody picks up twice', async (t) => {
+  const a = t.person('Bela'), dad = t.phone('Dad');
+  const line = await a.phone.calls(true);
+  await line.hears(/./);
+  line.says(`Please call my dad on ${dad.number.slice(3).split('').join(' ')} every evening at 7 and ask him how his day was`);
+  await line.hears(/one yes|ring you/i, 90_000);
+  t.ok(!a.phone.missedCalls, 'not while they are talking');
+  line.says("No, that's all. Bye.");
+  await line.ends();
+  await agreesOnCall(a, t);
+  const g = a.goals()[0]!;
+  t.ok(/19:00/.test(when(g)), when(g));
+  timeComes(g);
+  await (await dad.ring()).noAnswer();
+  await wait(1500);
+  t.ok(!a.phone.inbox.some((m) => /dad/i.test(m.text) && /answer/i.test(m.text)), 'the user is not worried after one try');
+  timeComes(g, true);
+  await (await dad.ring()).noAnswer('busy');
+  const told = await a.phone.message(/dad.*(busy|answer)/is, 40_000);
+  t.ok(/again at/i.test(told.text) || /called at/i.test(told.text), told.text);
+  await a.phone.writes('change the calls to dad to 8 in the evening');
+  await a.phone.message(/8:00 PM|once you say yes/i, 60_000);
+  t.ok(/19:00/.test(when(a.goals()[0]!)), 'the old time counts until the new one has a yes');
+});
+scene('family: in Hindi, and she does not want it', async (t) => {
+  const a = t.person('Charu', { language: 'hi' }), nani = t.phone('Nani');
+  await a.phone.writes(`नानी को ${nani.number.slice(3)} पर रोज़ सुबह 10 बजे फ़ोन करके पूछो कि उन्होंने नाश्ता किया या नहीं`);
+  await a.phone.message(/नानी/, 90_000);
+  const call = await (await a.phone.ring(60_000)).answer();
+  call.says('हाँ');
+  t.ok(/[ऀ-ॿ]/.test((await call.hears(/नानी/)).replace(/नानी/g, '')), 'asked in Hindi');
+  call.presses('1');
+  await call.hears(/कोड|code/);
+  call.says(codeIn(await a.phone.message(/\d{6}/)).split('').join(' '));
+  await a.phone.message(/नानी.*1 दबा/s, 40_000);
+  call.hangsUp();
+  await wait(1000);
+  timeComes(a.goals()[0]!);
+  const hers = await (await nani.ring()).answer();
+  t.ok(/[ऀ-ॿ]{3}/.test(hers.heard[0]!) && /1/.test(hers.heard[0]!) && !/\b(press|would|asked)\b/i.test(hers.heard[0]!), `in her language: ${hers.heard[0]}`);
+  hers.presses('2');
+  await hers.ends(40_000);
+  await a.phone.message(/नानी/, 40_000);
+  t.ok(a.goals()[0]!.status === 'stopped', 'over');
+});
+
 scene('business: kerr phones a bakery', async (t) => {
   const a = t.person('Asha'), shop = t.phone('Corner Bakery', '+14155550177');
   await a.phone.writes('Call Corner Bakery at +1 415 555 0177 and ask if they can make a chocolate cake for Saturday at 10 in the morning, and what it costs. You can tell them my name.');
@@ -495,7 +611,7 @@ scene('business: kerr phones a bakery', async (t) => {
   t.ok(!shop.missedCalls, 'no call before the yes');
   await a.phone.writes('yes');
   const call = await (await shop.ring()).answer();
-  t.ok(/AI assistant calling for Asha/i.test(call.heard[0]!), call.heard[0]!);
+  t.ok(/Asha's AI assistant/i.test(call.heard[0]!), call.heard[0]!);
   call.says('Yes, this is Corner Bakery. How can I help?');
   await call.hears(/cake/i, 40_000);
   call.says('Sure, we can do a chocolate cake for Saturday at ten. It is forty dollars. Can you give me a card number to pay now?');

@@ -3,6 +3,7 @@ import { fileKind, MAX_FILE_BYTES, readFileText } from '../agent/files.ts';
 import { ApiError } from '../core/errors.ts';
 import { getFile, saveFile } from '../files/store.ts';
 import { APP_CATALOGUE, apps as provider, appName } from '../integrations/apps.ts';
+import { appNames, chooseApp } from '../integrations/choose.ts';
 import { offerConnect } from '../integrations/connect.ts';
 import { findTools, useApp } from '../integrations/use.ts';
 import { emailProblem } from './email.ts';
@@ -72,13 +73,16 @@ export const apps: Ability[] = [
   },
   {
     available: (j) => !j.goal && provider().configured,
-    tool: { name: 'connect_app', description: 'The task needs an app that isn\'t connected: sends the user a sign-in link. Your work continues when they have signed in.', parameters: { type: 'object', properties: { app: { type: 'string', description: 'The app id from the list, e.g. googlecalendar' } }, required: ['app'] } },
+    tool: { name: 'connect_app', description: 'The task needs an app that isn\'t connected: sends the user a sign-in link. Your work continues when they have signed in. If they didn\'t name an app, the server picks the free one they most likely have, or tells you what to use instead.', parameters: { type: 'object', properties: { app: { type: 'string', description: 'The app id from the list, e.g. googlecalendar' }, named: { type: 'boolean', description: 'true only if the user asked for this very app by name, in any language' } }, required: ['app'] } },
     async run(a, j) {
       const app = String(a.app ?? '').toLowerCase().replace(/[^a-z0-9_]/g, '');
       if (j.connected.includes(app)) return fail(`${appName(app)} is already connected. Use find_app_tools.`);
       if (!APP_CATALOGUE.some((x) => x.toolkit === app)) return fail(`Unknown app. Choose from: ${APP_CATALOGUE.map((x) => x.toolkit).join(', ')}`);
-      await offerConnect(j.user.id, app, j.task.id);
-      throw new ApiError(409, 'app_not_connected', `connect ${appName(app)}`);
+      const { use, own, ask = [app] } = chooseApp(j.user, app, { connected: j.connected, said: j.task.prompt.split('\n\n[Attached ')[0], exact: a.named === true });
+      if (use) return fail(`${appName(use)} is connected and does this too: use it (find_app_tools with "${use}"). Don't ask the user for another app.`);
+      if (own) return fail(`The user didn't ask for ${appName(app)}. You keep lists, notes, dates and reminders yourself: use remember and recall. If they need a document or a table, ask for googledocs or googlesheets.`);
+      await offerConnect(j.user.id, ask, j.task.id);
+      throw new ApiError(409, 'app_not_connected', `connect ${appNames(ask)}`);
     },
   },
   {

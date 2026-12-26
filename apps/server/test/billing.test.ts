@@ -163,7 +163,7 @@ test('someone can pay during a call, and hears it once Paddle says so', async ()
   pay();
   run("UPDATE jobs SET run_at = ? WHERE kind = 'billing.check'", now());
   await drainJobs(['billing.check']);
-  assert.match(c.sent.at(-1)!, /you're on Pro now, free for 14 days and then \$12 a month.*anything else/);
+  assert.match(c.sent.at(-1)!, /you're on Pro now, free for 14 days and then \$12 a month.*anything else/i);
   assert.match(await c.say('No thanks'), /^Okay\. Goodbye!$/);
   c.hangUp();
 });

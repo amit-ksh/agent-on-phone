@@ -39,9 +39,10 @@ export async function issueReceipt(c: { userId: string; agentId: string | null; 
     .sign(k.privateKey);
 }
 
-export async function verifyReceipt(token: string, expectedHash: string) {
+/** `standing`: a yes that counts for weeks (regular calls). The server's address may change meanwhile; its key doesn't. */
+export async function verifyReceipt(token: string, expectedHash: string, o: { standing?: boolean } = {}) {
   const k = await loadKeys();
-  const { payload } = await jwtVerify(token, await importJWK(k.publicJwk, 'ES256'), { issuer: issuer() });
+  const { payload } = await jwtVerify(token, await importJWK(k.publicJwk, 'ES256'), o.standing ? {} : { issuer: issuer() });
   if (payload.action_hash !== expectedHash) throw new Error('receipt does not match this action');
   return payload;
 }

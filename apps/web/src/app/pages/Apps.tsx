@@ -22,6 +22,11 @@ export default function Apps() {
     return [...new Set(rest.map((a) => a.group))].map((g) => [g, rest.filter((a) => a.group === g)] as const);
   }, [apps, dq]);
 
+  const suggested = apps?.filter((a) => a.why && !a.connected) ?? [];
+  // Most people need one or two. The rest is there for those who already use them.
+  const [more, setMore] = useState(false);
+  const showAll = more || !!dq;
+
   const start = async (via: 'browser' | 'sms' | 'whatsapp') => {
     if (!connecting) return;
     const app = connecting;
@@ -38,7 +43,7 @@ export default function Apps() {
 
   return (
     <div className="page">
-      <PageHeader title="Apps" lead="Apps your agents can use for you. Reading runs on its own; sending, changing or deleting always waits for your yes."
+      <PageHeader title="Apps" lead="One or two are enough. Lists, notes, reminders and calls need no app. Reading runs on its own; sending, changing or deleting always waits for your yes."
         actions={<div className="input-group" style={{ minWidth: 240 }}><Search size={16} aria-hidden="true" color="var(--ink-3)" /><Input type="search" placeholder="Search apps" aria-label="Search apps" value={q} onChange={(e) => setQ(e.target.value)} /></div>} />
 
       <Card tone="warm" className="row" style={{ flexWrap: 'nowrap', alignItems: 'flex-start' }}>
@@ -67,15 +72,25 @@ export default function Apps() {
               </StaggerItem>
             ))}
           </Stagger>
-        ) : <Empty title="No apps connected yet">Connect Gmail or Calendar to let your assistant act for you.</Empty>}</Load>
+        ) : <Empty title="No apps connected yet">kerr works without any. When something needs one, it asks you and sends the link.</Empty>}</Load>
       </section>
 
+      {!dq && suggested.length > 0 && (
+        <section aria-labelledby="suggested-h" className="stack">
+          <h2 className="h4" id="suggested-h">{connected.length ? 'Goes well with it' : suggested.length > 1 ? 'Start with the one you use' : 'Start with this'}</h2>
+          <div className="grid">{suggested.map((a) => <AppTile key={a.slug} slug={a.slug} name={a.name} connected={false} sub={sub(a) ?? a.why} busy={!!a.pendingLink} onConnect={() => setConnecting(a)} />)}</div>
+        </section>
+      )}
+
+      {apps && !dq && <div><Button variant="ghost" aria-expanded={more} aria-controls="more-apps" onClick={() => setMore(!more)}>{more ? 'Hide other apps' : 'I use another app'}</Button></div>}
+      <div id="more-apps" className="stack" hidden={!showAll} style={showAll ? { ['--gap' as string]: 'var(--s-6)' } : { display: 'none' }}>
       {groups.map(([g, list]) => (
         <section key={g} aria-labelledby={`g-${g}`} className="stack">
           <h2 className="h4" id={`g-${g}`}>{g}</h2>
           <div className="grid">{list.map((a) => <AppTile key={a.slug} slug={a.slug} name={a.name} connected={false} sub={sub(a)} busy={!!a.pendingLink} onConnect={() => setConnecting(a)} />)}</div>
         </section>
       ))}
+      </div>
       {apps && dq && groups.length === 0 && <Empty title="No apps match">Try another name.</Empty>}
 
       <Dialog open={!!connecting} onOpenChange={(o) => !o && setConnecting(null)} title={connecting ? `Connect ${connecting.name}` : 'Connect'}

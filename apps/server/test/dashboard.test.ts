@@ -102,7 +102,7 @@ test('the assistant answers to the name the user chose, and unspeakable names ar
 
   const id = recordCall({ direction: 'outbound', purpose: 'test', userId: OWNER_ID });
   const twiml = (await app.inject({ method: 'POST', url: `/voice/outbound?call=${id}`, payload: 'AnsweredBy=human', headers: { 'content-type': 'application/x-www-form-urlencoded' } })).body;
-  assert.match(twiml, /this is Aria, your AI assistant from kerr/);
+  assert.match(twiml, /it(&apos;|&#39;|')s Aria, your AI assistant from kerr/);
   assert.match(twiml, /hints="[^"]*Aria"/);
   assert.match((await handleUserMessage(OWNER_ID, 'Hey Aria, status', [], 'whatsapp'))!, /no active goals/);
   await app.close();

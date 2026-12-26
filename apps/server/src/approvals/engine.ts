@@ -5,13 +5,16 @@ import { config } from '../config.ts';
 import { bus } from '../events.ts';
 import { enqueue, enqueueOnce } from '../jobs/queue.ts';
 import { issueReceipt } from '../core/receipts.ts';
-import { getUser } from '../core/users.ts';
+import { checkInProblem } from '../core/checkin.ts';
+import { toUtc } from '../core/clock.ts';
+import { getUser, type User } from '../core/users.ts';
 import type { AgentPolicy } from '../core/apikeys.ts';
 import { checkRules, rulesOf } from '../core/rules.ts';
 import { codeToPhone, messageUser } from '../notify/index.ts';
 import { whatsAppOpen } from '../notify/whatsapp.ts';
 import { withFiles } from '../files/store.ts';
 import { connectedMailApp } from '../executors/email.ts';
+import { chooseApp } from '../integrations/choose.ts';
 import { offerConnect } from '../integrations/connect.ts';
 import { ApiError } from '../core/errors.ts';
 import { prepareToolCall } from '../integrations/tools.ts';
@@ -32,6 +35,12 @@ export const effectiveAction = (a: ApprovalRow): Action => JSON.parse(a.edited_a
 function knownRecipients(userId: string) {
   const rows = all<{ counterparty: string }>("SELECT DISTINCT lower(counterparty) counterparty FROM messages WHERE user_id = ? AND channel = 'email' AND direction = 'outbound'", userId);
   return new Set(rows.map((r) => r.counterparty));
+}
+
+/** What one yes may cover when it is for many calls, checked again after every change. */
+function checkCalls(user: User, action: Action) {
+  const why = action.type === 'check_in_calls' ? checkInProblem(user, action.payload) : null;
+  if (why) throw new ApiError(422, 'not_allowed', why);
 }
 
 function enforcePolicy(action: Action, policy: AgentPolicy | undefined) {
@@ -57,7 +66,8 @@ async function requireConnectedApp(userId: string, action: Action, taskId?: stri
     }
   } catch (e) {
     if (e instanceof ApiError && e.code === 'app_not_connected') {
-      await offerConnect(userId, action.type === 'tool_call' ? action.payload.toolkit : 'gmail', taskId).catch(() => null);
+      // An agent's tool belongs to one app. An email can go from whichever they use.
+      await offerConnect(userId, action.type === 'tool_call' ? action.payload.toolkit : chooseApp(getUser(userId)!, 'gmail', { connected: [] }).ask!, taskId).catch(() => null);
     }
     throw e;
   }
@@ -70,6 +80,7 @@ async function requireConnectedApp(userId: string, action: Action, taskId?: stri
  */
 export async function createApproval(input: CreateApprovalRequest & { userId: string; agentId?: string; taskId?: string; policy?: AgentPolicy; inline?: boolean; deferAsk?: boolean; /** The action was built by the server from the live page. */ prepared?: boolean }) {
   if (input.action.type === 'submit_form' && !input.prepared) throw new ApiError(422, 'unsupported', 'forms are prepared by kerr: give it a task with the page address instead');
+  if (input.action.type === 'check_in_calls' && !input.prepared) throw new ApiError(422, 'unsupported', 'regular calls to someone are planned by kerr: give it a task instead');
   if (input.action.type === 'order' && !input.prepared) throw new ApiError(422, 'unsupported', 'orders are prepared by kerr from the store itself: give it a task instead');
   input = { ...input, action: withFiles(input.userId, input.action) };
   if (input.idempotency_key && input.agentId) {
@@ -83,6 +94,7 @@ export async function createApproval(input: CreateApprovalRequest & { userId: st
   const user = getUser(input.userId);
   if (!user) throw new ApiError(404, 'not_found', 'user not found');
   checkRules(rulesOf(user), input.action);
+  checkCalls(user, input.action);
   const toolTags = await requireConnectedApp(user.id, input.action, input.taskId);
   const risk = classifyRisk(input.action, { preset: user.safety_preset, knownRecipients: knownRecipients(user.id), toolTags });
   const id = newId('apr');
@@ -132,6 +144,7 @@ export async function applyEdit(id: string, newAction: Action, channel: 'voice' 
   if (parsed.type === 'tool_call' && current.type === 'tool_call' && (parsed.payload.tool !== current.payload.tool || parsed.payload.toolkit !== current.payload.toolkit)) throw new ApiError(422, 'unsupported', 'an edit cannot change which app or tool runs');
   const user = getUser(a.user_id)!;
   checkRules(rulesOf(user), parsed);
+  checkCalls(user, parsed);
   const toolTags = parsed.type === 'tool_call' ? (await prepareToolCall(user.id, parsed.payload)).meta.tags : undefined;
   const risk = classifyRisk(parsed, { preset: user.safety_preset, knownRecipients: knownRecipients(user.id), toolTags });
   const tier = TIER_RANK[risk.tier] > TIER_RANK[a.tier] ? risk.tier : a.tier;
@@ -164,13 +177,20 @@ export function checkSmsCode(id: string, code: string): 'ok' | 'wrong' | 'expire
   return ok ? 'ok' : a.sms_code_attempts + 1 >= 3 ? 'locked' : 'wrong';
 }
 
+/** A yes is used at once, so its receipt is short. Regular calls are the exception: theirs ends with the last day the user said yes to. */
+function lastsFor(action: Action): number | undefined {
+  if (action.type !== 'check_in_calls') return undefined;
+  const { until, zone } = action.payload;
+  return Math.max(900, Math.ceil((Date.parse(toUtc(until, '23:59', zone)) - Date.now()) / 1000));
+}
+
 /** The only place an approval becomes approved. Called from the outbound call, approvals/dashboard.ts (after a phone code) and WhatsApp answers in orchestrator/. */
 export async function decide(id: string, decision: 'approve' | 'cancel', via: string[]) {
   const a = getApproval(id)!;
   if (decision === 'cancel') return cancelApproval(id, via);
   if (tierNeedsSmsCode(a.tier) && !via.includes('sms')) throw new ApiError(403, 'sms_required', 'high-risk actions need the code');
   const status: ApprovalStatus = a.edited_action_json ? 'edited' : 'approved';
-  const receipt = await issueReceipt({ userId: a.user_id, agentId: a.agent_id, actionHash: a.action_hash, tier: a.tier, approvedVia: via });
+  const receipt = await issueReceipt({ userId: a.user_id, agentId: a.agent_id, actionHash: a.action_hash, tier: a.tier, approvedVia: via, ttlSeconds: lastsFor(effectiveAction(a)) });
   tx(() => { setStatus(id, status); run('UPDATE approvals SET decided_at = ?, confirmed_via_json = ?, receipt = ?, sms_code_hash = NULL WHERE id = ?', now(), JSON.stringify(via), receipt, id); });
   audit({ userId: a.user_id, approvalId: id, actionHash: a.action_hash, event: `approval.${status}`, actor: 'user', channel: via.join('+') });
   enqueue('approval.execute', { approvalId: id, actionHash: a.action_hash });
@@ -186,6 +206,7 @@ export function cancelApproval(id: string, via: string[]) {
 }
 
 function afterDecision(a: ApprovalRow) {
+  toldNo(a);
   if (a.callback_url) enqueue('approval.webhook', { approvalId: a.id }, { maxAttempts: 8 });
   if (a.task_id) enqueue('task.resume', { taskId: a.task_id, approvalId: a.id });
   return getApproval(a.id)!;
@@ -196,9 +217,13 @@ export function expireIfDue(id: string) {
   if (!a || !['pending', 'calling'].includes(a.status) || a.expires_at > now()) return;
   setStatus(id, 'expired');
   audit({ userId: a.user_id, approvalId: id, actionHash: a.action_hash, event: 'approval.expired', actor: 'system' });
+  toldNo(a);
   if (a.callback_url) enqueue('approval.webhook', { approvalId: id }, { maxAttempts: 8 });
   if (a.task_id) enqueue('task.resume', { taskId: a.task_id, approvalId: id });
 }
+
+/** Regular calls that didn't get a yes: the job that asked for them has to know (goals/checkins.ts). */
+const toldNo = (a: ApprovalRow) => { if (effectiveAction(a).type === 'check_in_calls' && ['cancelled', 'expired'].includes(getApproval(a.id)!.status)) enqueue('check_in.decided', { approvalId: a.id }); };
 
 /** Public API shape (docs/04_API_Specification.md). */
 export function approvalView(a: ApprovalRow) {
