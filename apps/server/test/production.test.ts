@@ -326,3 +326,17 @@ test('a real server refuses unsafe settings and says what is half done', () => {
   assert.match(preflight(good).warn.join('\n'), /sandbox/);
   assert.equal(preflight({ ...good, API_KEY_PEPPER: 'dev-pepper', PUBLIC_BASE_URL: 'http://x', DASHBOARD_TOKEN: 'short' }).stop.length, 3);
 });
+
+test('ordinary writes are quick, and the mark that stops a second send waits for the disk', async () => {
+  const { flush, one, runForGood } = await import('../src/db/index.ts');
+  const level = () => (one('PRAGMA synchronous') as { synchronous: number }).synchronous;
+  assert.equal(level(), 1);
+  runForGood("INSERT OR REPLACE INTO kv (key, value) VALUES ('good', '1')");
+  assert.equal(level(), 1, 'back to quick');
+  assert.throws(() => runForGood('INSERT INTO nowhere VALUES (1)'));
+  assert.equal(level(), 1, 'also after a failure');
+  flush();
+  const first = one<{ value: string }>("SELECT value FROM kv WHERE key = 'flushed'")!.value;
+  await new Promise((r) => setTimeout(r, 5)); flush();
+  assert.equal(one<{ value: string }>("SELECT value FROM kv WHERE key = 'flushed'")!.value, first, 'nothing changed, so nothing is written');
+});

@@ -9,3 +9,6 @@ dist/
 .DS_Store
 coverage/
 *.log
+
+# The demo video: recordings, voices and the film
+apps/server/scripts/demo-video/out/

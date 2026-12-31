@@ -49,6 +49,8 @@ const isUrgent = (a: ApprovalRow) => Date.parse(a.expires_at) - Date.parse(a.cre
 export const hold = (approvalId: string) => run('INSERT OR IGNORE INTO kv (key, value) VALUES (?, ?)', `held:${approvalId}`, now());
 const toAsk = (userId: string) => waitingApprovals(userId).filter((a) => !one('SELECT 1 FROM kv WHERE key = ?', `held:${a.id}`));
 
+const wantsCall = (a: ApprovalRow) => !!a.task_id && one<{ deliver: string }>('SELECT deliver FROM tasks WHERE id = ?', a.task_id)?.deliver === 'call';
+
 /* ── Which channel ──────────────────────────────────────── */
 
 export interface RouteInput {
@@ -56,10 +58,12 @@ export interface RouteInput {
   urgent: boolean; highRisk: boolean; onlyGoals: boolean; autoCallsLeft: boolean;
   /** They are writing with Agent-O-Phone this minute. */
   chatting?: boolean;
+  /** "Call me when it's ready." */
+  askedForCall?: boolean;
 }
 export function chooseRoute(r: RouteInput): 'message' | 'call' {
   if (!r.canCall || r.mode === 'never') return 'message';
-  if (r.mode === 'always') return 'call';
+  if (r.mode === 'always' || r.askedForCall) return 'call';
   // Nobody wants to be phoned by the one they are chatting with. If they don't answer there, a call follows soon.
   if (r.urgent) return r.chatting && r.canAnswerByMessage && !r.highRisk ? 'message' : 'call';
   if (r.onlyGoals) return 'message'; // background work never rings on its own
@@ -148,11 +152,11 @@ export async function reachOut(userId: string, o: { lead?: string; by?: 'message
 
   const route = by ?? chooseRoute({
     mode: callMode(user), canCall: canCall(user), canAnswerByMessage: whatsAppOpen(userId) || mustNudge(userId),
-    urgent: fresh.some(isUrgent), highRisk: fresh.some((a) => a.tier === 'high'), onlyGoals: fresh.every(isGoalItem), autoCallsLeft: autoCallsLeft(userId), chatting: chattingNow(userId),
+    urgent: fresh.some(isUrgent), highRisk: fresh.some((a) => a.tier === 'high'), onlyGoals: fresh.every(isGoalItem), autoCallsLeft: autoCallsLeft(userId), chatting: chattingNow(userId), askedForCall: fresh.some(wantsCall),
   });
   if (route === 'call') {
     // They are talking with Agent-O-Phone right now, and this can only be settled on another call: it rings when they hang up.
-    if (!o.lead && !fresh.some(isUrgent) && fresh.every((a) => a.tier === 'high') && onACall(userId)) { enqueueOnce('reach.ask', { userId }, { delaySeconds: 5 }); return; }
+    if (!o.lead && !fresh.some(isUrgent) && fresh.every((a) => a.tier === 'high' || wantsCall(a)) && onACall(userId)) { enqueueOnce('reach.ask', { userId }, { delaySeconds: 5 }); return; }
     if (o.lead) await messageUser(userId, `Agent-O-Phone: ${o.lead}`.slice(0, 1200)).catch(() => {});
     if (await ring(userId)) return;
   }

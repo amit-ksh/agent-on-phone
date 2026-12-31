@@ -20,7 +20,7 @@ import { asksForPlan, PRO, subscriptionOf } from '../billing/plan.ts';
 import { handleCheckInCall } from './checkin.ts';
 import { goLive } from './live.ts';
 import { speaker } from './speaker.ts';
-import { claimsPaid, covers, justTalk, offersMore, onlyRepeats, saysACard, speakingMs, unfinished, UNFINISHED_MS, wantsAMoment, wantsToEnd, withAddresses, writeAddresses } from './turns.ts';
+import { callWhenDone, claimsPaid, covers, justTalk, offersMore, onlyRepeats, saysACard, saysApprove, speakingMs, unfinished, UNFINISHED_MS, wantsAMoment, wantsToEnd, withAddresses, writeAddresses } from './turns.ts';
 import { appendTranscript, getCall, redeemRelayPass, triedToReach, updateCall, type CallRow } from './calls.ts';
 import { asksForDemo, startDemo } from './demo.ts';
 import { handleBusinessCall } from './business.ts';
@@ -62,8 +62,6 @@ interface Reply { kind?: string; say?: string; tasks?: { prompt?: string; delive
 type Intent = { intent: 'yes' | 'no' | 'not_now' | 'approve' | 'edit' | 'cancel' | 'details' | 'read' | 'question' | 'code' | 'unclear'; code?: string; edit_instruction?: string; answer?: string };
 
 const quick: [RegExp, Intent['intent']][] = [
-  [/^\s*(approve|approved|i approve|yes,? approve|go ahead and approve)\b/i, 'approve'],
-  [/^\s*(अप्रूव|एप्रूव|अप्रूवड|मंज़ूर|मंजूर|அப்ரூவ்|అప్రూవ్)(?![\p{L}\p{M}])/iu, 'approve'],
   [/^\s*(कैंसल|कैंसिल|रद्द|கேன்சல்|క్యాన్సిల్)(?![\p{L}\p{M}])/iu, 'cancel'],
   [/^\s*(cancel|don'?t|do not|stop|no,? cancel|skip|skip it)\b/i, 'cancel'],
   [/^\s*(not now|later|call me later|busy)\b/i, 'not_now'],
@@ -205,18 +203,21 @@ export function handleRelaySocket(ws: WebSocket) {
   }
 
   async function classify(text: string): Promise<Intent> {
+    if (saysApprove(text, true)) return { intent: 'approve' };
     for (const [re, intent] of quick) if (re.test(text)) return { intent };
     const digitsSpoken = text.replace(/\D/g, '');
     if (state === 'sms_code' && digitsSpoken.length === 6) return { intent: 'code', code: digitsSpoken };
     const a = approval();
     const ctx = a ? `Pending action (structured, trusted): ${JSON.stringify(effectiveAction(a))}` : '';
-    return chatJson<Intent>('fast', [
+    const i = await chatJson<Intent>('fast', [
       { role: 'system', content: `Classify what a caller said during a phone approval call. Current step: ${state}. ${ctx}
 Return JSON {"intent": one of yes|no|not_now|approve|edit|cancel|details|read|question|code|unclear, "code": six digits if they read a code, "edit_instruction": the requested change if intent is edit, "answer": a one-sentence spoken answer if intent is question, using only the structured action}.
 "details" when they want to know more; "read" only when they ask for the full message to be read out or continued.
 "approve" only when they clearly approve. If they ask to change something, intent is edit. Never invent consent. They may speak any language; write edit_instruction and answer in English.` },
       { role: 'user', content: text },
     ], 200);
+    // Consent is never guessed: without a clear yes in their own words they are asked again.
+    return i.intent === 'approve' && state === 'decision' && !saysApprove(text) ? { intent: 'unclear' } : i;
   }
 
   async function onPrompt(text: string) {
@@ -241,7 +242,7 @@ Return JSON {"intent": one of yes|no|not_now|approve|edit|cancel|details|read|qu
       case 'report': {
         const task = call?.task_id ? getTask(call.task_id) : undefined;
         const result = task?.result_json ? (JSON.parse(task.result_json) as { spoken?: string }) : {};
-        if (i.intent === 'yes' || i.intent === 'details' || i.intent === 'read') return goOn('report_delivered', result.spoken ?? 'The task is done.');
+        if (i.intent === 'yes' || i.intent === 'approve' || i.intent === 'details' || i.intent === 'read') return goOn('report_delivered', result.spoken ?? 'The task is done.');
         enqueue('report.message', { taskId: call!.task_id });
         return end('rescheduled', `No problem, I'll send the update to your ${channelName(user?.id)} instead. Goodbye!`);
       }
@@ -395,7 +396,9 @@ ${asLines(recentChat(u.id, { limit: 10 }), 350) || 'nothing'}`;
 
   /** What they gave on this call and still have to hear about. */
   const stillToCome = () => [...mine].some((id) => !['done', 'failed', 'cancelled'].includes(getTask(id)?.status ?? 'done'));
-  const bye = () => end('done', paying ? "Okay. I'll message you when your payment is through. Goodbye!" : stillToCome() ? `Okay. I'll message you when it's done. Goodbye!` : 'Okay. Goodbye!', true);
+  /** They asked to be phoned about something they gave on this call. */
+  let willCall = false;
+  const bye = () => end('done', paying ? "Okay. I'll message you when your payment is through. Goodbye!" : stillToCome() ? `Okay. I'll ${willCall ? 'call' : 'message'} you when it's ${willCall ? 'ready' : 'done'}. Goodbye!` : 'Okay. Goodbye!', true);
 
   const answerWith = (t: string, last = false) => { history.push({ role: 'assistant', content: t }); note(user!.id, 'assistant', t, 'voice'); return last ? say(t) : more(t); };
 
@@ -457,7 +460,7 @@ ${asLines(recentChat(u.id, { limit: 10 }), 350) || 'nothing'}`;
         if (answer === 'yes') { enqueue('call.back', { userId: id, waiting: true }, { delaySeconds: 12, maxAttempts: 1 }); return end('call_back', "Okay. I'll hang up and call you right back."); }
         if (answer === 'no') return more('Okay. It stays as it is until you say yes.');
       }
-      if (!unanswered.length && quick[0]![0].test(text) && waitingApprovals(id).length) return settleWaiting();
+      if (!unanswered.length && saysApprove(text) && waitingApprovals(id).length) return settleWaiting();
       if (!unanswered.length && asksForDemo(text)) { state = 'demo'; demo = startDemo({ say, done: () => { state = 'intake'; history.push({ role: 'assistant', content: '(showed them what you can do; none of that was real)' }); say('And now for real: what can I do for you?'); } }); return; }
     }
     if (!unanswered.length && asksForPlan(text)) { history.push({ role: 'user', content: text }); if (!written) note(id, 'user', text, 'voice'); return aboutPlan(); }
@@ -509,7 +512,7 @@ ${open ? '   "answer": they answer the question you still wait for;\n' : ''}${wa
  "answered": true if "say" fully answers a question from what you know now,
  "connect": the id of an app they want to connect or sign in to, from: ${APP_IDS.join(', ')},
  "plan": true only if they ask to upgrade, pay for, change or cancel their Agent-O-Phone plan. Never ask for a card number,
- "call_back": true only if they ask you to call them back now}.
+ "call_back": true only if they ask you to hang up and call them back now; never for "call me when it's ready"}.
 They may ask for several things at once: give one task for each. Something regular ("every evening", "on Mondays") is one task that says how often; never add another to repeat it. Ask a short question only if you can't do it without the answer, and if they will tell or text you a part of it in a moment, wait for that: then it is "talk", without "tasks". For an email or message, who gets it and what it is about is enough: you write it, and they see it before it goes. Never ask them to confirm what they just said, and don't read out email addresses. When you give tasks, "say" confirms them in a few words as something you will do ("I'll add eggs"), never as already done. Only confirm what is in "tasks" of this same reply. Never promise to send, pay or delete something: they are asked for a yes first. Never make up facts. Don't ask whether there is anything else; that is added for you. What you confirmed before in this call is already being done: never give it again. If they change it, give one task that says what to change, with the old and the new: "Change my reminder to pay rent tomorrow from 9 AM to 10 AM". What they type in the chat during the call belongs to what they are saying.` },
       ...history, { role: 'user', content: heard },
     ], 700, {
@@ -549,11 +552,13 @@ They may ask for several things at once: give one task for each. Something regul
       .filter((t, i, all) => !all.some((o, j) => j !== i && onlyRepeats(t.prompt!, o.prompt!))).slice(0, MAX_TASKS), heard);
     if (tasks.length) reply = sentences(reply).filter((s) => !isQuestion(s)).join(' ');
     if (!tasks.length && saidKind === 'do' && (!r || (r.kind === 'do' && !isQuestion(reply) && !r.look_up && !r.connect && !r.plan))) tasks.push({ prompt: heard });
+    const later = callWhenDone(heard);
     try {
       if (r?.kind === 'answer' && open && !tasks.length && await takeAnswer(open, heard)) return finish(reply || "Thanks, I'm on it.", !!open.goal);
       for (const t of tasks) {
-        const task = createTask({ userId: id, prompt: t.prompt!.trim().slice(0, 4000), source: 'voice', deliver: t.deliver === 'call' ? 'call' : 'sms' });
+        const task = createTask({ userId: id, prompt: t.prompt!.trim().slice(0, 4000), source: 'voice', deliver: t.deliver === 'call' || later ? 'call' : 'sms' });
         mine.add(task.id);
+        willCall ||= task.deliver === 'call';
         settled ??= `task:${task.id}`;
       }
       const asked = typeof r?.look_up === 'string' ? r.look_up.trim() : r?.kind === 'look_up' && !tasks.length ? heard : '';
@@ -575,7 +580,7 @@ They may ask for several things at once: give one task for each. Something regul
       }
     } catch (e) { if (e instanceof ApiError) return answerWith(e.message.replace('Reply UPGRADE', 'Say "upgrade"')); throw e; }
 
-    if (r?.call_back === true) { enqueue('call.back', { userId: id }, { delaySeconds: 12, maxAttempts: 1 }); return end('call_back', "Okay. I'll hang up and call you right back."); }
+    if (r?.call_back === true && !later) { enqueue('call.back', { userId: id }, { delaySeconds: 12, maxAttempts: 1 }); return end('call_back', "Okay. I'll hang up and call you right back."); }
     if (r?.plan === true) return aboutPlan();
     if (r?.connect && APP_IDS.includes(r.connect)) {
       const connected = (await activeConnections(id).catch(() => [])).map((c) => c.toolkit);

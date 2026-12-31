@@ -38,6 +38,21 @@ export function withAddresses<T extends { prompt?: string }>(tasks: T[], heard: 
   return tasks.map((t) => (t === it ? { ...t, prompt: `${t.prompt!.trim().replace(/[.!]$/, '')}. The email address is ${lost.join(', ')}.` } : t));
 }
 
+/** "Call me when it's ready": a call about the result, later. Not "hang up and call me back". */
+export const callWhenDone = (t: string) => /\b(call|ring|phone) me( back| up)?,? (when|once|after|as soon as|if|with the)\b/i.test(t);
+
+const APPROVES = /\b(approved?|go ahead|send (it|that|this|them)|do (it|that)|pay (it|that|them)|book (it|that))\b|(अप्रूव|एप्रूव|अप्रूवड|मंज़ूर|मंजूर|அப்ரூவ்|అప్రూవ్)(?![\p{L}\p{M}])/iu;
+const NOT_A_YES = /\?|\b(no|not|nope|nah|don'?t|can'?t|won'?t|never|wait|hold|stop|cancel|skip|but|unless|if|until|later|before|after|change|edit|instead|except|that'?s (all|it)|who|what|why|how|when|which|nahi|nahin|mat)\b|नहीं|मत(?![\p{L}\p{M}])|ना(?![\p{L}\p{M}])|வேண்டாம்|வேண்டா|இல்லை|వద్దు|కాదు/iu;
+const AROUND = /\b(yes|yeah|yep|ok|okay|sure|alright|great|perfect|good|fine|please|thanks|thank you|i|just|and|now|the|a|this|that|it|one|email|message|payment|call|event|order|request|invite|form|all of it)\b|[^\p{L}\p{M}]+/giu;
+/**
+ * Whether the words themselves say yes to what was read out. Only these rules can approve on a call: the AI's reading of
+ * a sentence never can, since it once took "that's all, thanks" for a yes. `whole`: there is nothing else in it.
+ */
+export function saysApprove(t: string, whole = false): boolean {
+  if (NOT_A_YES.test(t) || !APPROVES.test(t) || t.trim().split(/\s+/).length > 14) return false;
+  return !whole || !t.replace(new RegExp(APPROVES.source, 'giu'), ' ').replace(AROUND, '').trim();
+}
+
 /** Nothing in it to do or answer: "okay, thanks". */
 export const justTalk = (t: string) => new RegExp(String.raw`^\W*(?:(?:ok(?:ay)?|thanks?|thank you|so much|very much|great|perfect|alright|sure|yes|yeah|no|hi|hello|hey|bye|good|nice|cool|${US_HEARD}|got it|that'?s (?:it|all|great|fine|good)|हाँ|हां|नहीं|ठीक है|धन्यवाद)\W*)*$`, 'iu').test(t);
 /** Agent-O-Phone adds this question itself, once. */

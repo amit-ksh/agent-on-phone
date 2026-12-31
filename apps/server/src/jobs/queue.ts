@@ -1,4 +1,5 @@
-import { all, now, one, run } from '../db/index.ts';
+import { config } from '../config.ts';
+import { all, flush, now, one, run } from '../db/index.ts';
 
 /** Durable DB-backed job queue: work survives hangups and restarts. One process, polled every second. */
 type Handler = (payload: any) => Promise<void>;
@@ -26,6 +27,7 @@ export function enqueueOnce(kind: string, payload: object, opts: { delaySeconds?
 
 let timer: NodeJS.Timeout | undefined;
 let heart: NodeJS.Timeout | undefined;
+let disk: NodeJS.Timeout | undefined;
 /**
  * Jobs being done now. A lock is short and renewed while the work goes on, so a task that takes ten minutes is never
  * picked up a second time, and one whose server died is picked up again soon after.
@@ -35,10 +37,10 @@ const LOCK_MS = 2 * 60_000;
 const BEAT_MS = 30_000;
 const lockUntil = () => new Date(Date.now() + LOCK_MS).toISOString();
 export const renewLocks = () => { for (const id of held.keys()) run('UPDATE jobs SET locked_until = ? WHERE id = ? AND done_at IS NULL', lockUntil(), id); };
-const MAX_CONCURRENCY = 8;
+const MAX_CONCURRENCY = config.TASKS_AT_ONCE + 5;
 /** Work that takes minutes. It never fills every place, and one person gets at most two, so everyone else still gets a turn. */
 const LONG = "('task.run','recipe.learn')";
-const MAX_LONG = 5;
+const MAX_LONG = config.TASKS_AT_ONCE;
 const LONG_PER_USER = 2;
 const longNow = new Map<number, string | null>();
 const busyUsers = () => { const n = new Map<string, number>(); for (const u of longNow.values()) if (u) n.set(u, (n.get(u) ?? 0) + 1); return [...n].filter(([, x]) => x >= LONG_PER_USER).map(([u]) => u); };
@@ -83,6 +85,7 @@ export async function tick() {
 export function startQueue(intervalMs = 1000) {
   timer ??= setInterval(() => void tick().catch((e) => console.error('[queue]', e)), intervalMs);
   heart ??= setInterval(renewLocks, BEAT_MS);
+  disk ??= setInterval(flush, 1000);
 }
 
 /** Starts nothing new and waits for what is being done. Whatever isn't finished in time is free for the next server at once. */
@@ -94,6 +97,9 @@ export async function stopQueue(waitMs = 0): Promise<number> {
   clearInterval(heart);
   heart = undefined;
   for (const id of held.keys()) run('UPDATE jobs SET locked_until = NULL WHERE id = ?', id);
+  clearInterval(disk);
+  disk = undefined;
+  flush();
   return held.size;
 }
 export const pendingJobs = () => all('SELECT kind, run_at, attempts, last_error FROM jobs WHERE done_at IS NULL ORDER BY run_at');

@@ -3,7 +3,7 @@ import { effectiveAction, getApproval, setStatus } from '../approvals/engine.ts'
 import { getTask, settleTask, taskEvent } from '../agent/tasks.ts';
 import { getUser } from '../core/users.ts';
 import { verifyReceipt } from '../core/receipts.ts';
-import { all, audit, run } from '../db/index.ts';
+import { all, audit, run, runForGood } from '../db/index.ts';
 import { enqueue, enqueueOnce } from '../jobs/queue.ts';
 import { tell } from '../orchestrator/outbox.ts';
 import { plainError, resultLine } from '../orchestrator/summary.ts';
@@ -43,7 +43,7 @@ export async function executeApproval(approvalId: string, actionHash: string) {
   if (a.action_hash !== actionHash || !a.receipt) throw new Error('hash mismatch; refusing to execute');
   await verifyReceipt(a.receipt, a.action_hash);
 
-  const claimed = run("UPDATE approvals SET execution_json = '{\"status\":\"running\"}' WHERE id = ? AND execution_json IS NULL", approvalId);
+  const claimed = runForGood("UPDATE approvals SET execution_json = '{\"status\":\"running\"}' WHERE id = ? AND execution_json IS NULL", approvalId);
   if (Number(claimed.changes) !== 1) return null;
 
   const action = effectiveAction(a);

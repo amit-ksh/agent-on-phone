@@ -16,6 +16,8 @@ function openDb(url: string): DatabaseSync {
   db.exec(readFileSync(new URL('./schema.sql', import.meta.url), 'utf8'));
   migrate(db);
   addOwnership(db);
+  // Writes don't wait for the disk one by one: that made a busy server 30 times slower. See `runForGood` and `flush`.
+  db.exec('PRAGMA synchronous = NORMAL');
   return db;
 }
 
@@ -66,6 +68,23 @@ type Row = Record<string, unknown>;
 export const one = <T = Row>(sql: string, ...params: unknown[]) => db.prepare(sql).get(...(params as never[])) as T | undefined;
 export const all = <T = Row>(sql: string, ...params: unknown[]) => db.prepare(sql).all(...(params as never[])) as T[];
 export const run = (sql: string, ...params: unknown[]) => db.prepare(sql).run(...(params as never[]));
+
+/**
+ * A write that must survive even a power cut, such as "this email is being sent now", because it stops a second one.
+ * Everything written before it is safe with it. Not inside `tx`.
+ */
+export function runForGood(sql: string, ...params: unknown[]) {
+  db.exec('PRAGMA synchronous = FULL');
+  try { return run(sql, ...params); } finally { db.exec('PRAGMA synchronous = NORMAL'); }
+}
+let flushed = 0;
+/** Called every second, so a power cut loses at most the last second. A crash of the server alone loses nothing. */
+export function flush() {
+  const n = one<{ n: number }>('SELECT total_changes() n')!.n;
+  if (n === flushed) return;
+  runForGood("INSERT OR REPLACE INTO kv (key, value) VALUES ('flushed', ?)", now());
+  flushed = one<{ n: number }>('SELECT total_changes() n')!.n;
+}
 
 export function tx<T>(fn: () => T): T {
   db.exec('BEGIN IMMEDIATE');

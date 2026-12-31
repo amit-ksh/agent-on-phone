@@ -54,6 +54,8 @@ test('Agent-O-Phone messages first, and calls only when a call is worth it', () 
   assert.equal(chooseRoute(base), 'message');
   assert.equal(chooseRoute({ ...base, urgent: true }), 'call');
   assert.equal(chooseRoute({ ...base, urgent: true, chatting: true }), 'message', 'someone writing with Agent-O-Phone right now is not phoned');
+  assert.equal(chooseRoute({ ...base, askedForCall: true, chatting: true }), 'call', 'they asked to be phoned about it');
+  assert.equal(chooseRoute({ ...base, askedForCall: true, mode: 'never' }), 'message', 'never still means never');
   assert.equal(chooseRoute({ ...base, urgent: true, chatting: true, highRisk: true }), 'call');
   assert.equal(chooseRoute({ ...base, highRisk: true }), 'call');
   assert.equal(chooseRoute({ ...base, onlyGoals: true, highRisk: true, canAnswerByMessage: false }), 'message');

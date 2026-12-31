@@ -261,7 +261,9 @@ test('a yes on the call is remembered as settled, not as a new request', async (
   const c = await phone();
   c.start('Approve');
   for (let i = 0; i < 40 && !/Say approve/i.test(c.last()); i++) await pause(25);
-  await c.say('Approve', 60);
+  c.start('Approve');
+  for (let i = 0; i < 80 && getApproval(a.id)!.status === 'calling'; i++) await pause(25); // signing takes a moment on a busy computer
+  await pause(60);
   assert.equal(getApproval(a.id)!.status, 'approved');
   let seen: Sent = [];
   answer = (m) => { seen = m; return { kind: 'talk', say: "I'll write to Priya at acme dot com now.", answered: true }; };

@@ -63,6 +63,8 @@ const Env = z.object({
   /** Whether someone without an account can hear what Agent-O-Phone does on a call (voice/demo.ts). */
   DEMO_CALLS: z.enum(['on', 'off']).default('on'),
   MAX_USERS: z.coerce.number().int().positive().default(100),
+  /** Tasks worked on at the same time. They mostly wait for the AI, so this is about its limits more than the server's. */
+  TASKS_AT_ONCE: z.coerce.number().int().min(1).max(200).default(20),
   USER_DAILY_TASKS: z.coerce.number().int().positive().default(50),
   USER_DAILY_CALLS: z.coerce.number().int().positive().default(15),
 

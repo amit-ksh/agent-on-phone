@@ -20,7 +20,7 @@ const { note, recentChat } = await import('../src/core/chat.ts');
 const { issueRelayPass, recordCall, getCall } = await import('../src/voice/calls.ts');
 const { handleRelaySocket } = await import('../src/voice/relay.ts');
 const { tellOnCall, askOnCall } = await import('../src/voice/live.ts');
-const { covers, onlyRepeats, unfinished, wantsToEnd, wantsAMoment, withAddresses, writeAddresses } = await import('../src/voice/turns.ts');
+const { callWhenDone, covers, onlyRepeats, saysApprove, unfinished, wantsToEnd, wantsAMoment, withAddresses, writeAddresses } = await import('../src/voice/turns.ts');
 const { conversationRelayTwiml } = await import('../src/voice/twilio.ts');
 const { answerByButton, answerByMessage, heardOnWhatsApp, reachOut } = await import('../src/orchestrator/index.ts');
 const { handleUserMessage } = await import('../src/goals/inbound.ts');
@@ -363,4 +363,25 @@ test('an address they gave always reaches the task', () => {
   assert.deepEqual(add('sam@b.example', 'Add milk to my shopping list', 'Send Sam the notes'), ['Add milk to my shopping list', 'Send Sam the notes. The email address is sam@b.example.']);
   assert.deepEqual(add('sam@b.example', 'Email Priya the plan', 'Email Sam the notes'), ['Email Priya the plan', 'Email Sam the notes. The email address is sam@b.example.']);
   assert.deepEqual(add('add milk', 'Add milk to my list'), ['Add milk to my list']);
+});
+
+test('"call me when it\'s ready" is about later, "call me back" is about now', () => {
+  for (const s of ["Email Priya and call me when it's ready", 'Ring me once you know', 'call me back after you have checked', 'Phone me as soon as it is done']) assert.ok(callWhenDone(s), s);
+  for (const s of ['Call me back', 'call me back please', 'Can you call me now?', 'Remind me to call mom when I get home']) assert.ok(!callWhenDone(s), s);
+});
+
+test('only clear words of their own approve on a call, whatever the AI makes of them', async () => {
+  for (const s of ['Approve', 'Yes, approve it please.', 'Go ahead and approve', 'Okay, send it', 'अप्रूव', 'Approve the payment, thanks']) assert.ok(saysApprove(s, true), s);
+  for (const s of ['Approve the email to Priya', 'yes go ahead with that one']) assert.ok(saysApprove(s), s);
+  for (const s of ["That's all, thanks.", 'Thanks, bye', 'Yes', 'mm-hm', "Don't approve", 'Approve? No, wait', 'approve but change the time', 'no, not approved', 'नहीं, अप्रूव मत करो', 'Who approved this?', 'send it later']) { assert.ok(!saysApprove(s), s); assert.ok(!saysApprove(s, true), s); }
+  assert.ok(!saysApprove('Approve and tell him I am late', true), 'more than a yes is looked at first');
+
+  const a = await aboutSam();
+  answer = (m) => (/^Classify what a caller said/.test(m[0]!.content) ? { intent: 'approve' } : {});
+  const c = await phone('outbound', 'approval', a.id);
+  c.send({ type: 'prompt', voicePrompt: 'Yes, go ahead', last: true });
+  for (let i = 0; i < 40 && !/approve, edit or cancel/i.test(c.sent.at(-1) ?? ''); i++) await pause(25);
+  for (const s of ["That's all, thanks.", 'Yes, bye']) assert.match(await c.say(s, 60), /approve/i, s);
+  assert.equal(getApproval(a.id)!.status, 'calling', 'the AI said approve, and nothing happened');
+  c.hangUp();
 });

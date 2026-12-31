@@ -13,7 +13,7 @@
 - The person called decides too: nothing is asked before they press 1 on the first call (a key, never AI), and 2 or "stop calling me" ends it for good and blocks their number (START on WhatsApp lifts it). Agent-O-Phone reports what they said, never that they are safe or well.
 - If an action needs an app that isn't connected, it's refused before any call and the user gets a one-use sign-in link (`integrations/connect.ts`); the waiting task resumes when the app connects, and ends after two days if it doesn't.
 - Which app to ask for is decided in `integrations/choose.ts`: what Agent-O-Phone does itself, then a connected app that does the same job, then the one the user named, then a free one they most likely have (both links if that can't be told). Nobody should have to collect or pay for apps: never ask for a second one for the same job.
-- Only `approvals/engine.ts → decide()` can approve; only the voice relay, `approvals/dashboard.ts` and `orchestrator/` call it. The LLM never decides consent.
+- Only `approvals/engine.ts → decide()` can approve; only the voice relay, `approvals/dashboard.ts` and `orchestrator/` call it. The LLM never decides consent: on a call only `saysApprove` (fixed words, no negation) counts as a yes, and the AI's reading can only lead to asking again.
 - The voice relay only accepts a call's one-use pass (`issueRelayPass`), which is handed out only in reply to a signed Twilio request. Never accept a call id there.
 - High-risk actions need voice approval plus the SMS code.
 - An approval is bound to the action hash; any edit makes a new hash. Executors re-verify the receipt against the hash.
