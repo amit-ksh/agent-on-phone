@@ -218,3 +218,13 @@ test('codes can be asked for a few times a minute only', async () => {
   assert.equal(tries.at(-1), 429);
   assert.equal((await fetch(`${web}/api/hello`)).status, 200, 'the page itself still opens');
 });
+
+test('it never promises what was not handed over', async () => {
+  let turn = 0;
+  brain = () => [['finish', { answer: turn++ ? 'I kept your note. The email was not sent.' : 'Elio will ask you about the email to Priya.' }]];
+  assert.equal((await note(heard)).answer, 'I kept your note. The email was not sent.');
+  brain = () => [['finish', { answer: 'मैं आपको याद दिला दूँगा।' }]];
+  assert.equal((await note('गैस कल आएगी')).answer, "I've kept this note. Nothing was sent, booked or set up.");
+  does(EMAIL);
+  assert.equal((await note(heard)).answer, 'Elio will ask you about it.', 'when it was handed over, it may say so');
+});
