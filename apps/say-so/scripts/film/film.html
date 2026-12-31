@@ -1,0 +1,43 @@
+<!doctype html><html lang="en"><meta charset="utf-8"><link rel="stylesheet" href="/ui/ui.css">
+<style>
+  body { width: 1920px; height: 1080px; overflow: hidden; background: var(--night); position: relative; }
+  #screen { position: absolute; left: 0; top: 0; width: 1920px; height: 960px; overflow: hidden; background: var(--paper); }
+  iframe { position: absolute; left: 0; top: 0; width: 1440px; height: 720px; border: 0; transform: scale(1.33333); transform-origin: 0 0; background: var(--paper); }
+  #bar { position: absolute; left: 0; right: 0; bottom: 0; height: 120px; background: var(--night); color: #fff; display: grid; place-items: center; text-align: center; padding: 0 150px; }
+  #words { font-size: 33px; line-height: 1.3; font-weight: 480; letter-spacing: -0.01em; text-wrap: balance; } #words.long { font-size: 27px; } #words b { color: #ff9ecf; font-weight: 560; margin-right: 12px; }
+  .cover { position: absolute; inset: 0; background: var(--grad-hero); color: #fff; display: grid; place-content: center; justify-items: center; gap: 34px; text-align: center; }
+  .big { font-size: 118px; font-stretch: 125%; font-weight: 330; letter-spacing: -0.04em; line-height: 1.04; }
+  #dim { position: absolute; inset: 0; background: rgba(31, 20, 44, 0.9); opacity: 0; } #phone-in { position: absolute; right: 230px; top: 40px; width: 430px; height: 880px; border-radius: 66px; background: #111016; padding: 12px; box-shadow: 0 60px 120px rgba(0, 0, 0, 0.5); transform: translateY(1000px); }
+  #side { position: absolute; left: 190px; top: 300px; width: 860px; color: #fff; opacity: 0; } #side .big { font-size: 82px; } #side p { font-size: 30px; line-height: 1.45; margin-top: 26px; opacity: 0.94; }
+  .chat { width: 100%; height: 100%; border-radius: 55px; overflow: hidden; background: #efe7de; display: flex; flex-direction: column; color: var(--ink); } .chat header { background: #0b6156; color: #fff; padding: 56px 22px 14px; display: flex; align-items: center; gap: 13px; font-size: 23px; font-weight: 560; } .chat header img { width: 46px; height: 46px; background: #fff; border-radius: 50%; padding: 4px; }
+  .msgs { flex: 1; display: flex; flex-direction: column; gap: 10px; padding: 20px 16px 30px; justify-content: flex-end; } .msg { background: #fff; border-radius: 14px; padding: 13px 15px; font-size: 18px; line-height: 1.42; white-space: pre-line; max-width: 92%; box-shadow: 0 1px 1px rgba(0, 0, 0, 0.1); }
+  .taps { display: grid; grid-template-columns: repeat(3, 1fr); gap: 7px; width: 92%; } .taps b { background: #fff; border-radius: 12px; padding: 13px 0; text-align: center; font-size: 18px; color: #0b6156; font-weight: 600; } .taps b.on { background: #0b6156; color: #fff; }
+  #badge { position: absolute; right: 34px; top: 30px; background: #11704b; color: #fff; font-size: 25px; font-weight: 540; padding: 11px 20px; border-radius: 12px; }
+  .flow { display: flex; align-items: center; gap: 26px; } .flow > div { background: #fff; color: var(--ink); border-radius: 24px; padding: 30px 34px; min-width: 300px; box-shadow: var(--shadow-3); } .flow h3 { font-size: 34px; font-weight: 480; font-stretch: 112%; color: var(--ink); } .flow p { font-size: 22px; color: var(--ink-2); line-height: 1.45; margin-top: 8px; } .flow span { font-size: 23px; font-weight: 540; }
+  .locks2 { display: flex; gap: 30px; } .locks2 div { width: 560px; border: 1px solid rgba(255, 255, 255, 0.45); background: rgba(255, 255, 255, 0.16); border-radius: 24px; padding: 26px 32px; font-size: 25px; line-height: 1.4; } .locks2 b { display: block; font-size: 32px; font-weight: 500; font-stretch: 112%; margin-bottom: 6px; }
+  #dot { position: absolute; z-index: 9; width: 34px; height: 34px; margin: -4px 0 0 -4px; transform-origin: 4px 4px; } [hidden] { display: none !important; }
+</style>
+<div id="screen"><iframe name="app" src="/"></iframe><iframe name="front" src="/?front=1"></iframe>
+  <div id="phone" hidden><div id="dim"></div><div id="side"><div class="big">Elio asks first.</div><p>Agent-O-Phone checks the answer with fixed rules,<br>and does exactly what was agreed, once.</p><p style="font-size:21px;opacity:.7">The WhatsApp screen is re-created for this film.</p></div>
+    <div id="phone-in"><div class="chat"><header><img src="/mark.svg" alt="">Elio</header><div class="msgs"><div class="msg">Should I do this?
+Say-So: Send an email to priya@home.example with the subject "Kitchen is ready". "Hi Priya, Just letting you know the kitchen is ready. Sam"
+
+Reply YES or NO. You can also say SHOW, or CHANGE and what to change.</div><div class="taps"><b id="yes">YES</b><b>NO</b><b>SHOW</b></div><div class="msg" id="onit" hidden>On it.</div><div class="msg" id="done" hidden>✓ Email sent to priya@home.example.</div></div></div></div></div>
+  <div id="how" class="cover" hidden><div class="big" style="font-size:76px">How it works</div><div class="flow"><div class="s"><h3>Fly Sprite</h3><p>Say-So: the page<br>and the agent</p></div><span class="s">connectors →</span><div class="s"><h3>Eight services</h3><p>Fly holds the keys and<br>adds them on the way</p></div><span class="s">one of them →</span><div class="s"><h3>Agent-O-Phone</h3><p>asks you on WhatsApp<br>or on a call</p></div></div><div class="locks2"><div class="s"><b>The agent has no keys</b>Nothing it reads can talk it into leaking one.</div><div class="s"><b>The agent has no say</b>Your yes is read by fixed rules, never by AI.</div></div></div>
+  <div id="end" class="cover" hidden><img src="/mark.svg" alt="" width="190" height="190"><div class="big">Say-So</div><div style="font-size:42px;font-weight:420">Say it, and it's done. On your say-so.</div><div style="font-size:27px;opacity:.92">say-so-b7zk.sprites.app</div></div>
+  <div id="badge" hidden></div>
+  <svg id="dot" viewBox="0 0 24 24"><path d="M3 2l7 19 2.6-7.4L20 11z" fill="#1f1d24" stroke="#fff" stroke-width="1.6" stroke-linejoin="round"/></svg>
+</div>
+<div id="bar"><div id="words"></div></div>
+<script>
+  const $ = (i) => document.getElementById(i), ease = (x) => { x = Math.min(1, Math.max(0, x)); return 1 - (1 - x) ** 3; };
+  window.ready = async () => { await document.fonts.load("500 30px 'Archivo Variable'"); await document.fonts.ready; for (const f of document.querySelectorAll('iframe')) await f.contentDocument.fonts.ready; await Promise.all([...document.images].map((i) => i.decode())); };
+  window.caption = (text, who) => { const w = $('words'); w.className = text.length > 125 ? 'long' : ''; w.replaceChildren(...(who ? [Object.assign(document.createElement('b'), { textContent: who })] : []), text); };
+  window.badge = (s) => { $('badge').textContent = s; $('badge').hidden = !s; };
+  window.point = (x, y, down) => { $('dot').style.left = `${x}px`; $('dot').style.top = `${y}px`; $('dot').style.transform = down ? 'scale(.78)' : ''; };
+  window.shows = (w) => { document.querySelector('[name=front]').hidden = w !== 'front'; $('phone').hidden = w !== 'phone'; $('how').hidden = w !== 'how'; $('end').hidden = w !== 'end'; $('dot').style.display = ['how', 'end'].includes(w) ? 'none' : ''; };
+  window.slide = (v) => { $('dim').style.opacity = v; $('phone-in').style.transform = `translateY(${(1 - v) * 1000}px)`; $('side').style.opacity = v; };
+  window.yes = () => { $('yes').className = 'on'; $('onit').hidden = false; }; window.sent = () => { $('done').hidden = false; };
+  const rise = (root, at, gap) => root.querySelectorAll('.s').forEach((e, i) => { const a = ease((at - 0.25 - i * gap) / 0.6); e.style.opacity = a; e.style.transform = `translateY(${(1 - a) * 22}px)`; });
+  window.how = (at) => rise($('how'), at, 0.28); window.end = (at) => { $('end').querySelector('img').style.transform = `scale(${0.8 + 0.2 * ease(at / 0.9)})`; };
+</script></html>

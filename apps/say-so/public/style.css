@@ -29,7 +29,7 @@
 
 /* The front page for visitors */
 .front { min-height: 100dvh; padding: 12px; } .hero { border-radius: var(--r-xl); background: var(--grad-hero); color: var(--on-brand); padding: clamp(20px, 3vw, 36px) clamp(18px, 5vw, 84px) clamp(40px, 6vw, 84px); }
-.hero nav { display: flex; justify-content: space-between; align-items: center; margin-bottom: clamp(36px, 7vw, 92px); } .hero .display { color: inherit; font-size: clamp(38px, 5.6vw, 84px); } .hero .lede { color: inherit; opacity: 0.95; margin-top: var(--s-5); }
+.hero nav { display: flex; justify-content: space-between; align-items: center; margin-bottom: clamp(36px, 7vw, 92px); } .hero .display { color: inherit; font-size: clamp(38px, 4.5vw, 72px); } .hero .lede { color: inherit; opacity: 0.95; margin-top: var(--s-5); }
 .hero-grid { display: grid; grid-template-columns: minmax(0, 1.25fr) minmax(0, 400px); gap: clamp(28px, 5vw, 72px); align-items: center; } .hero .card { color: var(--ink-2); border: 0; box-shadow: var(--shadow-3); }
 .front-body { max-width: 1080px; margin: 0 auto; padding: clamp(40px, 6vw, 80px) 12px; display: grid; gap: clamp(40px, 6vw, 72px); } .front footer { text-align: center; padding: 0 0 28px; }
 @media (max-width: 900px) { .hero-grid { grid-template-columns: minmax(0, 1fr); } }

@@ -34,16 +34,20 @@ export class ServiceError extends Error {
   constructor(name: Name, status: number, text: string) { super(`${name} answered ${status}: ${text.slice(0, 300)}`); this.status = status; }
 }
 
+/** Asking these again does no harm, so a short hiccup is tried once more. Never Agent-O-Phone or mail: that could ask or send twice. */
+const HARMLESS: Name[] = ['deepgram', 'fireworks', 'openrouter', 'pinecone'];
 /** One request through a connector. `okay` lists other answers that aren't an error, such as "already there". */
 export async function ask(name: Name, path: string, init: RequestInit & { json?: unknown; okay?: number[]; timeoutMs?: number } = {}): Promise<Response> {
   const c = (await connectors()).get(name);
   if (!c) throw new ServiceError(name, 0, 'not connected');
   const { json, okay = [], timeoutMs = 60_000, ...rest } = init;
-  const r = await fetch(c.url + path, {
+  const go = () => fetch(c.url + path, {
     ...rest, method: rest.method ?? (json === undefined ? 'GET' : 'POST'),
     headers: { ...(json === undefined ? {} : { 'content-type': 'application/json' }), ...rest.headers },
     ...(json === undefined ? {} : { body: JSON.stringify(json) }), signal: AbortSignal.timeout(timeoutMs),
   });
+  let r = await go().catch((e: Error) => { if (!HARMLESS.includes(name) || e.name === 'TimeoutError') throw e; return undefined; });
+  if (!r || (r.status >= 502 && HARMLESS.includes(name))) { await new Promise((x) => setTimeout(x, 700)); r = await go(); }
   if (!r.ok && !okay.includes(r.status)) throw new ServiceError(name, r.status, await r.text());
   return r;
 }

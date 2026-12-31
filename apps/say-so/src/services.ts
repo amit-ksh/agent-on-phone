@@ -77,7 +77,7 @@ export const memory = {
   async keep(id: string, about: string) { await ask('pinecone', `${await documents()}/upsert`, { headers: PINECONE, json: { documents: [{ _id: id, about: about.slice(0, 1800) }] } }); },
   /** Ids of notes, the likest first. */
   async find(about: string): Promise<string[]> {
-    const r = await ask('pinecone', `${await documents()}/search`, { headers: PINECONE, json: { score_by: [{ type: 'embed', fields: ['about'], query: about.slice(0, 1800) }], top_k: 5, include_fields: [] } });
+    const r = await ask('pinecone', `${await documents()}/search`, { headers: PINECONE, json: { score_by: [{ type: 'embed', fields: ['about'], query: about.slice(0, 1800) }], top_k: 25, include_fields: [] } });
     return ((await r.json() as { matches?: { _id: string }[] }).matches ?? []).map((m) => m._id);
   },
 };

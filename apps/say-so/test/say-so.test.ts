@@ -13,12 +13,13 @@ const ALL = ['deepgram', 'fireworks', 'custom_api', 'box', 'pinecone', 'tigris',
 let connected = ALL, heard = 'Email Priya at priya@acme.example that the kitchen is ready', language = 'en';
 type Call = [string, object];
 let brain: (messages: { role: string; content: string }[]) => Call[] = () => [['finish', { answer: 'Kept.' }]];
-let approval: object = { status: 'pending', receipt: null, action_hash: 'sha256:a', execution: null }, mails: Record<string, unknown>[] = [], boxFails = false, rightCode = '123456';
+let approval: object = { status: 'pending', receipt: null, action_hash: 'sha256:a', execution: null }, mails: Record<string, unknown>[] = [], boxFails = false, down = '', rightCode = '123456';
 const gate = createServer(async (req, res) => {
   const parts: Buffer[] = []; for await (const p of req) parts.push(p as Buffer);
   const body = Buffer.concat(parts).toString('utf8'), path = req.url!.replace('/gw', '');
   seen.push({ method: req.method!, path, body, headers: req.headers });
   const json = (x: unknown, status = 200) => void res.writeHead(status, { 'content-type': 'application/json' }).end(JSON.stringify(x));
+  if (down && path.startsWith(down)) { down = ''; return json({ error: 'failed to reach it' }, 502); }
   if (path === '/list') return json({ connections: connected.map((p) => ({ provider: p, display_name: p === 'custom_api' ? 'Agent-O-Phone' : p, gateway_base_url: `${base}/${p}`, usage_snippet: p === 'fireworks' ? `curl "${base}/fireworks/inference/v1/chat/completions"` : '' })) });
   if (path.startsWith('/deepgram/v1/listen')) return json({ results: { channels: [{ alternatives: [{ transcript: heard, languages: [language] }] }] } });
   if (path.startsWith('/deepgram/v1/speak')) return void res.writeHead(200, { 'content-type': 'audio/mpeg' }).end('mp3');
@@ -233,4 +234,12 @@ test('the page brings its look and font along, and nothing from elsewhere', asyn
   const page = await (await fetch(web)).text();
   for (const path of [...page.matchAll(/(?:href|src)="(\/[^"]+)"/g)].map((m) => m[1]!)) assert.equal((await fetch(web + path)).status, 200, path);
   for (const path of ['/style.css', '/app.js', '/ui/ui.css']) assert.doesNotMatch(await (await fetch(web + path)).text(), /url\(['"]?https?:|@import/, path);
+});
+
+test('a short hiccup is tried once more, but never when it could ask you twice', async () => {
+  brain = () => [['finish', { answer: 'Kept.' }]]; down = '/deepgram';
+  assert.equal((await speak()).status, 'done');
+  does(EMAIL); down = '/custom_api/v1/approvals';
+  const n = await note(heard);
+  assert.deepEqual([to('/custom_api/v1/approvals').length, n.asked.length], [1, 0]);
 });
