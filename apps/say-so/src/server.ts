@@ -9,7 +9,7 @@ import { canSay, ifThere, mail, say, store } from './services.ts';
 import { canSignIn, checkCode, cookieFor, isCallback, noCookie, sendCode, signedIn } from './session.ts';
 
 const MOST_BYTES = 20 * 1024 * 1024;
-const PAGES: Record<string, [string, string]> = { '/': ['index.html', 'text/html; charset=utf-8'], '/app.js': ['app.js', 'text/javascript; charset=utf-8'], '/style.css': ['style.css', 'text/css; charset=utf-8'], '/mark.svg': ['mark.svg', 'image/svg+xml'] };
+const PAGES: Record<string, [string, string]> = { '/': ['index.html', 'text/html; charset=utf-8'], '/app.js': ['app.js', 'text/javascript; charset=utf-8'], '/style.css': ['style.css', 'text/css; charset=utf-8'], '/mark.svg': ['mark.svg', 'image/svg+xml'], '/ui/ui.css': ['ui/ui.css', 'text/css; charset=utf-8'], '/ui/archivo.woff2': ['ui/archivo.woff2', 'font/woff2'] };
 const SAFE = { 'x-content-type-options': 'nosniff', 'referrer-policy': 'no-referrer', 'x-frame-options': 'DENY', 'content-security-policy': "default-src 'self'; media-src 'self' blob:; style-src 'self' 'unsafe-inline'; img-src 'self' data:; frame-ancestors 'none'" };
 
 class Refused extends Error { status: number; constructor(status: number, message: string) { super(message); this.status = status; } }
@@ -37,7 +37,7 @@ const forVisitors = (n: Note) => ({ id: n.id, at: n.at, status: n.status, source
 
 async function route(req: IncomingMessage, res: ServerResponse) {
   const url = new URL(req.url ?? '/', 'http://x'), path = url.pathname, how = req.method ?? 'GET';
-  if (how === 'GET' && PAGES[path]) { const [file, type] = PAGES[path]; return void res.writeHead(200, { ...SAFE, 'content-type': type, 'cache-control': 'no-cache' }).end(readFileSync(fileURLToPath(new URL(`../public/${file}`, import.meta.url)))); }
+  if (how === 'GET' && PAGES[path]) { const [file, type] = PAGES[path]; return void res.writeHead(200, { ...SAFE, 'content-type': type, 'cache-control': file.endsWith('woff2') ? 'public, max-age=604800' : 'no-cache' }).end(readFileSync(fileURLToPath(new URL(`../public/${file}`, import.meta.url)))); }
   if (path === '/health') return json(res, { ok: true });
 
   if (path === '/api/hello') { slowDown(req, 60); return json(res, { signedIn: signedIn(req.headers.cookie), name: signedIn(req.headers.cookie) ? config.ownerName : '', connected: [...(await connectors()).keys()], shown: list(200).filter((n) => n.shown).slice(0, 3).map(forVisitors) }); }

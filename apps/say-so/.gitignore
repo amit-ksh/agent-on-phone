@@ -1,2 +1,4 @@
 data/
 .env
+scripts/film/out/
+public/ui/

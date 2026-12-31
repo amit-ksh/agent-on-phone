@@ -2,40 +2,16 @@
 <html lang="en">
 <head>
 <meta charset="utf-8">
-<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <title>Say-So: say it, and it's done. On your say-so.</title>
-<meta name="description" content="A personal agent that takes voice notes, does the work, and rings you for a yes before anything leaves.">
-<link rel="icon" href="/mark.svg"><link rel="stylesheet" href="/style.css">
+<meta name="description" content="A personal agent that takes voice notes, does the work, and asks you for a yes before anything leaves.">
+<meta name="theme-color" content="#fbfaf8">
+<link rel="preload" href="/ui/archivo.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="icon" href="/mark.svg"><link rel="stylesheet" href="/ui/ui.css"><link rel="stylesheet" href="/style.css">
 </head>
 <body>
-<a class="skip" href="#main">Skip to the content</a>
-<header><a class="logo" href="/"><img src="/mark.svg" alt="" width="34" height="34">Say-So</a><button class="quiet" id="out" hidden>Sign out</button></header>
-<main id="main">
-  <section class="hero" id="hero">
-    <h1>Say it, and it's done.<br><em>On your say-so.</em></h1>
-    <p class="lead">Leave a voice note, in English, Hindi or a mix. Your agent does the work, and Elio asks you for a yes, by message or phone, before anything is sent.</p>
-    <form class="card" id="signin" novalidate>
-      <h2>It's my agent. Let me in.</h2>
-      <div id="s-phone"><label for="phone">Phone number</label><input id="phone" type="tel" autocomplete="tel" placeholder="+91 98765 43210" required><p class="hint">Agent-O-Phone sends a code to it, the way it always does.</p><div class="row"><button class="main">Send the code</button><button type="button" class="quiet" id="ring">Ring me instead</button></div></div>
-      <div id="s-code" hidden><label for="code">Six-digit code</label><input id="code" inputmode="numeric" autocomplete="one-time-code" maxlength="6" required><div class="row"><button class="main">Sign in</button><button type="button" class="quiet" id="again">Another number</button></div></div>
-      <p class="error" id="s-error" role="alert"></p>
-    </form>
-  </section>
-  <section class="talk" id="talk" hidden aria-label="New voice note">
-    <button id="rec" class="rec" aria-pressed="false"><span class="ring" aria-hidden="true"></span><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5 11a7 7 0 0 0 14 0M12 18v3"/></svg><span class="sr" id="rec-label">Record a voice note</span></button>
-    <p id="rec-hint" aria-live="polite">Tap and talk</p>
-    <form id="type" class="type"><label class="sr" for="words">Or type it</label><input id="words" placeholder="Or type it: email Priya that the kitchen is ready" maxlength="4000" autocomplete="off"><button class="main">Send</button></form>
-    <p class="hint" id="inbox"></p><p class="error" id="t-error" role="alert"></p>
-  </section>
-  <section id="notes" aria-label="Notes" aria-live="polite"></section>
-  <section class="how" id="how">
-    <h2>Two locks, and you hold both</h2>
-    <div class="cols"><article><h3>The agent has no keys</h3><p>It lives on a Fly Sprite. Every service is reached through a connector, and Fly keeps the key. Nothing it reads can talk it into leaking one.</p></article>
-    <article><h3>The agent has no say</h3><p>An email or a call waits until Elio has asked you, on WhatsApp or on the phone. Your yes is checked by fixed rules, never by AI, and leaves a signed receipt.</p></article></div>
-    <h3>Connected now</h3><ul class="shelf" id="shelf"></ul>
-  </section>
-</main>
-<footer>Built during Hack-mas on Fly Sprites, with <a href="https://github.com/amit-ksh/agent-on-phone">Agent-O-Phone</a>.</footer>
+<div id="app"><div class="boot-mark"><img src="/mark.svg" alt="" width="84" height="84"><span class="sr-only">Loading Say-So</span></div></div>
+<div id="note" class="toast" role="status" aria-live="polite" hidden></div>
 <script src="/app.js" type="module"></script>
 </body>
 </html>

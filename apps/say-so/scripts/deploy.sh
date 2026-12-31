@@ -10,6 +10,7 @@ on() { "$FLY" sprites exec -s "$SPRITE" -- bash -lc "$1"; }
 "$FLY" sprites list | grep -qxE "\s*$SPRITE(\s.*)?" || { "$FLY" sprites create --skip-console --max-cpus 2 --max-ram-gb 2 --idle-timeout 2m "$SPRITE"; "$FLY" sprites spend-limit set "$SPRITE" "${SPEND_LIMIT:-2}"; }
 url=$("$FLY" sprites info "$SPRITE" | grep -oE 'https://[A-Za-z0-9.-]+\.sprites\.app' | head -1)
 [ -n "$url" ] || { echo "The Sprite's address could not be read" >&2; exit 1; }
+node scripts/look.mjs
 tar czf - package.json src public | "$FLY" sprites exec -s "$SPRITE" --stdin -- bash -c "mkdir -p $APP && tar xzf - -C $APP"
 who=$(node --no-warnings scripts/owner.mjs)
 { echo "$who"; echo "TIME_ZONE=${TIME_ZONE:-Asia/Kolkata}"; } |

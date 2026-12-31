@@ -228,3 +228,9 @@ test('it never promises what was not handed over', async () => {
   does(EMAIL);
   assert.equal((await note(heard)).answer, 'Elio will ask you about it.', 'when it was handed over, it may say so');
 });
+
+test('the page brings its look and font along, and nothing from elsewhere', async () => {
+  const page = await (await fetch(web)).text();
+  for (const path of [...page.matchAll(/(?:href|src)="(\/[^"]+)"/g)].map((m) => m[1]!)) assert.equal((await fetch(web + path)).status, 200, path);
+  for (const path of ['/style.css', '/app.js', '/ui/ui.css']) assert.doesNotMatch(await (await fetch(web + path)).text(), /url\(['"]?https?:|@import/, path);
+});
