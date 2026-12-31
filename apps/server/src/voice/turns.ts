@@ -8,8 +8,10 @@ import { secretIn } from '../memory/index.ts';
 const lastWord = (t: string) => t.trim().replace(/[.,…–-]+$/, '').split(/\s+/).at(-1)?.toLowerCase() ?? '';
 const DANGLING = new Set(('and or but so because to for with the a an my your his her their that which if when at on in of from about um uh umm hmm er like then also is are was plus than into '
   + 'और या लेकिन मगर कि को के की का में से पर तो मेरे मेरी मेरा अपने aur ya lekin ki ko ke mein se par toh mera meri').split(' '));
+/** "Ask him how his day was" and "find out where she is" are finished, although "the meeting is" isn't. */
+const ASKS_ABOUT = /\b(how|what|where|who|whose|when|which)\b.+\b(is|are|was|were)\W*$/i;
 /** "Remind me to" and "email Sam and" aren't finished, even if there was a pause. */
-export const unfinished = (t: string) => !/[?!।]\s*$/.test(t) && (/(,|…|\.\.\.|[–-])\s*$/.test(t) || DANGLING.has(lastWord(t)));
+export const unfinished = (t: string) => !/[?!।]\s*$/.test(t) && (/(,|…|\.\.\.|[–-])\s*$/.test(t) || (DANGLING.has(lastWord(t)) && !ASKS_ABOUT.test(t)));
 export const UNFINISHED_MS = 2000;
 
 const words = (t: string) => t.trim().split(/\s+/).length;
@@ -26,14 +28,22 @@ export function wantsToEnd(t: string, offered: boolean): boolean {
 /** "priya at acme dot com" → "priya@acme.com", so nobody has to guess what was meant. */
 export const writeAddresses = (t: string) => t.replace(/\b([\w-]+(?:(?: dot |\.)[\w-]+)*) at ((?:[\w-]+(?: dot |\.))+[a-z]{2,})\b/gi, (_, name: string, host: string) => `${name}@${host}`.replace(/ dot /gi, '.').toLowerCase());
 
+const MAIL = /[\w.+-]+@[\w-]+(?:\.[\w-]+)+/g, WRITES = /\b(e-?mail|send|write|message|tell|invite|let \w+ know)\b/i;
 /**
  * An address someone gave must reach whoever does the task. The AI sometimes leaves it out or writes "priya at acme", so
  * one that is in no task is added to the one about writing to someone, or to the only one there is.
  */
-export function withAddresses<T extends { prompt?: string }>(tasks: T[], heard: string): T[] {
-  const lost = [...new Set(heard.match(/[\w.+-]+@[\w-]+(?:\.[\w-]+)+/g) ?? [])].filter((a) => !tasks.some((t) => t.prompt?.toLowerCase().includes(a.toLowerCase())));
+export function withAddresses<T extends { prompt?: string }>(tasks: T[], heard: string, earlier = ''): T[] {
+  // "Send her the same": the address was used before in this call. Only when the task names whose it is, and has none.
+  const used = [...new Set(earlier.match(MAIL) ?? [])];
+  tasks = tasks.map((t) => {
+    if (!WRITES.test(t.prompt ?? '') || t.prompt!.match(MAIL) || heard.match(MAIL)) return t;
+    const hers = used.filter((a) => new RegExp(`\\b${a.split(/[.@+]/)[0]}\\b`, 'i').test(t.prompt!));
+    return hers.length === 1 ? { ...t, prompt: `${t.prompt!.trim().replace(/[.!]$/, '')}. The email address is ${hers[0]}.` } : t;
+  });
+  const lost = [...new Set(heard.match(MAIL) ?? [])].filter((a) => !tasks.some((t) => t.prompt?.toLowerCase().includes(a.toLowerCase())));
   if (!lost.length) return tasks;
-  const about = tasks.filter((t) => /\b(e-?mail|send|write|message|tell|invite|let \w+ know)\b/i.test(t.prompt ?? ''));
+  const about = tasks.filter((t) => WRITES.test(t.prompt ?? ''));
   const it = about.length === 1 ? about[0] : tasks.length === 1 ? tasks[0] : about.find((t) => lost.some((a) => t.prompt!.toLowerCase().includes(a.split(/[.@]/)[0]!.toLowerCase())));
   return tasks.map((t) => (t === it ? { ...t, prompt: `${t.prompt!.trim().replace(/[.!]$/, '')}. The email address is ${lost.join(', ')}.` } : t));
 }

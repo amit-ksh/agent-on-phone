@@ -27,7 +27,7 @@ const { answerSetup } = await import('../src/goals/index.ts');
 const { jobAction, listJobs } = await import('../src/goals/list.ts');
 const { handleCheckInCall, wantsNoCalls } = await import('../src/voice/checkin.ts');
 const { getCall } = await import('../src/voice/calls.ts');
-const { REGULAR_CALL } = await import('../src/orchestrator/triage.ts');
+const { REGULAR, REGULAR_CALL } = await import('../src/orchestrator/triage.ts');
 const { waitingApprovals } = await import('../src/orchestrator/index.ts');
 type CheckIn = import('../src/core/checkin.ts').CheckIn;
 type CallRow = import('../src/voice/calls.ts').CallRow;
@@ -422,4 +422,9 @@ test('the same calls asked for twice are set up once', async () => {
   const later = await setUp({ ...ASKED, when: { type: 'every', unit: 'day', at: ['20:00'] } }, REQUEST.replace('at 9', 'at 8 in the evening'));
   assert.equal(later.g.status, 'setting_up', 'another time is another job');
   assert.equal(waitingApprovals(OWNER_ID).length, 2);
+});
+
+test('anything asked for again and again is always planned, never only promised', () => {
+  for (const yes of ['every day at 8 am send me my calendar', 'Send me the news every morning', 'Check the flight price daily', 'On Mondays email the team the plan', 'each week summarise my spending']) assert.ok(REGULAR.test(yes), yes);
+  for (const no of ['What do I spend every month?', 'how often do I email Priya every week', 'email Priya that I am late', 'I take vitamins every day', 'Did you send the weekly report?', 'add milk to my list']) assert.ok(!REGULAR.test(no), no);
 });

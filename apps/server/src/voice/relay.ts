@@ -549,7 +549,7 @@ They may ask for several things at once: give one task for each. Something regul
 
     if ((r?.kind === 'settle' || r?.decide === true) && waitingApprovals(id).length) return settleWaiting();
     const tasks = withAddresses((Array.isArray(r?.tasks) ? r.tasks : []).filter((t) => typeof t?.prompt === 'string' && t.prompt.trim().length > 2)
-      .filter((t, i, all) => !all.some((o, j) => j !== i && onlyRepeats(t.prompt!, o.prompt!))).slice(0, MAX_TASKS), heard);
+      .filter((t, i, all) => !all.some((o, j) => j !== i && onlyRepeats(t.prompt!, o.prompt!))).slice(0, MAX_TASKS), heard, history.map((m) => (typeof m.content === 'string' ? m.content : '')).join('\n'));
     if (tasks.length) reply = sentences(reply).filter((s) => !isQuestion(s)).join(' ');
     if (!tasks.length && saidKind === 'do' && (!r || (r.kind === 'do' && !isQuestion(reply) && !r.look_up && !r.connect && !r.plan))) tasks.push({ prompt: heard });
     const later = callWhenDone(heard);

@@ -14,7 +14,7 @@ import { enqueue } from '../jobs/queue.ts';
 import { channelName, messageUser, whereAsked } from '../notify/index.ts';
 import { channelOf } from '../notify/whatsapp.ts';
 import { askOnCall, onLiveCall } from '../voice/live.ts';
-import { applyControls, REGULAR_CALL, REMIND_ME, triage, type Triage } from '../orchestrator/triage.ts';
+import { applyControls, REGULAR, REGULAR_CALL, REMIND_ME, triage, type Triage } from '../orchestrator/triage.ts';
 import { findRecipe, FORWARDED, worthLearning, type Recipe } from '../recipes/index.ts';
 import { chatBefore, followUpContext } from './context.ts';
 import { outcomes, readState, saveState } from './state.ts';
@@ -130,7 +130,14 @@ export async function runTask(taskId: string, quick = false) {
     const request = means ?? task.prompt;
     const reminder = t.goal && REMIND_ME.test(request);
     let plan = t.goal ? await planGoal(request, user, recipe, reminder).catch(() => null) : null;
-    if (!plan && t.goal && REGULAR_CALL.test(request)) plan = await planGoal(request, user, recipe).catch(() => null);
+    if (!plan && t.goal && (REGULAR_CALL.test(request) || REGULAR.test(request))) plan = await planGoal(request, user, recipe).catch(() => null);
+    // Saying "I'll send it every morning" with nothing booked is a broken promise, so it says what is missing instead.
+    if (!plan && t.goal && REGULAR.test(request)) {
+      const spoken = 'I couldn\'t set that up, so nothing is booked. Tell me again what to do and when, like "every day at 8 AM, send me my calendar".';
+      setTaskStatus(taskId, 'failed', { spoken });
+      taskEvent(taskId, 'error', 'No plan could be made');
+      return { deliver: 'sms', spoken, details: '' };
+    }
     if (!plan && reminder) {
       plan = await planGoal(request, user, recipe, true).catch(() => null);
       // Never "I'll remind you" without a reminder that is really booked.

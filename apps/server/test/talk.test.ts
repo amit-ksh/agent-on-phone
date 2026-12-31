@@ -363,6 +363,12 @@ test('an address they gave always reaches the task', () => {
   assert.deepEqual(add('sam@b.example', 'Add milk to my shopping list', 'Send Sam the notes'), ['Add milk to my shopping list', 'Send Sam the notes. The email address is sam@b.example.']);
   assert.deepEqual(add('sam@b.example', 'Email Priya the plan', 'Email Sam the notes'), ['Email Priya the plan', 'Email Sam the notes. The email address is sam@b.example.']);
   assert.deepEqual(add('add milk', 'Add milk to my list'), ['Add milk to my list']);
+  const later = (prompt: string, earlier: string) => withAddresses([{ prompt }], 'the same for next Friday', earlier)[0]!.prompt;
+  const before = 'You said yes to this on the call: an email to priya@acme.example';
+  assert.match(later('Send Priya the same email for next Friday', before), /The email address is priya@acme\.example\.$/);
+  assert.equal(later('Email Sam the plan', before), 'Email Sam the plan', "never somebody else's address");
+  assert.equal(later('Email Priya the plan', `${before} and priya@home.example`), 'Email Priya the plan', 'two of the same name: it asks');
+  assert.equal(later('Remind me to call Priya', before), 'Remind me to call Priya');
 });
 
 test('"call me when it\'s ready" is about later, "call me back" is about now', () => {
@@ -384,4 +390,9 @@ test('only clear words of their own approve on a call, whatever the AI makes of 
   for (const s of ["That's all, thanks.", 'Yes, bye']) assert.match(await c.say(s, 60), /approve/i, s);
   assert.equal(getApproval(a.id)!.status, 'calling', 'the AI said approve, and nothing happened');
   c.hangUp();
+});
+
+test('a question about how something was is a finished sentence', () => {
+  for (const s of ['Call my dad every evening at 7 and ask him how his day was', 'Find out where my parcel is', 'tell me what the plans are']) assert.ok(!unfinished(s), s);
+  for (const s of ['Remind me to', 'the meeting on Friday is', 'My number is', 'I was']) assert.ok(unfinished(s), s);
 });

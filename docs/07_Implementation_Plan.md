@@ -111,7 +111,11 @@ Deadline **Mon Jan 25, 2027, 5:00 PM PST**. Record on **Jan 23**; Jan 24-25 are 
 | What Agent-O-Phone is doing is shown live on Home and Jobs, and by STATUS; the page reconnects after a release | ✅ | Tests; Chrome on desktop and 390 px |
 | Finding things to buy, with a link to the shop's checkout | ✅ off by default, 🔜 Shopify id | Tests; a real search for the US and India, two checkouts opened |
 | Locked backups away from the server, and a command to get them back | ✅, 🔜 a bucket | Tests against a stand-in for S3, restore included |
-| Dockerfile, CI, Render blueprint | ✅, 🔜 first deploy | GitHub builds the image on every push |
+| Dockerfile, CI, Render blueprint, Fly settings | ✅, 🔜 first deploy | Built and run here on Jan 1: refuses unsafe settings, serves every page, keeps its data over a restart |
+| 250 people at the same moment on one server | ✅ | `load`: nothing twice, nothing lost |
+| A spoken yes is recognised by fixed rules only | ✅ | Test, and the scenes |
+| Demo video from the real app, with ElevenLabs voices | ✅, 🔜 a scene on a real phone | `demo:film` |
+| Devpost text | ✅ draft | [13](13_Devpost_Submission.md) |
 | Whole product acted out: 39 scenes of calls, chats, emails and dashboard with the real AI model (`simulate`), or played by hand (`simulate --play`) | ✅, 🔜 the same on a real phone | All scenes pass; see [docs/10](10_Testing_and_Demo.md#acting-it-out-calls-and-chats-without-a-phone) |
 
 ## Week 2 · Dec 28-Jan 3 · Intake and worker

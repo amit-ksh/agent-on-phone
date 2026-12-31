@@ -58,3 +58,11 @@ Twilio handles STT/TTS/barge-in/DTMF and gives us a text WebSocket, which keeps 
 - **The AI is called Elio**. The app is Agent-O-Phone, the one who talks is Elio, and each user can still pick another name.
 - **On calls:** speech-to-text may write it as "agent o phone", "agentophone" or "agent on phone"; `APP_HEARD` in `@pah/core/names` accepts all of them.
 - **Kept on purpose:** `@pah/*` package names, `pah_live_` keys and `pah.db` (nobody sees them), and the WhatsApp templates `kerr_needs_answer` and `kerr_update_ready`, which are approved under those names and don't show them.
+
+### ADR-016 · Consent on calls is read by fixed rules only (Jan 1)
+- **What happened:** acting out calls showed the AI reading "that's all, thanks" as a yes, and the event was added to the calendar.
+- **Decision:** `saysApprove` (`voice/turns.ts`) must find a clear yes in the person's own words, with no "no", "but", "wait" or question. The AI's reading can only lead to asking again.
+
+### ADR-017 · One server until after the deadline (Jan 1)
+- **Measured:** one process with SQLite handles 250 people writing within ten seconds; what held it back was a limit of 5 tasks at a time and waiting for the disk on every write. Both are fixed.
+- **Proposed:** Postgres and Redis (ADR-011, ADR-013) wait until after Jan 25. They bring several servers and releases that don't cut calls, not speed, and touch every query. The user hasn't decided yet.

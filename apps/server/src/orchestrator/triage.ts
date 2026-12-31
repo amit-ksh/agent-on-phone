@@ -34,6 +34,10 @@ export const REMIND_ME = /(\bremind me\b|\bya+d (dila|karwa)|याद दिल
 /** Calling someone else again and again: also always a job for later (goals/checkins.ts). */
 export const REGULAR_CALL = /\b(call|phone|ring)\b(?!\s+me\b)[^.!?\n]{0,140}\b(every|each|daily|weekly|on \w+days)\b|\b(every|each|daily|weekly)\b[^.!?\n]{0,60}\b(call|phone|ring)\b(?!\s+me\b)/i;
 
+const OFTEN = String.raw`(?:every|each) (?:other )?(?:day|morning|afternoon|evening|night|weekday|weekend|week|month|hour|mon|tues|wednes|thurs|fri|satur|sun)(?:day)?s?|daily|weekly|monthly|on (?:mon|tues|wednes|thurs|fri|satur|sun)days`;
+/** "Every day at 8 send me my calendar": without a plan the AI would only say it will. A question about something regular isn't one. */
+export const REGULAR = new RegExp(String.raw`^(?!\W*(?:how|what|which|who|when|where|why|do|does|did|is|are)\b)(?!.*\?\s*$)(?=.*\b(?:${OFTEN})\b)(?=.*\b(?:send|tell|give|show|message|text|email|check|read|summari[sz]e|update|look|find|write|post)\b)`, 'is');
+
 export async function triage(userId: string, request: string, chat = ''): Promise<Triage> {
   // What's attached is material for the task, not instructions about Agent-O-Phone.
   const [text = '', ...attached] = request.split('\n\n[Attached ');
@@ -87,7 +91,7 @@ Examples (with a goal 1 "Find a job" and waiting requests 1 and 2):
   const task = controls.length ? left && [left, ...attached].join('\n\n[Attached ') : request;
   const means = r.refers === true && typeof r.means === 'string' && r.means.trim().length > 3 ? r.means.trim().slice(0, 1500) : undefined;
   return {
-    controls, task, refers: r.refers === true, means, goal: r.ongoing === true || (!!task && (REMIND_ME.test(means ?? text) || REGULAR_CALL.test(means ?? text))), urgent: r.urgent === true,
+    controls, task, refers: r.refers === true, means, goal: r.ongoing === true || (!!task && (REMIND_ME.test(means ?? text) || REGULAR_CALL.test(means ?? text) || REGULAR.test(means ?? text))), urgent: r.urgent === true,
     language: typeof r.language === 'string' ? r.language : undefined,
     recipe: typeof r.recipe === 'string' ? r.recipe : undefined,
     // In English the words must really be there:

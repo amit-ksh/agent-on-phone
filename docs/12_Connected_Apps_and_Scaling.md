@@ -81,7 +81,7 @@ lists. Spoken templates exist for ~30 common tools; any other tool is read as "u
 
 ## Scaling plan (Jan 4-10)
 
-Today: one Node process, SQLite, in-process DB-polling queue. Fine for the demo, not for many users.
+**Measured on Jan 1, 2027:** one server with SQLite copes with 250 people writing within ten seconds (see [10](10_Testing_and_Demo.md#how-much-one-server-can-do)), and sign-ups stop at 100 people (`MAX_USERS`). The plan below buys several servers, so releases and crashes don't interrupt calls; it isn't needed for speed. All database code is synchronous today, so step 1 touches every query: not before the deadline.
 
 1. **Postgres** instead of SQLite (same schema; append-only audit via trigger; `SELECT … FOR UPDATE SKIP LOCKED`
    for claims). A dedicated `pah` schema so a shared database cannot collide.

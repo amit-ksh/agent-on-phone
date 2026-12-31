@@ -18,6 +18,7 @@ import { callMode, hold, reachOut } from '../orchestrator/index.ts';
 import type { Recipe } from '../recipes/index.ts';
 import { placeCall } from '../voice/calls.ts';
 import { askForCheckIn, changeCheckIn, CHECK_IN_RULES, dropAsk, planCheckIn, registerCheckInJobs, runCheckIn } from './checkins.ts';
+import { REGULAR, REGULAR_CALL } from '../orchestrator/triage.ts';
 import { mailSince, watchMail } from './mail.ts';
 import { checkReply } from './replies.ts';
 import { enqueue, registerJob } from '../jobs/queue.ts';
@@ -138,17 +139,18 @@ function readPlan(r: Partial<GoalPlan>, user: User): GoalPlan | null {
 
 /** Plans a job that runs later or keeps running. Returns null if the request can't be one, so it stays an ordinary task. */
 export async function planGoal(request: string, user: User, recipe?: Recipe, reminder = false): Promise<GoalPlan | null> {
+  const sure = reminder || REGULAR.test(request) || REGULAR_CALL.test(request); // then there is no way out: small models take any they are offered
   const r = await chatJson<{ is_goal: boolean } & Partial<GoalPlan>>('smart', [
     { role: 'system', content: `You plan work for Agent-O-Phone, an assistant that acts for a user and asks them before anything risky.
-The request is for later, repeats, or goes on until the user says stop. ${reminder ? 'They asked to be reminded, even if it is only a minute from now.' : 'Set is_goal to false only if it clearly should be done right now, once.'}
+The request is for later, repeats, or goes on until the user says stop. ${reminder ? 'They asked to be reminded, even if it is only a minute from now.' : sure ? 'It repeats, so it is a goal.' : 'Set is_goal to false only if it clearly should be done right now, once.'}
 ${clockFor(user)}
-${reminder ? 'Return' : 'If it is for later or ongoing, return'} JSON: {"is_goal": true, ${PLAN_RULES},
+${sure ? 'Return' : 'If it is for later or ongoing, return'} JSON: {"is_goal": true, ${PLAN_RULES},
 ${CHECK_IN_RULES}}.
 Runs can search and read the web, look up live jobs, flights, hotels, places, shop prices and stock prices, and use what Agent-O-Phone has saved about the user (shopping list, bills, subscriptions, birthdays, documents, parcels).
-${reminder ? 'They do the thing themselves; you only plan when to remind them.' /* small models take any way out they are offered */ : "Otherwise return {\"is_goal\": false}. Never plan anything that needs passwords, payments, or logging in to websites on the user's behalf."}${recipe ? `\nHow this kind of job is usually done: ${recipe.steps}` : ''}` },
+${reminder ? 'They do the thing themselves; you only plan when to remind them.' : `${sure ? '' : 'Otherwise return {"is_goal": false}. '}Never plan anything that needs passwords, payments, or logging in to websites on the user's behalf.`}${recipe ? `\nHow this kind of job is usually done: ${recipe.steps}` : ''}` },
     { role: 'user', content: request },
   ], 1200);
-  if (!r.is_goal && !reminder) return null;
+  if (!r.is_goal && !sure) return null;
   const calls = planCheckIn(r, user, request);
   if (calls) return calls;
   const plan = readPlan(r, user);

@@ -23,6 +23,24 @@ Scenes: joining by call and by WhatsApp; several tasks in one call; pauses and s
 
 Run it after changing calls, messages or anything the AI is told. The AI answers a little differently each time, so read the conversations too. What it can't show: how the voices sound, how well speech is understood, delays on a real line, and real delivery by WhatsApp and Gmail.
 
+## How much one server can do
+`pnpm --filter @pah/server load` lets 250 people write within ten seconds, half of them asking for an email that needs a yes, with stand-ins for Twilio, the apps and the AI (which takes 0.6 to 1.5 s, like the real one). `load 100` for fewer people, `TASKS_AT_ONCE=40` for more tasks at a time.
+
+| Jan 1, one process on a laptop | 5 tasks at a time (before) | 40 at a time, before quick writes | 40 at a time, now |
+|---|---|---|---|
+| Accepting a message, typical | not comparable | 169 ms | 5 ms |
+| A question answered, typical | 142 s | 14 s | 13 s |
+| Longest standstill | not comparable | 798 ms | 91 ms |
+| Emails sent twice, or to the wrong contact | 0 of 250 | 0 of 250 | 0 of 250 |
+
+The first column ran next to another test, so only its waiting times, which come from the limit of 5, mean anything. The default is 20; raise it as far as the AI provider's limits allow. With 1000 people the test itself runs out of connections, so nothing is known beyond that.
+
+## The demo video
+1. `pnpm --filter @pah/web build`, then `demo:capture`: the real server and AI play one day of a user, and the conversation and the dashboard are kept.
+2. `demo:film`: ElevenLabs (`ELEVENLABS_API_KEY`) speaks what was said, and the film is drawn from it, with captions (`.srt`) next to it. Voices are kept, so changing pictures costs nothing. `demo:film --at 12,40` only draws those seconds.
+
+Both are in `apps/server`, results in `scripts/demo-video/out/`. It says on screen that the phone line is simulated.
+
 ## Manual test matrix (real calls, week 5)
 | Area | Cases |
 |---|---|

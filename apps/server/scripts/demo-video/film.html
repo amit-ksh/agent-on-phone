@@ -1,0 +1,144 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<title>Agent-O-Phone demo</title>
+<link rel="stylesheet" href="../../../../packages/ui/src/tokens.css">
+<style>
+  /* Drawn one picture at a time by film.ts: everything follows from the time given to show(), nothing moves by itself. */
+  @font-face { font-family: 'Archivo Variable'; src: url('../../../../packages/ui/node_modules/@fontsource-variable/archivo/files/archivo-latin-wdth-normal.woff2') format('woff2'); font-weight: 100 900; font-stretch: 62% 125%; }
+  * { box-sizing: border-box; margin: 0; }
+  body { width: 1920px; height: 1080px; overflow: hidden; font-family: 'Archivo Variable', sans-serif; color: var(--ink); background: var(--night); }
+  .scene { position: absolute; inset: 0; opacity: 0; overflow: hidden; }
+  .brand { background: var(--grad-hero); color: var(--on-brand); }
+  .paper { background: var(--paper); }
+  .wide { font-stretch: 122%; font-weight: 330; letter-spacing: -0.035em; line-height: 1.12; text-wrap: balance; }
+  .pill { display: inline-flex; align-items: center; gap: 12px; padding: 12px 22px; border-radius: 999px; font-size: 26px; font-weight: 520; }
+  .brand .pill { background: var(--glass); border: 1px solid var(--glass-line); }
+  .dot { width: 12px; height: 12px; border-radius: 50%; background: currentColor; }
+  .words { position: absolute; left: 130px; top: 130px; width: 1010px; height: 800px; display: flex; flex-direction: column; justify-content: center; gap: 34px; }
+  .who { font-size: 30px; font-weight: 560; opacity: 0.85; }
+  .phone { position: absolute; width: 446px; height: 916px; border-radius: 70px; background: #111016; padding: 13px; box-shadow: 0 60px 120px rgba(35, 10, 50, 0.42), inset 0 0 0 2px #45414e; }
+  .glass { position: relative; width: 100%; height: 100%; border-radius: 58px; overflow: hidden; background: radial-gradient(90% 45% at 50% 0%, #fbdff0 0%, #fdf6fa 55%, var(--paper) 100%); display: flex; flex-direction: column; align-items: center; color: var(--ink); }
+  .island { position: absolute; top: 14px; width: 118px; height: 34px; border-radius: 20px; background: #111016; }
+  .clock { position: absolute; top: 19px; left: 38px; font-size: 19px; font-weight: 600; }
+  .orb { margin-top: 84px; width: 118px; height: 118px; display: grid; place-items: center; }
+  .orb img { width: 100%; }
+  .name { font-size: 32px; font-weight: 480; font-stretch: 115%; margin-top: 8px; }
+  .timer { font-size: 20px; color: var(--ink-3); margin-top: 4px; font-variant-numeric: tabular-nums; }
+  .wave { height: 66px; display: flex; align-items: center; gap: 5px; margin: 12px 0 4px; }
+  .wave i { width: 5px; border-radius: 3px; background: linear-gradient(var(--orange), var(--magenta)); }
+  .talk { flex: 1; width: 100%; padding: 0 22px; display: flex; flex-direction: column; justify-content: flex-end; gap: 12px; overflow: hidden; -webkit-mask: linear-gradient(transparent, #000 60px); }
+  .bubble { max-width: 88%; padding: 14px 17px; border-radius: 22px; font-size: 19px; line-height: 1.36; background: #fff; box-shadow: 0 1px 0 var(--line), 0 6px 18px rgba(60, 30, 70, 0.07); align-self: flex-start; }
+  .bubble.sam { align-self: flex-end; background: var(--ink); color: #fff; }
+  .keys { display: flex; gap: 46px; padding: 20px 0 32px; }
+  .key { width: 72px; height: 72px; border-radius: 50%; display: grid; place-items: center; background: #fff; box-shadow: 0 4px 14px rgba(60, 30, 70, 0.14); }
+  .key svg { width: 30px; height: 30px; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
+  .key.red { background: #c2263d; color: #fff; } .key.green { background: #13804f; color: #fff; }
+  .toast { position: absolute; top: 62px; left: 14px; right: 14px; padding: 15px 18px; border-radius: 24px; background: rgba(255, 255, 255, 0.97); box-shadow: 0 16px 40px rgba(40, 10, 50, 0.24); font-size: 18px; line-height: 1.35; text-align: left; }
+  .toast b { font-size: 16px; color: var(--ink-3); font-weight: 560; display: block; }
+  .toast span { font-size: 30px; letter-spacing: 0.14em; font-weight: 600; }
+  .window { position: absolute; left: 250px; top: 96px; width: 1420px; height: 790px; border-radius: 22px; overflow: hidden; background: #fff; box-shadow: 0 40px 110px rgba(50, 25, 70, 0.22), 0 0 0 1px var(--line); }
+  .window img { width: 1420px; display: block; transform-origin: 0 0; }
+  .bar { height: 46px; background: var(--paper-2); display: flex; align-items: center; gap: 9px; padding: 0 20px; position: relative; z-index: 1; }
+  .bar i { width: 13px; height: 13px; border-radius: 50%; background: var(--line-strong); }
+  .sub { position: absolute; left: 0; right: 0; bottom: 74px; text-align: center; font-size: 33px; line-height: 1.35; font-weight: 440; padding: 0 260px; text-wrap: balance; }
+  .fine { position: absolute; left: 0; right: 0; bottom: 24px; text-align: center; font-size: 18px; opacity: 0.72; z-index: 5; }
+  .center { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 34px; text-align: center; }
+  .wa { background: #efe7de; }
+  .wa .head { width: 100%; padding: 62px 24px 16px; background: #0b6156; color: #fff; display: flex; align-items: center; gap: 14px; font-size: 24px; font-weight: 560; }
+  .wa .head img { width: 48px; background: #fff; border-radius: 50%; padding: 4px; }
+  .wa .bubble { white-space: pre-line; border-radius: 14px; }
+  .wa .bubble.sam { background: #d8fdd2; color: var(--ink); }
+  .tap { width: 88%; display: grid; grid-template-columns: repeat(3, 1fr); gap: 7px; }
+  .tap b { background: #fff; border-radius: 12px; padding: 13px 0; text-align: center; font-size: 19px; color: #0b6156; font-weight: 600; }
+  .box { position: absolute; border-radius: 28px; padding: 32px; background: #fff; box-shadow: 0 20px 60px rgba(60, 30, 80, 0.12), 0 0 0 1px var(--line); }
+  .box h3 { font-size: 34px; font-weight: 480; font-stretch: 112%; letter-spacing: -0.02em; margin-bottom: 14px; }
+  .box p { font-size: 25px; line-height: 1.5; color: var(--ink-2); }
+  .link { position: absolute; height: 3px; background: var(--grad-brand); border-radius: 2px; transform-origin: 0 50%; }
+  .tag { position: absolute; font-size: 22px; color: var(--ink-3); font-weight: 520; text-align: center; }
+</style>
+<body>
+<script src="out/film.js"></script>
+<script>
+  const { scenes, chat, end } = window.FILM, ORB = '../../../web/public/orb.svg';
+  const ease = (x) => 1 - (1 - Math.min(1, Math.max(0, x))) ** 3, inOut = (x) => { x = Math.min(1, Math.max(0, x)); return x * x * (3 - 2 * x); };
+  const el = (html) => { const d = document.createElement('div'); d.innerHTML = html.trim(); return d.firstElementChild; };
+  const esc = (s) => s.replace(/&/g, '&amp;').replace(/</g, '&lt;');
+  const mic = '<svg viewBox="0 0 24 24"><rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5 11a7 7 0 0 0 14 0M12 18v3"/></svg>';
+  const horn = '<svg viewBox="0 0 24 24"><path d="M5 4h4l2 5-2.5 1.5a11 11 0 0 0 5 5L15 13l5 2v4a2 2 0 0 1-2 2A16 16 0 0 1 3 6a2 2 0 0 1 2-2"/></svg>';
+  const FINE = 'Acted out on the real app with its real AI, on a simulated phone line. Voices by ElevenLabs.';
+  const phone = (inner, style) => `<div class="phone" style="${style}"><div class="glass ${inner.cls ?? ''}">${inner.html}<div class="clock">9:41</div><div class="island" style="left:calc(50% - 59px)"></div></div></div>`;
+
+  const make = {
+    call: (s) => `<div class="scene brand"><div class="words"><div><span class="pill"><span class="dot"></span>${esc(s.badge)}</span></div><div class="who"></div><div class="wide line"></div></div>
+      ${phone({ html: `<div class="orb"><img src="${ORB}"></div><div class="name">Elio</div><div class="timer"></div><div class="wave">${'<i></i>'.repeat(21)}</div><div class="talk"></div><div class="keys"></div>${s.code ? `<div class="toast"><b>WhatsApp · Agent-O-Phone</b>Your code <span>${s.code}</span></div>` : ''}` }, 'right:200px;top:82px')}<div class="fine">${FINE}</div></div>`,
+    title: () => `<div class="scene brand center"><img class="mark" src="${ORB}" style="width:230px"><div class="wide" style="font-size:124px">Agent-O-Phone</div><div class="wide" style="font-size:48px;opacity:.92">A phone line for AI agents</div></div>`,
+    screen: (s) => `<div class="scene paper"><div class="window"><div class="bar"><i></i><i></i><i></i></div><img src="out/${s.image}"></div><div class="sub"></div><div class="fine" style="color:var(--ink-3)">The real dashboard, with made-up data</div></div>`,
+    chat: () => `<div class="scene brand"><div class="words"><div><span class="pill"><span class="dot"></span>WhatsApp</span></div><div class="wide" style="font-size:92px">One tap<br>is enough.</div><div style="font-size:34px;line-height:1.4;opacity:.92;max-width:760px">A call only when it matters. Everything else is one message, with the exact words that will be sent.</div></div>
+      ${phone({ cls: 'wa', html: `<div class="head"><img src="${ORB}">Elio</div><div class="talk" style="padding-bottom:40px"></div>` }, 'right:200px;top:82px')}<div class="fine">${FINE}</div></div>`,
+    how: () => `<div class="scene paper"><div class="wide" style="position:absolute;top:92px;left:0;right:0;text-align:center;font-size:66px">How it works</div>
+      <div class="box a" style="left:120px;top:270px;width:450px"><h3>You</h3><p>Phone call<br>WhatsApp or SMS<br>Dashboard</p></div>
+      <div class="box a" style="left:120px;top:590px;width:450px"><h3>Any AI agent</h3><p>Claude, Cursor, your own<br>REST, MCP or a command</p></div>
+      <div class="link l" style="left:570px;top:372px;width:190px"></div><div class="link l" style="left:570px;top:692px;width:190px"></div>
+      <div class="tag a" style="left:566px;top:300px;width:198px;font-size:20px;letter-spacing:-.02em">Twilio<br>ConversationRelay</div><div class="tag a" style="left:575px;top:712px;width:180px">signed key</div>
+      <div class="box a" style="left:760px;top:250px;width:470px;height:570px;background:var(--grad-hero);color:#fff"><img src="${ORB}" style="width:96px"><h3 style="margin-top:16px;font-size:42px">Agent-O-Phone</h3><p style="color:#fff;font-size:27px;line-height:1.75">Works out what to do<br>Rates the risk<br>Asks for your yes<br>Runs exactly that, once<br>Keeps a signed receipt</p></div>
+      <div class="link l" style="left:1230px;top:530px;width:160px"></div><div class="tag a" style="left:1230px;top:472px;width:160px">after a yes</div>
+      <div class="box a" style="left:1390px;top:400px;width:410px"><h3>Your apps</h3><p>Gmail or Outlook<br>Calendar, Drive<br>Websites and phones</p></div><div class="sub"></div></div>`,
+    end: () => `<div class="scene brand center"><img class="mark" src="${ORB}" style="width:180px"><div class="wide" style="font-size:112px">Call, and say “show me”.</div><div style="font-size:38px;opacity:.95">Agent-O-Phone · Built for the Twilio Voice AI Hackathon</div></div>`,
+  };
+  const nodes = scenes.map((s) => document.body.appendChild(el(make[s.kind](s))));
+  const memo = new WeakMap(), set = (n, html) => { if (memo.get(n) !== html) { memo.set(n, html); n.innerHTML = html; } };
+  window.ready = async () => { await document.fonts.load("300 60px 'Archivo Variable'"); await document.fonts.ready; await Promise.all([...document.images].map((i) => i.decode())); };
+
+  const draw = {
+    call(s, n, t) {
+      const talking = s.cues.find((c) => t >= c.from && t < c.to), last = [...s.cues].reverse().find((c) => t >= c.from - 0.05) ?? s.cues[0], q = (x) => n.querySelector(x);
+      const answered = s.ringUntil || s.from, ringing = t < answered;
+      const shown = ringing && last.who !== 'narrator' ? null : last;
+      const size = !shown ? 96 : shown.text.length > 230 ? 44 : shown.text.length > 150 ? 52 : shown.text.length > 80 ? 64 : 84;
+      set(q('.who'), !shown || shown.who === 'narrator' ? '' : shown.who === 'elio' ? 'Elio, the AI' : 'Sam');
+      set(q('.line'), shown ? esc(shown.text) : 'Ringing…');
+      q('.line').style.fontSize = `${size}px`;
+      const k = shown ? ease((t - shown.from + 0.05) / 0.35) : 1;
+      q('.line').style.opacity = k; q('.line').style.transform = `translateY(${(1 - k) * 16}px)`;
+      const secs = Math.max(0, Math.floor(t - answered));
+      set(q('.timer'), ringing ? 'Incoming call…' : `${Math.floor(secs / 60)}:${String(secs % 60).padStart(2, '0')}`);
+      const loud = talking && talking.who !== 'narrator' ? talking.loud[Math.floor((t - talking.from) * 30)] ?? 0 : 0;
+      q('.wave').querySelectorAll('i').forEach((b, i) => { const shape = 0.35 + 0.65 * Math.abs(Math.sin(i * 1.7 + Math.floor(t * 12) * 0.9)); b.style.height = `${7 + 56 * loud * shape}px`; });
+      q('.orb').style.transform = `scale(${1 + (ringing ? 0.06 * Math.abs(Math.sin(t * 5)) : 0.1 * loud * (talking?.who === 'elio'))}) rotate(${ringing ? Math.sin(t * 38) * 3 * (((t - s.from) % 1.1) < 0.66) : 0}deg)`;
+      set(q('.keys'), ringing ? `<span class="key red">${horn}</span><span class="key green">${horn}</span>` : `<span class="key">${mic}</span><span class="key red">${horn}</span>`);
+      const lines = s.cues.filter((c) => c.who !== 'narrator' && t >= c.from);
+      set(q('.talk'), lines.map((c) => `<div class="bubble ${c.who}">${esc(c.text)}</div>`).join(''));
+      const newest = q('.talk').lastElementChild; if (newest) { const a = ease((t - lines.at(-1).from) / 0.3); newest.style.opacity = a; newest.style.transform = `translateY(${(1 - a) * 14}px)`; }
+      if (s.code) { const c = s.cues.find((x) => /six-digit/.test(x.text)), a = ease((t - c.from - 0.4) / 0.45) * (1 - ease((t - (s.cues.at(-1).from)) / 0.4)); q('.toast').style.opacity = a; q('.toast').style.transform = `translateY(${(1 - a) * -40}px)`; }
+    },
+    title(s, n, t) { const a = ease((t - s.from) / 0.9); n.querySelector('.mark').style.transform = `scale(${0.8 + 0.2 * a}) rotate(${-14 + 14 * a}deg)`; n.querySelectorAll('.wide').forEach((w, i) => { const b = ease((t - s.from - 0.25 - i * 0.25) / 0.7); w.style.opacity = b * (i ? 0.92 : 1); w.style.transform = `translateY(${(1 - b) * 24}px)`; }); },
+    screen(s, n, t) {
+      const [fx, fy, z] = s.focus, a = inOut((t - s.from - 0.7) / 2.2), k = 1 + (z - 1) * a, img = n.querySelector('img');
+      const w = 1420, h = 1420 * 800 / 1280, view = 744, x = Math.min(0, Math.max(w - w * k, w / 2 - fx * w * k)) * a, y = Math.min(0, Math.max(view - h * k, view / 2 - fy * h * k)) * a;
+      img.style.transform = `translate(${x}px, ${y}px) scale(${k})`;
+      subtitle(s, n, t);
+    },
+    chat(s, n, t) {
+      const at = t - s.from, items = [[0.3, 'sam', chat.sam], [1.7, 'elio', chat.asks, true], [5.2, 'elio', 'On it.'], [6.3, 'elio', chat.done]].filter(([f]) => at >= f), talk = n.querySelector('.talk');
+      const tapped = at >= 4.4;
+      set(talk, items.map(([, who, text, buttons]) => `<div class="bubble ${who}">${esc(text)}</div>${buttons ? `<div class="tap"><b style="${tapped ? 'background:#0b6156;color:#fff' : ''}">YES</b><b>NO</b><b>SHOW</b></div>` : ''}`).join(''));
+      const f = items.at(-1); if (f) { const a = ease((at - f[0]) / 0.3), e = talk.lastElementChild; e.style.opacity = a; }
+    },
+    how(s, n, t) { n.querySelectorAll('.a').forEach((b, i) => { const a = ease((t - s.from - 0.2 - i * 0.18) / 0.6); b.style.opacity = a; b.style.transform = `translateY(${(1 - a) * 22}px)`; }); n.querySelectorAll('.l').forEach((b, i) => { b.style.transform = `scaleX(${inOut((t - s.from - 0.9 - i * 0.4) / 0.6)})`; }); subtitle(s, n, t); },
+    end(s, n, t) { draw.title(s, n, t); },
+  };
+  function subtitle(s, n, t) { const c = s.cues.find((x) => t >= x.from - 0.1), d = n.querySelector('.sub'); set(d, c ? esc(c.text) : ''); d.style.opacity = c ? ease((t - c.from + 0.1) / 0.4) : 0; }
+  window.show = (t) => {
+    scenes.forEach((s, i) => {
+      const n = nodes[i], on = t >= s.from - 0.001 && t < s.to + 0.3;
+      n.style.visibility = on ? 'visible' : 'hidden';
+      if (!on) return;
+      n.style.zIndex = i; n.style.opacity = i ? inOut((t - s.from) / 0.3) : 1;
+      draw[s.kind](s, n, t);
+    });
+    document.body.style.opacity = 1 - inOut((t - end + 0.6) / 0.6);
+  };
+</script>
+</body>
+</html>

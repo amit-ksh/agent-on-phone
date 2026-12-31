@@ -17,6 +17,7 @@
     "simulate": "tsx scripts/simulate/index.ts",
     "load": "tsx scripts/load-test.ts",
     "demo:capture": "tsx scripts/demo-video/capture.ts",
+    "demo:film": "tsx scripts/demo-video/film.ts",
     "calls:speed": "tsx scripts/call-speed.ts",
     "agentmail:setup": "tsx scripts/setup-agentmail.ts"
   },

@@ -17,6 +17,7 @@ The original product brief is [Phone-a-Human Application Documentation.pdf](./Ph
 | 10 | [Testing and demo](10_Testing_and_Demo.md) | Test matrix, demo script, submission checklist |
 | 11 | [Decisions and open questions](11_Decisions_and_Open_Questions.md) | Decision log (ADRs), risks, open items |
 | 12 | [Connected apps and scaling](12_Connected_Apps_and_Scaling.md) | Every action type via Composio, difficulty per area, scaling design |
+| 13 | [Devpost submission](13_Devpost_Submission.md) | The text to paste, and the last checks |
 | — | [AWS architecture](aws-architecture.html) | ECS Fargate (api, relay, worker), Postgres + Redis/BullMQ, no orchestrator yet, failure handling, cost by stage, build plan |
 
 **Status on Dec 21, 2026:** week-1 spike code is in place: monorepo, server (voice, approvals, worker, REST, MCP), dashboard, 15 passing tests, and all four integrations (Twilio, AgentMail, context.dev, Nebius LLM) checked with live credentials. **Update (Dec 21):** connected apps via Composio are built: `tool_call` actions, risk rules, run-once executor, spoken templates, REST/MCP `use_app`, and the "Your apps" screen; 25 tests pass. A real phone call has not been made yet: that needs `OWNER_PHONE_NUMBER`, a tunnel and `pnpm twilio:configure` (see [08](08_Setup_and_Deployment.md)).

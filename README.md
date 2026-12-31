@@ -22,7 +22,7 @@ pnpm dev                # API :8080, dashboard :5173
 For real calls: set `OWNER_PHONE_NUMBER`, run `pnpm tunnel`, put the URL in `PUBLIC_BASE_URL`, then `pnpm --filter @pah/server twilio:configure`.
 
 ## Put it online
-One container with a disk: `Dockerfile`, or `render.yaml` for Render. What to set and what to do first is in [docs/08](docs/08_Setup_and_Deployment.md#hosting-for-the-demo-week-4).
+One container with a disk: `Dockerfile`, `render.yaml` for Render, or `fly.toml` for Fly.io. What to set and what to do first is in [docs/08](docs/08_Setup_and_Deployment.md#hosting-for-the-demo-week-4).
 
 ## Repo
 ```

@@ -65,6 +65,7 @@ Your phone rings; approve; the email is sent from the agent inbox.
 ## Hosting for the demo (week 4)
 Requirements: public HTTPS + WSS on port 443, long-lived WebSockets, a persistent disk for SQLite, one always-on instance.
 - **Recommended: Render**, from the blueprint in `render.yaml`: New > Blueprint, pick the repo, fill in the empty values. It builds the `Dockerfile` and keeps everything in `/data`. One instance only: the database is a file.
+- **Fly.io**: `fly.toml` has the settings. It gives an address (`<app>.fly.dev`), so it works before a domain is bought. The commands are at the top of that file.
 - Anywhere else that runs a container with a disk: `docker build -t agent-o-phone .`, mount a disk at `/data`, pass the settings, send traffic to `PORT`. Allow 30 seconds to stop.
 - Leave `DASHBOARD_TOKEN` empty there; you sign in with your phone like everyone else. Then re-run `twilio:configure` / `agentmail:setup` against the deployed URL.
 - The server refuses to start with unsafe settings and prints `[setup]` lines for what is only half done. Read those first.
