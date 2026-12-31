@@ -17,8 +17,13 @@ db.exec(`PRAGMA journal_mode = WAL;
   CREATE TABLE IF NOT EXISTS kv (key TEXT PRIMARY KEY, value TEXT NOT NULL);`);
 
 export const newId = () => randomBytes(9).toString('base64url');
-export const save = (n: Note) => { db.prepare('INSERT INTO notes (id, at, json) VALUES (?,?,?) ON CONFLICT (id) DO UPDATE SET json = excluded.json').run(n.id, n.at, JSON.stringify(n)); listeners.forEach((f) => f(n)); };
-const read = (r: unknown) => (r ? JSON.parse((r as { json: string }).json) as Note : undefined);
+/**
+ * One object for each note, whoever asks for it. The agent may still be filing a note while Elio reports the yes; with a
+ * copy each, the slower one would write over the other.
+ */
+const live = new Map<string, Note>();
+export const save = (n: Note) => { live.set(n.id, n); db.prepare('INSERT INTO notes (id, at, json) VALUES (?,?,?) ON CONFLICT (id) DO UPDATE SET json = excluded.json').run(n.id, n.at, JSON.stringify(n)); listeners.forEach((f) => f(n)); };
+const read = (r: unknown) => { if (!r) return undefined; const n = JSON.parse((r as { json: string }).json) as Note, known = live.get(n.id); if (!known) live.set(n.id, n); return known ?? n; };
 export const get = (id: string) => read(db.prepare('SELECT json FROM notes WHERE id = ?').get(id));
 export const list = (limit = 60) => db.prepare('SELECT json FROM notes ORDER BY at DESC LIMIT ?').all(limit).map((r) => read(r)!);
 export const kv = {

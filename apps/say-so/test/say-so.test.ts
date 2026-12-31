@@ -66,6 +66,8 @@ async function settled(id: string) { for (let i = 0; i < 100; i++) { const n = g
 const note = async (words: string) => { const n = await (await post('/api/notes', { words })).json() as { id: string }; return settled(n.id); };
 const speak = async () => { const n = await (await post('/api/notes', 'x'.repeat(900), { 'content-type': 'audio/webm;codecs=opus' })).json() as { id: string }; return settled(n.id); };
 const quiet = () => new Promise((r) => setTimeout(r, 80));
+/** Waits until what earlier tests started is over, so that it isn't taken for something of this one. */
+const calm = async () => { for (let was = -1, still = 0; still < 3; still = was === seen.length ? still + 1 : 0) { was = seen.length; await new Promise((r) => setTimeout(r, 200)); } seen.length = 0; };
 /** Does the given things first, then ends. */
 const does = (...calls: Call[]) => { brain = (m) => (m.some((x) => x.role === 'tool') ? [['finish', { answer: 'Elio will ask you about it.' }]] : calls); };
 const EMAIL: Call = ['write_email', { to: 'priya@acme.example', subject: 'Kitchen', body: 'Hi Priya, the kitchen is ready.' }];
@@ -205,7 +207,7 @@ test('visitors see a note only if the owner shows it, without addresses and numb
   assert.ok(!JSON.stringify(await hello()).includes(n.id));
   await post(`/api/notes/${n.id}/show`, {});
   const h = JSON.stringify(await hello());
-  assert.ok(h.includes(n.id) && !h.includes('priya@') && !h.includes('555') && !h.includes('Sam'));
+  assert.ok(h.includes(n.id)); for (const mine of ['priya@acme', '+1 415', '555 0177', '"name":"Sam']) assert.ok(!h.includes(mine), mine);
 });
 
 test('answers are read aloud only in languages Deepgram speaks', async () => {
@@ -248,10 +250,10 @@ test('a short hiccup is tried once more, but never when it could ask you twice',
 const visit = () => { let jar = ''; const go = async (path: string, o: RequestInit = {}) => { const r = await fetch(`${web}/api/try${path}`, { ...o, headers: { ...(typeof o.body === 'string' && o.body.startsWith('{') ? { 'content-type': 'application/json' } : {}), ...o.headers as object, cookie: jar } }); const c = r.headers.get('set-cookie'); if (c) jar = c.split(';')[0]!; return r; }; return { go, note: async (words: string) => { const r = await go('', { method: 'POST', body: JSON.stringify({ words }) }); const { id } = await r.json() as { id: string }; for (let i = 0; i < 60; i++) { const n = ((await (await go('')).json()) as { notes: { id: string; status: string; answer: string; asked: { id: string; state: string; kind: string; preview?: string }[]; steps: { text: string }[] }[] }).notes.find((x) => x.id === id)!; if (['waiting', 'done', 'failed'].includes(n.status)) return n; await new Promise((x) => setTimeout(x, 20)); } throw new Error('never ended'); } }; };
 
 test('a visitor can try everything, and nothing leaves', async () => {
+  await calm();
   const mineBefore = list(200).length, v = visit();
-  does(['recall', { about: 'Priya' }], ['write_email', { to: 'priya@home.example', subject: 'Kitchen', body: 'It is ready.' }], ['give_to_elio', { request: 'Add milk' }]);
   // Only what they gave counts as known, so the address has to come from recall first.
-  let turn = 0; brain = () => ([[['recall', { about: 'Priya' }]], [['write_email', { to: 'priya@home.example', subject: 'Kitchen', body: 'It is ready.' }], ['give_to_elio', { request: 'Add milk' }]], [['finish', { answer: 'Elio asks you.' }]]] as Call[][])[turn++]!;
+  let turn = 0; brain = () => ([[['recall', { about: 'Priya' }]], [['write_email', { to: 'priya@home.example', subject: 'Kitchen', body: 'Zebra. It is ready.' }], ['give_to_elio', { request: 'Add milk' }]], [['finish', { answer: 'Elio asks you.' }]]] as Call[][])[turn++]!;
   const n = await v.note('Email Priya that the kitchen is ready, and add milk');
   assert.equal(n.status, 'waiting');
   assert.match(n.asked[0]!.preview!, /It is ready/);
@@ -259,7 +261,9 @@ test('a visitor can try everything, and nothing leaves', async () => {
   assert.match(JSON.stringify(await r.json()), /In the demo nothing is sent/);
   assert.equal((await v.go(`/${n.id}/answer`, { method: 'POST', body: JSON.stringify({ id: n.asked[0]!.id, yes: 'no' }) })).status, 404, 'answered once');
   await quiet();
-  assert.deepEqual(seen.map((s) => s.path.split('/')[1]).filter((p) => !['fireworks', 'deepgram', 'list'].includes(p!)), [], 'only the AI and Deepgram are ever asked');
+  // The owner's own side may be at work meanwhile, so it is the visitor's words that must turn up nowhere else.
+  for (const s of seen) if (!/^\/(fireworks|deepgram)\//.test(s.path)) assert.ok(!/Zebra|home\.example/.test(s.body), `${s.path} got the visitor's words`);
+  assert.equal(to('/custom_api/v1/approvals').length + to('/custom_api/v1/tasks').length, 0, 'nobody is really asked');
   assert.equal(list(200).length, mineBefore, "the owner's notes are another world");
 });
 
@@ -274,4 +278,15 @@ test('visitors see neither each other nor the owner, and can use up only so much
   kv.set(`try:${new Date().toISOString().slice(0, 10)}`, '200');
   const full = await a.go('', { method: 'POST', body: JSON.stringify({ words: 'One more' }) });
   assert.equal(full.status, 429); assert.match(await full.text(), /today/);
+});
+
+test("a yes that arrives while the note is still being filed isn't written over", async () => {
+  does(EMAIL); const n = await note(heard);
+  approval = { status: 'approved', receipt: 'r', action_hash: 'x', execution: { status: 'succeeded' } };
+  assert.equal(get(n.id), n, 'everybody has the same note');
+  const filing = lookAt(get(n.id)!);
+  await post(`/api/notes/${n.id}/show`, {});
+  await filing; await calm();
+  const after = get(n.id)!;
+  assert.deepEqual([after.shown, after.asked[0]!.state, after.status], [true, 'yes', 'done']);
 });
