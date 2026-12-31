@@ -1,6 +1,6 @@
 {
-  "name": "kerr",
-  "short_name": "kerr",
+  "name": "Agent-O-Phone",
+  "short_name": "Agent-O-Phone",
   "description": "The assistant that asks before it acts.",
   "start_url": "/app",
   "scope": "/",

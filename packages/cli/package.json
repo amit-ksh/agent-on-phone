@@ -3,6 +3,6 @@
   "version": "0.1.0",
   "private": true,
   "type": "module",
-  "bin": { "kerr": "./kerr.mjs" },
+  "bin": { "agent-o-phone": "./agent-o-phone.mjs" },
   "scripts": { "test": "node --test" }
 }

@@ -54,21 +54,21 @@ stateDiagram-v2
 
 ## Talking (`voice/relay.ts`, `turns.ts`, `live.ts`)
 Fast model, one JSON reply per turn. It starts with what kind of turn it is, then what to say, then the work: tasks (up to five at once), a question to look up, an app to connect, the plan, call me back, or done.
-- **Speaking early**: small talk, answers kerr knows and things to do are spoken sentence by sentence while the reply is still being written. What was promised aloud is done even if they hang up or talk on. Anything about approvals, plans or apps waits for the whole reply.
+- **Speaking early**: small talk, answers Agent-O-Phone knows and things to do are spoken sentence by sentence while the reply is still being written. What was promised aloud is done even if they hang up or talk on. Anything about approvals, plans or apps waits for the whole reply.
 - **When have they finished?** Twilio's turn detection listens for a finished sentence (`turnDetection`, at least 0.6 s of quiet, at most 3 s). If they still go on after a pause, the parts are joined and nothing is done with the half. "Remind me to…" gets 2 more seconds.
 - **Quick answers**: the shopping list, dates, plans and what is waiting are answered at once. Anything else is looked up by the ordinary worker while they wait; after 40 seconds the answer is sent instead.
-- **Privacy**: caller ID can be faked, so on calls the user places, answers go to their phone as a message, unless the network vouches for the number (`StirVerstat` A). "Call me back" makes kerr ring them.
-- **Ending**: after a task, an answer or an approval kerr asks "Is there anything else?". Silence is asked about once, then kerr says goodbye.
+- **Privacy**: caller ID can be faked, so on calls the user places, answers go to their phone as a message, unless the network vouches for the number (`StirVerstat` A). "Call me back" makes Agent-O-Phone ring them.
+- **Ending**: after a task, an answer or an approval Agent-O-Phone asks "Is there anything else?". Silence is asked about once, then Agent-O-Phone says goodbye.
 - **Thinking again**: if they say something more after the goodbye, the call goes on.
 - Inbound callers must match a verified phone; others are offered an account. Inbound calls can never approve.
 
 ## One conversation (`core/chat.ts`, `voice/live.ts`, `notify/index.ts`)
 Calls, WhatsApp, texts and email are one talk, so nobody has to repeat themselves.
-- **Chat, then call**: on a call that can be trusted kerr knows the last ten lines, its own open question, files sent today and what it is working on. If they were writing in the last half hour it says "I've got our messages here, so we can just carry on."
+- **Chat, then call**: on a call that can be trusted Agent-O-Phone knows the last ten lines, its own open question, files sent today and what it is working on. If they were writing in the last half hour it says "I've got our messages here, so we can just carry on."
 - **During a call**: what they type or send on WhatsApp is part of the talk ("I'll text you the address"), and results of what they asked for in the chat are said too. YES, NO, STOP and buttons work as always.
 - **Hung up**: a finished request is done. Half a sentence is asked about in writing, and the reply completes it. A question they didn't answer is sent in writing.
-- **Missed call**: if they ring back, kerr says what they can do about it and offers to call them. It never says what it is about, since a caller ID can be faked.
-- **Email and texts**: the answer goes back where they wrote: a reply in the same email conversation, to the user's own address only, or a text. Requests for a yes, codes and sign-in links still go to their usual channel, and kerr tells them so where they wrote.
+- **Missed call**: if they ring back, Agent-O-Phone says what they can do about it and offers to call them. It never says what it is about, since a caller ID can be faked.
+- **Email and texts**: the answer goes back where they wrote: a reply in the same email conversation, to the user's own address only, or a text. Requests for a yes, codes and sign-in links still go to their usual channel, and Agent-O-Phone tells them so where they wrote.
 
 ## "Show me what you can do" (`voice/demo.ts`)
 Two minutes for anyone, also without an account: the caller plays Sam's mum on a check-in call, hears the message Sam gets, then plays Sam and approves, changes or cancels an email by voice or with 1, 2 and 3. It is all talk: nothing is sent and no approval is made. The steps and the yes are fixed rules. A new caller is offered an account afterwards; a yes said in the demo is never a yes to that.
@@ -77,22 +77,22 @@ Two minutes for anyone, also without an account: the caller plays Sam's mum on a
 A call uses the user's language with a native voice for it (Hindi `hi-IN`, Tamil `ta-IN`, ...). English follows the country of the user's number: Indian English for +91, British for +44. Lines are written in English and translated as they are spoken; `approve`, `edit` and `cancel` stay as they are and 1, 2 and 3 always work. If a voice can't start, the same call goes on in English.
 
 ## Calls to a business (`voice/business.ts`)
-After a yes to the exact number, reason and shareable facts, kerr dials the business. It opens with "Hi there! I'm kerr, Sam's AI assistant. Is this Luigi's?", keeps to one or two sentences, can press menu keys, repeats the key details, and ends. Voicemail gets no message. The user gets one line back, such as "Luigi's booked your table for 2 on Friday at 7 pm."
+After a yes to the exact number, reason and shareable facts, Agent-O-Phone dials the business. It opens with "Hi there! I'm Agent-O-Phone, Sam's AI assistant. Is this Luigi's?", keeps to one or two sentences, can press menu keys, repeats the key details, and ends. Voicemail gets no message. The user gets one line back, such as "Luigi's booked your table for 2 on Friday at 7 pm."
 
 ## Regular calls to family (`goals/checkins.ts`, `voice/checkin.ts`)
-"Call Mum every day at 9 and ask if she took her medicine" becomes a job that phones her. The user says yes once, on a call and with the code, to the person, number, times and words; that lasts 30 days at most, and kerr asks again three days before it ends.
+"Call Mum every day at 9 and ask if she took her medicine" becomes a job that phones her. The user says yes once, on a call and with the code, to the person, number, times and words; that lasts 30 days at most, and Agent-O-Phone asks again three days before it ends.
 
-1. **First call**: "Hello! I'm kerr, Arjun's AI assistant. Arjun asked me to give you a little call every day at 9:00 AM, to ask: ... Would you like that? Press 1 for yes, or 2 for no, and I won't call again." Nothing is asked before the 1.
+1. **First call**: "Hello! I'm Agent-O-Phone, Arjun's AI assistant. Arjun asked me to give you a little call every day at 9:00 AM, to ask: ... Would you like that? Press 1 for yes, or 2 for no, and I won't call again." Nothing is asked before the 1.
 2. **Every call after**: "Hello again! ... How are you today?", a little chat, then the approved questions, in her language and at her local time. She can say "stop calling me" or press 2 whenever she likes.
-3. **Nobody answers**: once more after 15 minutes, then the user is told. If she rings back, kerr hangs up and calls her.
-4. **Afterwards**: one short message, "Mum says she took her medicine". Never "she is fine". If she says she needs help, kerr tells her to call the emergency number, and rings the user at once.
+3. **Nobody answers**: once more after 15 minutes, then the user is told. If she rings back, Agent-O-Phone hangs up and calls her.
+4. **Afterwards**: one short message, "Mum says she took her medicine". Never "she is fine". If she says she needs help, Agent-O-Phone tells her to call the emergency number, and rings the user at once.
 
 ## Scripts (from structured fields only, `voice/speech.ts`)
-- **Intake**: "Hi Sam, it's kerr, your AI assistant! What can I do for you?"
-- **Callback**: "Hi Sam, it's kerr, your AI assistant. I'm ringing about an email that needs your okay. Have you got half a minute?"
-- **Summary**: "{Agent} wants to send an email to support@acme.com with the subject "Cancel my trial". In short, it asks them to cancel your trial before it renews. It's about 90 words. Say "read it" to hear the whole message. Say approve, edit or cancel, or press 1, 2 or 3." Messages of 40 words or fewer are read in full. kerr writes the summary from the exact text; the agent's own summary is never spoken.
+- **Intake**: "Hi Sam, it's Agent-O-Phone, your AI assistant! What can I do for you?"
+- **Callback**: "Hi Sam, it's Agent-O-Phone, your AI assistant. I'm ringing about an email that needs your okay. Have you got half a minute?"
+- **Summary**: "{Agent} wants to send an email to support@acme.com with the subject "Cancel my trial". In short, it asks them to cancel your trial before it renews. It's about 90 words. Say "read it" to hear the whole message. Say approve, edit or cancel, or press 1, 2 or 3." Messages of 40 words or fewer are read in full. Agent-O-Phone writes the summary from the exact text; the agent's own summary is never spoken.
 - **High risk**: "Thanks. I've sent a six-digit code by text. Please read it to me."
-- **Voicemail** (AMD): "Hi, it's kerr, the AI assistant. I've got an update for you, so have a look at your messages when you can." (no details)
+- **Voicemail** (AMD): "Hi, it's Agent-O-Phone, the AI assistant. I've got an update for you, so have a look at your messages when you can." (no details)
 - **Test call**: "…This is a test call. Say approve, or press 1."
 
 ## Failure paths

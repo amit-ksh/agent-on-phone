@@ -12,7 +12,7 @@ import { findRecipe } from '../recipes/index.ts';
 import { answersOf, changeGoal, memoryOf, planOf, runGoalNow, setGoalStatus, type GoalRow } from './index.ts';
 
 /**
- * Everything kerr does for the user, as one list. A one-off request is a job with a single run (`tasks`); one that
+ * Everything Agent-O-Phone does for the user, as one list. A one-off request is a job with a single run (`tasks`); one that
  * runs later or again is a job with a plan (`goals`) whose runs are tasks. The dashboard doesn't need to know.
  */
 export type JobGroup = 'waiting' | 'working' | 'scheduled' | 'done';
@@ -37,7 +37,7 @@ const TASK_LABEL: Record<TaskStatus, string> = { queued: 'Working', running: 'Wo
 
 function taskView(t: TaskLine): JobView {
   const waiting = t.status === 'waiting_approval' ? openApprovals(t.id).filter((a) => ['pending', 'calling'].includes(a.status)).length : 0;
-  // Already said yes to everything: kerr is doing it now.
+  // Already said yes to everything: Agent-O-Phone is doing it now.
   const doing = t.status === 'waiting_approval' && !waiting;
   return {
     id: t.id, title: firstLine(t.prompt), request: t.prompt.split('\n\n[Attached ')[0]!, group: doing ? 'working' : TASK_GROUP[t.status], status: doing ? 'Working' : TASK_LABEL[t.status], repeats: false, when: null, next: null, next_at: null,

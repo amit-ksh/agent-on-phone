@@ -18,7 +18,7 @@ const WORKS_WITH: Array<[string, string]> = [['gmail', 'Gmail'], ['googlecalenda
 
 /** An everyday call: it says what it will do, takes a change, and asks again before doing it. */
 const CALL: CallLine[] = [
-  { who: 'ai', text: "Hi Sam, it's kerr, your AI assistant. I'd like to email the clinic to move your Friday visit to Monday at 10. Okay?" },
+  { who: 'ai', text: "Hi Sam, it's Agent-O-Phone, your AI assistant. I'd like to email the clinic to move your Friday visit to Monday at 10. Okay?" },
   { who: 'me', text: 'Make it 11.' },
   { who: 'ai', text: 'Changed to Monday at 11. Shall I send it?' },
   { who: 'me', text: 'Yes, approve.' },
@@ -40,7 +40,7 @@ function Hero({ onDemo, start }: { onDemo: () => void; start: Start }) {
       <motion.div className="hero-orb" style={{ y: orbY }} aria-hidden="true"><Orb size="xl" /></motion.div>
       <div className="container">
         <nav className="topnav on-brand" aria-label="Main">
-          <a href="/" aria-label="kerr home"><Logo onBrand /></a>
+          <a href="/" aria-label="Agent-O-Phone home"><Logo onBrand /></a>
           <div className="links">{NAV.map(([h, t]) => <a key={h} href={h}>{t}</a>)}</div>
           <Button variant="glass" size="sm" arrow asChild className="desktop-cta"><a href="/app">Sign in</a></Button>
           <Sheet side="bottom" title="Menu" trigger={<Button variant="glass" size="sm" icon className="only-mobile" aria-label="Open menu"><Menu /></Button>}>
@@ -54,7 +54,7 @@ function Hero({ onDemo, start }: { onDemo: () => void; start: Start }) {
             </motion.div>
             <h1 className="display hero-title"><SplitWords text="The assistant that asks before it acts." /></h1>
             <motion.p className="hero-sub" initial={{ opacity: 0, y: 8 }} animate={{ opacity: 1, y: 0 }} transition={{ delay: 0.35, duration: 0.6, ease }}>
-              Tell kerr what you need, in a message or on a call. It writes the email, remembers the bill and rings the restaurant. Nothing is sent, booked or paid until you say yes.
+              Tell Agent-O-Phone what you need, in a message or on a call. It writes the email, remembers the bill and rings the restaurant. Nothing is sent, booked or paid until you say yes.
             </motion.p>
             <motion.div className="row hero-ctas" initial={{ opacity: 0, y: 8 }} animate={{ opacity: 1, y: 0 }} transition={{ delay: 0.45, duration: 0.6, ease }}>
               <Button variant="secondary" size="lg" arrow asChild><a {...to(start)}>{start.label}</a></Button>
@@ -63,7 +63,7 @@ function Hero({ onDemo, start }: { onDemo: () => void; start: Start }) {
             {start.outside && start.call && <p className="hero-call">or call <a href={start.call.href}>{start.call.number}</a> and say “show me” to hear what it does. No app to install, no form to fill in.</p>}
             <motion.div className="hero-proof" initial={{ opacity: 0 }} animate={{ opacity: 1 }} transition={{ delay: 0.6, duration: 0.6 }}>
               <span className="hero-proof-label">Works with Gmail, Calendar and 250+ apps</span>
-              <ul className="hero-logos" aria-label="Some of the apps kerr works with">
+              <ul className="hero-logos" aria-label="Some of the apps Agent-O-Phone works with">
                 {WORKS_WITH.map(([slug, name]) => <li key={slug} title={name}><AppLogo slug={slug} name={name} size={30} /><span className="sr-only">{name}</span></li>)}
               </ul>
             </motion.div>
@@ -105,7 +105,7 @@ function Hero({ onDemo, start }: { onDemo: () => void; start: Start }) {
 
 function Stats() {
   return (
-    <section className="container stats" aria-label="kerr in numbers">
+    <section className="container stats" aria-label="Agent-O-Phone in numbers">
       <Stagger className="stat-row">
         <StaggerItem className="stat"><span className="value num"><CountUp to={250} /><sup>+</sup></span><span className="label">apps it can work with</span></StaggerItem>
         <StaggerItem className="stat"><span className="value num"><CountUp to={3} /><sup>ways</sup></span><span className="label">to reach it: chat, text or call</span></StaggerItem>
@@ -214,9 +214,9 @@ function How() {
             <Reveal className="how-art" delay={0.15}>
               {s.art === 'ask' && (
                 <div className="art-panel art-sky">
-                  <div className="sms" role="img" aria-label="You write: Can you move my dentist visit to Monday? kerr answers: On it. I'll check with you before I send anything.">
+                  <div className="sms" role="img" aria-label="You write: Can you move my dentist visit to Monday? Agent-O-Phone answers: On it. I'll check with you before I send anything.">
                     <p className="me">Can you move my dentist visit to Monday?</p>
-                    <span className="sms-from">kerr</span>
+                    <span className="sms-from">Agent-O-Phone</span>
                     <p>On it. I'll check with you before I send anything.</p>
                   </div>
                 </div>
@@ -232,8 +232,8 @@ function How() {
               )}
               {s.art === 'done' && (
                 <div className="art-panel art-sun">
-                  <div className="sms" role="img" aria-label="kerr writes: Sent to City Dental. I'll tell you when they answer. Later: They said yes. Monday at 11 is in your calendar.">
-                    <span className="sms-from">kerr</span>
+                  <div className="sms" role="img" aria-label="Agent-O-Phone writes: Sent to City Dental. I'll tell you when they answer. Later: They said yes. Monday at 11 is in your calendar.">
+                    <span className="sms-from">Agent-O-Phone</span>
                     <p>✓ Sent to City Dental. I'll tell you when they answer.</p>
                     <p>They said yes. Shall I put Monday at 11 in your calendar?</p>
                   </div>
@@ -257,12 +257,12 @@ function Apps() {
     <section id="apps" className="section apps" aria-labelledby="apps-h">
       <div className="container"><Reveal className="section-head">
         <h2 className="h1" id="apps-h">It works with the apps <span className="muted">you already use.</span></h2>
-        <p className="lede">One free account you already have, like Gmail or Outlook, is enough. Lists, notes and reminders need no app at all. kerr never sees your password.</p>
+        <p className="lede">One free account you already have, like Gmail or Outlook, is enough. Lists, notes and reminders need no app at all. Agent-O-Phone never sees your password.</p>
       </Reveal></div>
       <div className="apps-rows">{row(APPS.slice(0, 9))}{row(APPS.slice(9), true)}</div>
       <div className="container">
         <Stagger className="connect-steps">
-          {[[<MessageSquareText key="a" />, 'Ask for something', '"What did the school write this week?"'], [<Link2 key="b" />, 'Get a sign-in link', 'It comes to your phone and works once.'], [<Check key="c" />, 'Sign in once', 'kerr carries on where it stopped.']].map(([icon, t, d], i) => (
+          {[[<MessageSquareText key="a" />, 'Ask for something', '"What did the school write this week?"'], [<Link2 key="b" />, 'Get a sign-in link', 'It comes to your phone and works once.'], [<Check key="c" />, 'Sign in once', 'Agent-O-Phone carries on where it stopped.']].map(([icon, t, d], i) => (
             <StaggerItem key={i} className="card tight row" ><IconDot>{icon}</IconDot><div><p className="h4">{t}</p><p className="caption">{d}</p></div></StaggerItem>
           ))}
         </Stagger>
@@ -365,13 +365,13 @@ function Faq() {
     <section id="faq" className="container section faq" aria-labelledby="faq-h">
       <Reveal><h2 className="h1" id="faq-h">Questions</h2></Reveal>
       <Accordion items={[
-        { q: 'How do I start?', a: 'Send kerr "hi" on WhatsApp, or call it. It asks your name, tells you what it keeps, and you say yes. That is the whole sign-up. Not sure yet? Call and say "show me": two minutes, with nothing to sign up for.' },
+        { q: 'How do I start?', a: 'Send Agent-O-Phone "hi" on WhatsApp, or call it. It asks your name, tells you what it keeps, and you say yes. That is the whole sign-up. Not sure yet? Call and say "show me": two minutes, with nothing to sign up for.' },
         { q: 'Can it do things without asking me?', a: 'It looks things up on its own. It never sends, books, pays or deletes anything without your yes, and the AI never decides that yes for you: only your own words count, from your own number.' },
         { q: 'What if I miss its message or call?', a: 'Then nothing happens. The request waits a while, expires, and is never done. You can ask for it again at any time.' },
         { q: 'Will it keep calling me?', a: 'No. It sends one message for everything that needs you, and only rings when something is urgent or needs a code. You can set quiet hours, or turn calls off.' },
         { q: 'What does it keep about me?', a: 'What you ask it to remember, your requests and what came of them, and files you send. The words of calls and emails are removed after 30 days. You can download or delete everything in your dashboard. It never keeps passwords, card numbers or identity numbers.' },
         { q: 'Does it speak my language?', a: 'Write in your own language and it answers in it. Calls work in English, Spanish, French, German, Portuguese, Italian, Hindi and several other Indian languages.' },
-        { q: 'I use AI agents like Claude or Cursor. Can they use it?', a: 'Yes. Give them a key, and they have to ask you through kerr before they do something risky. See "For developers" above.' },
+        { q: 'I use AI agents like Claude or Cursor. Can they use it?', a: 'Yes. Give them a key, and they have to ask you through Agent-O-Phone before they do something risky. See "For developers" above.' },
       ]} />
     </section>
   );
@@ -393,7 +393,7 @@ function Footer({ start }: { start: Start }) {
         </nav>
       </div>
       <div className="container footer-base"><Logo onBrand /><span>Built for the Twilio Voice AI Hackathon</span></div>
-      <span className="footer-word" aria-hidden="true">kerr</span>
+      <span className="footer-word" aria-hidden="true">Agent-O-Phone</span>
     </footer>
   );
 }
@@ -409,7 +409,7 @@ export function Landing() {
         <Stats /><Intro /><Features /><Banner /><How /><Apps /><Safety /><Statement start={start} /><Pricing start={start} /><Developers /><Faq />
       </main>
       <Footer start={start} />
-      <Dialog open={demo} onOpenChange={setDemo} title="What a call is like" description="kerr rings when something can't wait. This one plays on its own.">
+      <Dialog open={demo} onOpenChange={setDemo} title="What a call is like" description="Agent-O-Phone rings when something can't wait. This one plays on its own.">
         <CallScene script={CALL} />
       </Dialog>
     </>

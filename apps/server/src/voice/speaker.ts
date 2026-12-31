@@ -2,7 +2,7 @@ import type { WebSocket } from 'ws';
 import { appendTranscript } from './calls.ts';
 
 /**
- * kerr's voice on one call. A reply can be said in parts while it is still being written; in the transcript it is one
+ * Agent-O-Phone's voice on one call. A reply can be said in parts while it is still being written; in the transcript it is one
  * line, with how long the person waited for its first word.
  */
 export function speaker(ws: WebSocket, callId: () => string | undefined, onSaid: (soFar: string) => void = () => {}) {

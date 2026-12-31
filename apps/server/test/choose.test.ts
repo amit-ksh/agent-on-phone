@@ -55,7 +55,7 @@ test('an app that is connected and does the same job is used, never a second one
   assert.deepEqual(pick('googledocs', 'write this up', 'notion'), { use: 'notion' });
 });
 
-test('no app is asked for what kerr does itself, unless they use that app', () => {
+test('no app is asked for what Agent-O-Phone does itself, unless they use that app', () => {
   for (const a of ['todoist', 'trello', 'notion']) assert.deepEqual(pick(a, 'add milk to my list'), { own: true });
   assert.deepEqual(pick('todoist', 'add milk to my Todoist'), { ask: ['todoist'] });
   assert.deepEqual(pick('zoom', 'set up a Zoom call'), { ask: ['zoom'] });
@@ -115,7 +115,7 @@ test('"I use Outlook" switches to that link, and nothing else is read as that', 
   email('sam@gmail.com');
   const t = createTask({ userId: OWNER_ID, prompt: 'Email Priya', source: 'whatsapp' });
   setTaskStatus(t.id, 'waiting_connection');
-  assert.equal(await switchApp(OWNER_ID, 'I use Outlook'), false); // kerr didn't ask for anything
+  assert.equal(await switchApp(OWNER_ID, 'I use Outlook'), false); // Agent-O-Phone didn't ask for anything
   await offerConnect(OWNER_ID, 'gmail', t.id);
   for (const no of ["I don't use Outlook", 'find the invoice in Outlook', 'I use Slack', 'Outlook and Gmail', 'add milk']) assert.equal(await switchApp(OWNER_ID, no), false, no);
   assert.equal(await handleUserMessage(OWNER_ID, 'No, I use Outlook instead', [], 'whatsapp'), null);

@@ -118,7 +118,7 @@ export default function Jobs() {
   const create = useAction((t: string) => data.createTask(t), [keys.jobs, keys.tasks], () => "Got it. I'll message you if I need anything.");
   return (
     <div className="page">
-      <PageHeader title="Jobs" lead="Everything kerr does for you: one-time tasks, reminders, and things it keeps working on. Tell it in your own words, here, on WhatsApp or on a call."
+      <PageHeader title="Jobs" lead="Everything Agent-O-Phone does for you: one-time tasks, reminders, and things it keeps working on. Tell it in your own words, here, on WhatsApp or on a call."
         actions={<Button variant="primary" onClick={() => setOpen(true)}><Plus /> New job</Button>} />
       <div><Segmented label="View" value={view} onChange={(v) => go(urlFor(search, { view: v === 'history' ? v : null, job: null }), { replace: true })} options={[{ value: 'jobs', label: 'Jobs' }, { value: 'history', label: 'History' }]} /></div>
       {view === 'history' ? <History /> : (

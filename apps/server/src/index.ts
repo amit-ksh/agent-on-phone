@@ -91,7 +91,7 @@ if (process.env.NODE_ENV !== 'test') {
   startQueue();
   const app = await buildApp();
   await app.listen({ port: config.PORT, host: '0.0.0.0' });
-  app.log.info(`kerr on :${config.PORT}  public=${config.PUBLIC_BASE_URL ?? '(none: run pnpm tunnel)'}  owner phone=${owner.phone ? 'set' : 'NOT SET (OWNER_PHONE_NUMBER)'}`);
+  app.log.info(`Agent-O-Phone on :${config.PORT}  public=${config.PUBLIC_BASE_URL ?? '(none: run pnpm tunnel)'}  owner phone=${owner.phone ? 'set' : 'NOT SET (OWNER_PHONE_NUMBER)'}`);
 
   /** A new release or a restart: finish what is being done, then go. Work that takes longer is picked up again after. */
   let leaving = false;

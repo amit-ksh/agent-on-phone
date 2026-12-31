@@ -14,7 +14,7 @@ import { scan, type Found, type ScannedForm } from './scan.ts';
  *  4. `submitForm` opens the page again, checks it is still the same form, fills in exactly what was approved, reads it
  *     back, and presses the button once. If anything differs, nothing is sent.
  *
- * kerr never signs in, solves "I'm not a robot" checks, or fills in passwords, cards or identity numbers.
+ * Agent-O-Phone never signs in, solves "I'm not a robot" checks, or fills in passwords, cards or identity numbers.
  */
 type Payload = z.infer<typeof SubmitFormPayload>;
 
@@ -92,7 +92,7 @@ export const agreesTo = (p: Payload) => p.fields.filter((f) => f.type === 'check
 async function fill({ frame }: Found, p: Payload, userId: string) {
   const files = new Map(p.fields.filter((f) => f.file).map((f) => [f.key, approvedBytes(userId, f.file!)]));
   for (const f of p.fields) {
-    const el = frame.locator(`[data-kerr="${f.key}"]`);
+    const el = frame.locator(`[data-aop="${f.key}"]`);
     const wrong = () => new Error(`"${f.label}" didn't take the answer, so nothing was sent`);
     if (f.type === 'file') {
       const file = files.get(f.key)!;
@@ -105,7 +105,7 @@ async function fill({ frame }: Found, p: Payload, userId: string) {
         await el.selectOption({ label: f.value });
         if (!same(await el.evaluate((e) => (e as HTMLSelectElement).selectedOptions[0]?.textContent?.replace(/\s+/g, ' ') ?? ''), f.value)) throw wrong();
       } else {
-        const option = frame.locator(`[data-kerr-option="${f.key}:${f.options!.findIndex((o) => same(o, f.value))}"]`);
+        const option = frame.locator(`[data-aop-option="${f.key}:${f.options!.findIndex((o) => same(o, f.value))}"]`);
         await option.setChecked(true, { force: true });
         if (!(await option.isChecked())) throw wrong();
       }
@@ -165,14 +165,14 @@ function send(userId: string, p: Payload, pressing: () => void) {
   return visit(p.url, async (page, context) => {
     const found = (await scan(page)).find((f) => f.raw.form === p.form);
     if (!found) throw new Error('the form on that page has changed since you approved it, so nothing was sent');
-    if (found.raw.problem) throw new Error(`the form can't be sent by kerr: ${found.raw.problem}`);
+    if (found.raw.problem) throw new Error(`the form can't be sent by Agent-O-Phone: ${found.raw.problem}`);
     await fill(found, p, userId);
     const before = new Set<string>();
     for (const frame of page.frames()) for (const l of (await frame.evaluate(() => document.body?.innerText ?? '').catch(() => '')).split('\n')) if (l.trim()) before.add(l.trim());
 
     let failed = 0;
     page.on('response', (r) => { if (r.request().method() === 'POST' && r.status() >= 400 && r.request().isNavigationRequest()) failed = r.status(); });
-    const button = found.frame.locator(`[data-kerr="${found.raw.fields[0]!.key.split('-')[0]}-send"]`);
+    const button = found.frame.locator(`[data-aop="${found.raw.fields[0]!.key.split('-')[0]}-send"]`);
     await button.click({ trial: true }); // it can be pressed
     pressing();
     await button.click();

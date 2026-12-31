@@ -3,7 +3,7 @@
  *
  * Everything that needs the user goes through here, so they aren't phoned for each thing:
  *  - requests are grouped into one WhatsApp message they answer with YES or NO;
- *  - kerr calls only if it's urgent, high risk, asked for, or a message can't be answered, and rarely on its own;
+ *  - Agent-O-Phone calls only if it's urgent, high risk, asked for, or a message can't be answered, and rarely on its own;
  *  - results are grouped too (outbox.ts), and every line is a plain summary (summary.ts).
  * Which channel to use is decided by the fixed rules in `chooseRoute`; AI only judges how urgent a request is (triage.ts).
  */
@@ -30,7 +30,7 @@ export { heardOnWhatsApp } from '../notify/whatsapp.ts';
 
 const MAX_ITEMS = 8;
 const HOUR = 3600_000;
-/** Calls kerr makes on its own accord, not counting urgent, high-risk or requested ones. */
+/** Calls Agent-O-Phone makes on its own accord, not counting urgent, high-risk or requested ones. */
 const CALLS_PER_DAY = 3;
 const CALL_GAP_MS = 2 * HOUR;
 
@@ -45,7 +45,7 @@ const isGoalItem = (a: ApprovalRow) => effectiveAction(a).type !== 'check_in_cal
 const userUrgent = (a: ApprovalRow) => !!one('SELECT 1 FROM tasks WHERE id = ? AND urgent = 1', a.task_id);
 const isUrgent = (a: ApprovalRow) => Date.parse(a.expires_at) - Date.parse(a.created_at) <= 15 * 60_000 || userUrgent(a);
 
-/** "I'll handle this one myself": it stays in the dashboard, but kerr doesn't ask or call about it again. */
+/** "I'll handle this one myself": it stays in the dashboard, but Agent-O-Phone doesn't ask or call about it again. */
 export const hold = (approvalId: string) => run('INSERT OR IGNORE INTO kv (key, value) VALUES (?, ?)', `held:${approvalId}`, now());
 const toAsk = (userId: string) => waitingApprovals(userId).filter((a) => !one('SELECT 1 FROM kv WHERE key = ?', `held:${a.id}`));
 
@@ -54,7 +54,7 @@ const toAsk = (userId: string) => waitingApprovals(userId).filter((a) => !one('S
 export interface RouteInput {
   mode: 'smart' | 'always' | 'never'; canCall: boolean; canAnswerByMessage: boolean;
   urgent: boolean; highRisk: boolean; onlyGoals: boolean; autoCallsLeft: boolean;
-  /** They are writing with kerr this minute. */
+  /** They are writing with Agent-O-Phone this minute. */
   chatting?: boolean;
 }
 export function chooseRoute(r: RouteInput): 'message' | 'call' {
@@ -126,7 +126,7 @@ async function composeAsk(userId: string, lead?: string): Promise<{ text: string
   run("UPDATE asks SET status = 'closed' WHERE user_id = ? AND status = 'open'", userId);
   const id = run('INSERT INTO asks (user_id, items_json, replaced) VALUES (?,?,?)', userId, JSON.stringify(shown.map((a): AskItem => ({ id: a.id, hash: a.action_hash }))), replaced ? 1 : 0).lastInsertRowid;
   const buttons = canAnswer ? buttonsOn(Number(id), shown.length, byMessage) : [];
-  return { text: `kerr: ${lead ? `${lead}\n\n` : ''}${one_ ? ASK_ONE : `${shown.length} ${MANY}`}\n${list}${more}\n\n${how}`, buttons };
+  return { text: `Agent-O-Phone: ${lead ? `${lead}\n\n` : ''}${one_ ? ASK_ONE : `${shown.length} ${MANY}`}\n${list}${more}\n\n${how}`, buttons };
 }
 
 /** Reaches out about anything the user hasn't been asked yet. `lead` is news to put on top, e.g. what a goal run found. */
@@ -135,7 +135,7 @@ export async function reachOut(userId: string, o: { lead?: string; by?: 'message
   if (!user) return;
   const asked = itemsOf(openAsk(userId));
   const fresh = toAsk(userId).filter((a) => o.again || !has(asked, a));
-  if (!fresh.length) { if (o.lead) await messageUser(userId, `kerr: ${o.lead}`.slice(0, 1200)); return; }
+  if (!fresh.length) { if (o.lead) await messageUser(userId, `Agent-O-Phone: ${o.lead}`.slice(0, 1200)); return; }
 
   // Quiet hours: what can wait does. Only something the user called urgent may ring; short-lived requests are messaged.
   const quiet = holdFor(user);
@@ -151,17 +151,17 @@ export async function reachOut(userId: string, o: { lead?: string; by?: 'message
     urgent: fresh.some(isUrgent), highRisk: fresh.some((a) => a.tier === 'high'), onlyGoals: fresh.every(isGoalItem), autoCallsLeft: autoCallsLeft(userId), chatting: chattingNow(userId),
   });
   if (route === 'call') {
-    // They are talking with kerr right now, and this can only be settled on another call: it rings when they hang up.
+    // They are talking with Agent-O-Phone right now, and this can only be settled on another call: it rings when they hang up.
     if (!o.lead && !fresh.some(isUrgent) && fresh.every((a) => a.tier === 'high') && onACall(userId)) { enqueueOnce('reach.ask', { userId }, { delaySeconds: 5 }); return; }
-    if (o.lead) await messageUser(userId, `kerr: ${o.lead}`.slice(0, 1200)).catch(() => {});
+    if (o.lead) await messageUser(userId, `Agent-O-Phone: ${o.lead}`.slice(0, 1200)).catch(() => {});
     if (await ring(userId)) return;
   }
-  // On top of the message, for devices where they turned it on. Not when they are writing with kerr right now.
+  // On top of the message, for devices where they turned it on. Not when they are writing with Agent-O-Phone right now.
   if (!o.again) void (async () => pushUser(userId, { body: fresh.length === 1 ? `Needs your yes: ${await oneLine(effectiveAction(fresh[0]!))}` : `${fresh.length} things need your yes`, url: '/app/approvals', tag: 'ask' }))()
     .catch((e) => console.warn('[push]', (e as Error).message));
   // After a day without a message from the user, WhatsApp only delivers a notice; the list follows when they reply.
   if (mustNudge(userId) && await nudge(userId, 'ask')) {
-    if (o.lead) holdMessage(userId, `kerr: ${o.lead}`.slice(0, 1200));
+    if (o.lead) holdMessage(userId, `Agent-O-Phone: ${o.lead}`.slice(0, 1200));
   } else {
     const ask = await composeAsk(userId, o.lead);
     if (!ask) return;
@@ -214,7 +214,7 @@ export function afterMissedCall(userId: string, approvalId?: string | null) {
   enqueueOnce('reach.ask', { userId, by: 'message' }, { delaySeconds: 3 });
 }
 
-/** LATER: pushes back any call kerr was going to make. */
+/** LATER: pushes back any call Agent-O-Phone was going to make. */
 export function postpone(userId: string, hours: number) {
   run("UPDATE jobs SET run_at = ? WHERE kind = 'reach.escalate' AND done_at IS NULL AND json_extract(payload_json, '$.userId') = ?", new Date(Date.now() + hours * HOUR).toISOString(), userId);
 }
@@ -233,7 +233,7 @@ export async function answerByMessage(userId: string, text: string, source: 'wha
   const items = itemsOf(ask);
   const stillOpen = items.some((i) => { const a = getApproval(i.id); return a && ['pending', 'calling'].includes(a.status); });
   if (!ask || !stillOpen) {
-    if (openOffer(userId)) return null; // "yes" to something kerr just offered: a new request, not an approval
+    if (openOffer(userId)) return null; // "yes" to something Agent-O-Phone just offered: a new request, not an approval
     const bare = parseReply(text, 1);
     return bare?.kind === 'decide' && !/\d/.test(text) ? 'Nothing is waiting for your answer right now.' : null;
   }
@@ -244,7 +244,7 @@ export async function answerByMessage(userId: string, text: string, source: 'wha
   if (source !== 'whatsapp' && source !== 'voice_note') return "I can't take a decision by text or email, because the sender can be faked. Answer on WhatsApp, in your dashboard, or reply CALL ME.";
   if (r.kind === 'unclear') return r.problem;
 
-  // kerr asked something else after the list ("Want a reminder too?"), so this yes may not be meant for it.
+  // Agent-O-Phone asked something else after the list ("Want a reminder too?"), so this yes may not be meant for it.
   const offer = tapped || r.kind !== 'decide' || !r.yes.length || /\d/.test(text) ? undefined : openOffer(userId);
   if (offer && offer.created_at > ask.created_at) {
     enqueueOnce('reach.ask', { userId, by: 'message', again: true });
@@ -263,7 +263,7 @@ export async function answerByMessage(userId: string, text: string, source: 'wha
     if (typeof a === 'string') return a;
     const before = effectiveAction(a);
     try { await editByInstruction(a.id, r.text, 'whatsapp'); } catch { return "I couldn't make that change. Try saying it another way, or edit it in your dashboard."; }
-    return (await composeAsk(userId, whatChanged(before, effectiveAction(getApproval(a.id)!))))!.text.replace(/^kerr: /, '');
+    return (await composeAsk(userId, whatChanged(before, effectiveAction(getApproval(a.id)!))))!.text.replace(/^Agent-O-Phone: /, '');
   }
 
   const done: Record<'approved' | 'cancelled' | 'call' | 'problems', string[]> = { approved: [], cancelled: [], call: [], problems: [] };

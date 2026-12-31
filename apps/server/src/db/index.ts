@@ -29,24 +29,28 @@ function migrate(db: DatabaseSync) {
   if (!taskColumns.includes('urgent')) db.exec('ALTER TABLE tasks ADD COLUMN urgent INTEGER NOT NULL DEFAULT 0');
   if (!userColumns.includes('always_call')) db.exec('ALTER TABLE users ADD COLUMN always_call INTEGER NOT NULL DEFAULT 0');
   if (!userColumns.includes('language_auto')) db.exec('ALTER TABLE users ADD COLUMN language_auto INTEGER NOT NULL DEFAULT 1');
-  if (!userColumns.includes('assistant_name')) db.exec("ALTER TABLE users ADD COLUMN assistant_name TEXT NOT NULL DEFAULT 'kerr'");
+  if (!userColumns.includes('assistant_name')) db.exec("ALTER TABLE users ADD COLUMN assistant_name TEXT NOT NULL DEFAULT 'Agent-O-Phone'");
   if (!userColumns.includes('rules_json')) db.exec("ALTER TABLE users ADD COLUMN rules_json TEXT NOT NULL DEFAULT '{}'");
   if (!taskColumns.includes('state_json')) db.exec('ALTER TABLE tasks ADD COLUMN state_json TEXT');
   if (!userColumns.includes('channel')) db.exec("ALTER TABLE users ADD COLUMN channel TEXT CHECK (channel IN ('whatsapp','sms'))");
   if (!(db.prepare('PRAGMA table_info(jobs)').all() as { name: string }[]).some((c) => c.name === 'user_id')) db.exec('ALTER TABLE jobs ADD COLUMN user_id TEXT');
   rebuildUnless(db, 'tasks', "'goal'");
   rebuildUnless(db, 'goals', "'done'");
+  // The app was called kerr before. People who never chose a name for their assistant get the new one.
+  rebuildUnless(db, 'users', "DEFAULT 'Agent-O-Phone'", { assistant_name: "CASE assistant_name WHEN 'kerr' THEN 'Agent-O-Phone' ELSE assistant_name END" });
+  rebuildUnless(db, 'chat', "'assistant'", { role: "CASE role WHEN 'kerr' THEN 'assistant' ELSE role END" });
+  db.exec(readFileSync(new URL('./schema.sql', import.meta.url), 'utf8')); // a rebuilt table loses its indexes
 }
 
-/** Rebuilds a table from schema.sql, keeping its rows, unless its definition already contains `marker`. */
-function rebuildUnless(db: DatabaseSync, table: 'tasks' | 'goals', marker: string) {
+/** Rebuilds a table from schema.sql, keeping its rows, unless its definition already contains `marker`. `change` says how to copy a column that needs new values. */
+function rebuildUnless(db: DatabaseSync, table: 'tasks' | 'goals' | 'users' | 'chat', marker: string, change: Record<string, string> = {}) {
   const sql = (db.prepare("SELECT sql FROM sqlite_master WHERE type = 'table' AND name = ?").get(table) as { sql: string }).sql;
   if (sql.includes(marker)) return;
   const fresh = readFileSync(new URL('./schema.sql', import.meta.url), 'utf8').match(new RegExp(`CREATE TABLE IF NOT EXISTS ${table} \\(([\\s\\S]*?)\\n\\);`))![1];
-  const columns = (db.prepare(`PRAGMA table_info(${table})`).all() as { name: string }[]).map((c) => c.name).join(', ');
+  const columns = (db.prepare(`PRAGMA table_info(${table})`).all() as { name: string }[]).map((c) => c.name);
   db.exec('PRAGMA foreign_keys = OFF');
   try {
-    db.exec(`BEGIN; CREATE TABLE ${table}_new (${fresh}\n); INSERT INTO ${table}_new (${columns}) SELECT ${columns} FROM ${table}; DROP TABLE ${table}; ALTER TABLE ${table}_new RENAME TO ${table}; COMMIT;`);
+    db.exec(`BEGIN; CREATE TABLE ${table}_new (${fresh}\n); INSERT INTO ${table}_new (${columns.join(', ')}) SELECT ${columns.map((c) => change[c] ?? c).join(', ')} FROM ${table}; DROP TABLE ${table}; ALTER TABLE ${table}_new RENAME TO ${table}; COMMIT;`);
   } catch (e) {
     try { db.exec('ROLLBACK'); } catch { /* nothing was open */ }
     throw e;

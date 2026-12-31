@@ -33,14 +33,14 @@ Twilio handles STT/TTS/barge-in/DTMF and gives us a text WebSocket, which keeps 
 | Exact Devpost judging criteria and rules (page returned 403 to our fetcher) | You | Week 1 |
 | High-risk demo: Stripe test mode vs a fake "demo invoice" executor | Us | Week 3 |
 | Hosting choice (Render vs Fly) and domain name | You | Week 4 |
-| Product name: decided, kerr (ADR-012); which domain to buy | You | Before deploy |
+| Which domain to buy for Agent-O-Phone (ADR-015) | You | Before deploy |
 
 ### ADR-011 · AWS: ECS Fargate + RDS Postgres + ElastiCache (BullMQ), no workflow orchestrator (Dec 21)
 - **Decision:** one image, three ECS Fargate services (api, relay, worker); Postgres is the source of truth; Redis/Valkey with BullMQ for queues, timers, rate limits and live events; S3 + CloudFront for pages; CDK for infrastructure. No Step Functions or Temporal until flows last hours/days or need compensation.
 - **Why:** low cost (~$85/month at launch), simple to build in 6-8 days, stable (a sweeper rebuilds queues from Postgres; side effects are claimed once). App Runner was rejected because it lacks WebSockets, which the relay needs.
 - **Details:** [aws-architecture.html](aws-architecture.html).
 
-### ADR-012 · Name and mark: kerr (Dec 21)
+### ADR-012 · Name and mark: kerr (Dec 21; the name was replaced by ADR-015, the mark stays)
 - **Decision:** the product name is **kerr** (lowercase wordmark). The name and mark come from the Kerr black hole (a spinning black hole where space-time twists into one singularity): a dark horizon with a photon ring, a lensed arc over the top and a tilted accretion disk in the brand gradient. Every agent, app and action spirals into one point: the user's yes. The domain is not chosen yet.
 - **Note:** internal package names (`@pah/*`) and the repo folder keep their old names for now.
 
@@ -52,3 +52,8 @@ Twilio handles STT/TTS/barge-in/DTMF and gives us a text WebSocket, which keeps 
 - **Decision:** all model calls go through `apps/server/src/llm` with neutral `Msg`/`ToolDef`/`ChatResult` types. Two tiers (`fast`, `smart`), each routed as `provider:model` in settings, plus an optional `LLM_FALLBACK` route tried once on retryable errors.
 - **Adapters:** OpenAI-compatible (Nebius today; also OpenAI, Groq, Together, OpenRouter, Ollama, vLLM and any `LLM_<NAME>_BASE_URL`), Anthropic (official SDK; adaptive thinking, `effort` per tier, server-side refusal fallbacks on supported models), Bedrock (Claude via IAM role, no key), and a mock for offline tests.
 - **Details:** Anthropic turns are replayed unchanged to the same provider so their thinking blocks stay valid; parallel tool results go back in a single user turn; JSON replies tolerate fences. Live-checked on Nebius (chat, JSON, streaming, tool calls); Anthropic and Bedrock are covered by offline conversion tests only until keys are configured.
+
+### ADR-015 · Name: Agent-O-Phone (Dec 31)
+- **Decision:** the app is called **Agent-O-Phone** on the web, in messages, on calls, in the command line tool (`agent-o-phone`, `AGENT_O_PHONE_API_KEY`) and in the docs. The mark from ADR-012 stays.
+- **On calls:** speech-to-text may write it as "agent o phone", "agentophone" or "agent on phone"; `APP_HEARD` in `@pah/core/names` accepts all of them.
+- **Kept on purpose:** `@pah/*` package names, `pah_live_` keys and `pah.db` (nobody sees them), and the WhatsApp templates `kerr_needs_answer` and `kerr_update_ready`, which are approved under those names and don't show them.

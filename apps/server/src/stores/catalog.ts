@@ -9,8 +9,8 @@ import { one, run } from '../db/index.ts';
 
 /**
  * Finding things to buy in the shops that run on Shopify, through its public product search for assistants
- * (shopify.dev/docs/agents/catalog). kerr only finds: each result has a link to the shop's own checkout, where the
- * person sees the final price and pays. Nothing is ordered, put in a cart or paid by kerr, so nothing needs a yes.
+ * (shopify.dev/docs/agents/catalog). Agent-O-Phone only finds: each result has a link to the shop's own checkout, where the
+ * person sees the final price and pays. Nothing is ordered, put in a cart or paid by Agent-O-Phone, so nothing needs a yes.
  *
  * Only the search words and the country are sent, never who is asking.
  */
@@ -46,7 +46,7 @@ export interface Found { name: string; option?: string; shop: string; price: str
 
 export type Ask = (args: object) => Promise<{ products?: Array<{ title?: string; variants?: Variant[] }> }>;
 let token: { value: string; until: number } | undefined;
-/** With an id from Shopify's Dev Dashboard kerr has its own request limit; without, it shares one with everybody. */
+/** With an id from Shopify's Dev Dashboard Agent-O-Phone has its own request limit; without, it shares one with everybody. */
 async function bearer(): Promise<Record<string, string>> {
   if (!config.SHOPIFY_CLIENT_ID || !config.SHOPIFY_CLIENT_SECRET) return {};
   if (!token || token.until < Date.now()) {

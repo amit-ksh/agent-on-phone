@@ -1,16 +1,16 @@
--- Phone-a-Human schema (SQLite). Timestamps are ISO-8601 UTC strings. JSON columns hold canonical JSON text.
+-- Agent-O-Phone schema (SQLite). Timestamps are ISO-8601 UTC strings. JSON columns hold canonical JSON text.
 PRAGMA journal_mode = WAL;
 PRAGMA foreign_keys = ON;
 
 CREATE TABLE IF NOT EXISTS users (
   id TEXT PRIMARY KEY,
   name TEXT NOT NULL,
-  assistant_name TEXT NOT NULL DEFAULT 'kerr', -- what the user calls their assistant; checked by checkAssistantName
+  assistant_name TEXT NOT NULL DEFAULT 'Agent-O-Phone', -- what the user calls their assistant; checked by checkAssistantName
   email TEXT UNIQUE,
   phone TEXT,                       -- verified E.164; the only number approvals go to
   phone_verified_at TEXT,
   timezone TEXT NOT NULL DEFAULT 'UTC',
-  language TEXT NOT NULL DEFAULT 'en-US',   -- what kerr writes and speaks (core/language.ts)
+  language TEXT NOT NULL DEFAULT 'en-US',   -- what Agent-O-Phone writes and speaks (core/language.ts)
   language_auto INTEGER NOT NULL DEFAULT 1, -- follow the language the user writes in
   safety_preset TEXT NOT NULL DEFAULT 'balanced' CHECK (safety_preset IN ('cautious','balanced','custom')),
   consent_json TEXT NOT NULL DEFAULT '{}',
@@ -56,7 +56,7 @@ CREATE TABLE IF NOT EXISTS tasks (
   result_json TEXT,
   created_at TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ','now')),
   updated_at TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ','now')),
-  urgent INTEGER NOT NULL DEFAULT 0, -- the user said it can't wait, so kerr may call
+  urgent INTEGER NOT NULL DEFAULT 0, -- the user said it can't wait, so Agent-O-Phone may call
   state_json TEXT -- where the work paused, so it carries on after a yes, an answer or a sign-in (agent/state.ts)
 );
 
@@ -187,7 +187,7 @@ CREATE TABLE IF NOT EXISTS held_messages ( -- WhatsApp messages waiting for the 
 CREATE TABLE IF NOT EXISTS chat (    -- the last things said, so a follow-up makes sense (core/chat.ts); a few days, no codes or links
   id INTEGER PRIMARY KEY AUTOINCREMENT,
   user_id TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
-  role TEXT NOT NULL CHECK (role IN ('user','kerr')),
+  role TEXT NOT NULL CHECK (role IN ('user','assistant')),
   text TEXT NOT NULL,
   channel TEXT NOT NULL,
   created_at TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ','now'))
@@ -255,7 +255,7 @@ CREATE TABLE IF NOT EXISTS goal_watches ( -- pages and searches a running goal k
 );
 CREATE INDEX IF NOT EXISTS goal_watches_goal ON goal_watches(goal_id);
 
-CREATE TABLE IF NOT EXISTS records (     -- what kerr knows: items at home, bills, people, dates... (memory/index.ts)
+CREATE TABLE IF NOT EXISTS records (     -- what Agent-O-Phone knows: items at home, bills, people, dates... (memory/index.ts)
   id TEXT PRIMARY KEY,
   user_id TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
   kind TEXT NOT NULL,
@@ -294,7 +294,7 @@ CREATE TABLE IF NOT EXISTS recipes (     -- how a kind of job was done before, l
   steps TEXT NOT NULL,
   created_at TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ','now'))
 );
-CREATE TABLE IF NOT EXISTS gaps (        -- what kerr couldn't do, so we know which ability to add next
+CREATE TABLE IF NOT EXISTS gaps (        -- what Agent-O-Phone couldn't do, so we know which ability to add next
   id INTEGER PRIMARY KEY AUTOINCREMENT,
   user_id TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
   task_id TEXT,
@@ -303,7 +303,7 @@ CREATE TABLE IF NOT EXISTS gaps (        -- what kerr couldn't do, so we know wh
 );
 
 
--- One phone number is one account, however many people use kerr's number.
+-- One phone number is one account, however many people use Agent-O-Phone's number.
 CREATE UNIQUE INDEX IF NOT EXISTS users_phone ON users(phone) WHERE phone_verified_at IS NOT NULL;
 
 CREATE TABLE IF NOT EXISTS sessions (    -- signed in to the dashboard (core/session.ts)
@@ -322,7 +322,7 @@ CREATE TABLE IF NOT EXISTS push_devices ( -- where someone turned notifications 
   seen_at TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ','now'))
 );
 
-CREATE TABLE IF NOT EXISTS subscriptions ( -- who pays for kerr Pro, as Paddle last told us (billing/index.ts)
+CREATE TABLE IF NOT EXISTS subscriptions ( -- who pays for Agent-O-Phone Pro, as Paddle last told us (billing/index.ts)
   user_id TEXT PRIMARY KEY REFERENCES users(id) ON DELETE CASCADE,
   subscription_id TEXT NOT NULL UNIQUE,
   customer_id TEXT NOT NULL,

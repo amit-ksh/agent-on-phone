@@ -13,10 +13,10 @@ if (!offsiteOn()) { console.error('Set BACKUP_S3_URL, BACKUP_S3_KEY, BACKUP_S3_S
 const day = process.argv[2]?.toLowerCase();
 const copies = await listOffsite();
 for (const c of copies) console.log(`  ${c.name}  ${c.at.toISOString()}`);
-const pick = day ? copies.find((c) => c.name === `kerr-${day}.db.gz.enc`) : copies[0];
+const pick = day ? copies.find((c) => c.name === `agent-o-phone-${day}.db.gz.enc`) : copies[0];
 if (!pick) { console.error(day ? `No copy from ${day}.` : 'There are no copies yet.'); process.exit(1); }
 
-const to = `kerr-restored-${pick.at.toISOString().slice(0, 10)}.db`, sealed = `${to}.enc`;
+const to = `agent-o-phone-restored-${pick.at.toISOString().slice(0, 10)}.db`, sealed = `${to}.enc`;
 try {
   await fetchOffsite(pick.name, sealed);
   await unlockCopy(sealed, to, config.BACKUP_PASSWORD!);

@@ -3,7 +3,7 @@ import { ApiError } from '../core/errors.ts';
 import { money } from '../core/rules.ts';
 
 /**
- * Shops kerr can order from. A store is one entry here: it says what's in the cart and what it costs, and places the
+ * Shops Agent-O-Phone can order from. A store is one entry here: it says what's in the cart and what it costs, and places the
  * order. Buying is always an approval (type "order"), on a call with a code, within the user's limit.
  *
  * None is switched on yet: a store is only added once it allows outside assistants to order (docs/12).
@@ -23,7 +23,7 @@ export interface Store {
 const stores = new Map<string, Store>();
 export const addStore = (s: Store) => { stores.set(s.id, s); };
 export const readyStores = async (userId: string) => (await Promise.all([...stores.values()].map(async (s) => ((await s.ready(userId).catch(() => false)) ? s : null)))).filter((s): s is Store => !!s);
-const storeOf = (id: string) => { const s = stores.get(id); if (!s) throw new ApiError(422, 'unknown_store', 'kerr can\'t order from that store'); return s; };
+const storeOf = (id: string) => { const s = stores.get(id); if (!s) throw new ApiError(422, 'unknown_store', 'Agent-O-Phone can\'t order from that store'); return s; };
 
 /** The order exactly as the store prices it now. */
 export async function priceOrder(userId: string, store: string, items: Array<{ id: string; qty: number }>): Promise<OrderPayload> {

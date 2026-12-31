@@ -230,10 +230,10 @@ export function WithLinks({ text }: { text: string }) {
   })}</>;
 }
 
-/** What kerr is doing at this moment. Each new step slides in where the last one was. */
+/** What Agent-O-Phone is doing at this moment. Each new step slides in where the last one was. */
 export const Doing = ({ text }: { text: string }) => <span className="doing" key={text}>{text}</span>;
 
-/** What kerr did step by step, hidden until asked for. */
+/** What Agent-O-Phone did step by step, hidden until asked for. */
 export function Steps({ steps, working, open = false }: { steps: string[]; working: boolean; open?: boolean }) {
   const [show, setShow] = useState(open);
   const id = useId();

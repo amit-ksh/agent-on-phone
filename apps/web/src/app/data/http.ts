@@ -1,15 +1,15 @@
 /**
- * The real data source: the kerr server's dashboard API (/api, proxied by Vite in development).
+ * The real data source: the Agent-O-Phone server's dashboard API (/api, proxied by Vite in development).
  */
 import type { ActivityEvent, Agent, AppInfo, Approval, Billing, Checkout, Job, Known, Knows, Me, PhoneStep, Plan, Rules, Stats, StoredFile, Task, TaskStatus } from './types.ts';
 import type { DataSource, LiveEvent } from './source.ts';
 import { plainKey, saveFile } from '../util.ts';
 import { pushState, turnOff, turnOn } from './push.ts';
 
-const OFFLINE = "Can't reach kerr right now. Check your connection, or that the server is running.";
+const OFFLINE = "Can't reach Agent-O-Phone right now. Check your connection, or that the server is running.";
 
 /** Sent when the server no longer knows this browser, so the sign-in page can show (Gate.tsx). */
-export const SIGNED_OUT = 'kerr:signed-out';
+export const SIGNED_OUT = 'agent-o-phone:signed-out';
 
 async function api<T>(path: string, init: { method?: string; json?: unknown; headers?: Record<string, string> } = {}): Promise<T> {
   const res = await fetch(`/api${path}`, {
@@ -19,7 +19,7 @@ async function api<T>(path: string, init: { method?: string; json?: unknown; hea
   }).catch(() => { throw new Error(OFFLINE); });
   const text = await res.text();
   let body: any = null;
-  try { body = text ? JSON.parse(text) : null; } catch { throw new Error(OFFLINE); } // an error page from a proxy, not kerr
+  try { body = text ? JSON.parse(text) : null; } catch { throw new Error(OFFLINE); } // an error page from a proxy, not Agent-O-Phone
   if (!res.ok && !body) throw new Error(res.status === 401 ? 'You are signed out. Sign in again.' : OFFLINE);
   if (res.status === 401 && body?.code === 'signed_out') { unlockToken = null; window.dispatchEvent(new Event(SIGNED_OUT)); }
   if (!res.ok) throw Object.assign(new Error(body?.error?.message ?? body?.error ?? res.statusText), { code: body?.code as string | undefined });
@@ -158,7 +158,7 @@ export const httpSource: DataSource = {
     const r = await api<{ done: boolean } & PhoneStep>('/me/phone/confirm', { json: { code } });
     return r.done ? 'done' : { step: r.step, ending: r.ending };
   },
-  exportData: async () => { saveFile(`kerr-${new Date().toISOString().slice(0, 10)}.json`, JSON.stringify(await api<object>('/account/export'), null, 2)); },
+  exportData: async () => { saveFile(`agent-o-phone-${new Date().toISOString().slice(0, 10)}.json`, JSON.stringify(await api<object>('/account/export'), null, 2)); },
   async deleteAccount() {
     if (!unlockToken) return 'code_needed';
     try {

@@ -1,5 +1,8 @@
 /** The assistant's name, as chosen by the user. Shared by the server and the dashboard, so it must stay browser-safe. */
-export const DEFAULT_ASSISTANT_NAME = 'kerr';
+export const DEFAULT_ASSISTANT_NAME = 'Agent-O-Phone';
+/** The app's name the way people type it and speech-to-text writes it: "agent o phone", "AgentOPhone", "agent on phone". */
+export const APP_HEARD = "agent[\\s-]*(?:oh?|on|0)?['’]?[\\s-]*phone";
+const IS_APP = new RegExp(`^${APP_HEARD}$`, 'i');
 
 /** Words that already mean something on a call or in a message; as a name they would be misheard as an answer. */
 const RESERVED = new Set(['approve', 'approved', 'cancel', 'edit', 'details', 'yes', 'yeah', 'yep', 'no', 'nope', 'not', 'okay', 'ok', 'stop', 'pause', 'resume', 'status', 'later', 'call', 'skip', 'read', 'continue', 'hello', 'hey', 'hi', 'help', 'one', 'two', 'three', 'me', 'you', 'now', 'code', 'sure', 'send', 'go', 'keep']);
@@ -14,6 +17,7 @@ export function checkAssistantName(input: string): NameCheck {
   const name = input.normalize('NFC').trim().replace(/\s+/g, ' ').replace(/’/g, "'");
   const no = (problem: string): NameCheck => ({ ok: false, problem });
   if (!name) return no('Give your assistant a name.');
+  if (IS_APP.test(name)) return { ok: true, name: DEFAULT_ASSISTANT_NAME };
   if (/\d/.test(name)) return no('Use letters only. Numbers are hard to say as a name.');
   if (!/^[\p{Script=Latin} '-]+$/u.test(name)) return no("Use English letters only, so it can be said on a call. No emoji or symbols.");
   if (!/^\p{L}+(?:[ '-]\p{L}+)*$/u.test(name) || name.split(/[ '-]/).length > 2) return no('Use one or two words, like "Aria" or "Mary Jane".');
@@ -37,7 +41,7 @@ const escape = (s: string) => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
  * A bare leading name is only dropped on request (`loose`), because "Bill Acme for the work" is not addressed to Bill.
  */
 export function withoutName(text: string, name: string, loose = false): string {
-  const n = `(?:${escape(name)}|${DEFAULT_ASSISTANT_NAME})`;
+  const n = `(?:${escape(name)}|${APP_HEARD})`;
   const out = text
     .replace(new RegExp(`^\\s*(?:(?:hey|hi|hello|ok|okay)[\\s,]+${n}\\b[\\s,.:!-]*|${n}${loose ? '\\b[\\s,.:!-]+' : '\\s*[,:.!-]\\s*'})`, 'iu'), '')
     .replace(new RegExp(`,\\s*${n}\\s*[.!?]*\\s*$`, 'iu'), '');

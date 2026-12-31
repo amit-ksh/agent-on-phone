@@ -52,7 +52,7 @@ Run `pnpm dev:web` and open **http://localhost:5173/design-system** for the live
   - Curves: an out-curve for arrivals and a light spring for toggles and counts.
 
 ## Components (`@pah/ui`)
-- **Brand:** LogoMark (the Kerr black hole: idle, loading with orbiting light, done with a check), Logo (row or stacked wordmark), Loader, BootLoader, and Orb (the mark at fixed sizes for decorative and live states).
+- **Brand:** LogoMark (a spinning black hole: idle, loading with orbiting light, done with a check), Logo (row or stacked wordmark), Loader, BootLoader, and Orb (the mark at fixed sizes for decorative and live states).
 - **Basics:** Button, Badge, TierBadge, Status, Tag, Kbd, StepNum, Count, Card, Hatch, IconDot, Meter, Skeleton, Avatar, ProgressDots, Waveform, Typing, Empty.
   - Button variants: primary, secondary, ghost, glass, dark and danger.
   - Button options: arrow chip, loading state, and `asChild` for links.

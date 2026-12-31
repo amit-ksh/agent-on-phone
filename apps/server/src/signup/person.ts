@@ -1,4 +1,5 @@
 import { parsePhoneNumberFromString } from 'libphonenumber-js/max';
+import { APP_HEARD } from '@pah/core';
 import { chatJson } from '../llm/index.ts';
 import { validTimeZone } from '../core/quiet.ts';
 
@@ -14,14 +15,14 @@ const SCRIPTS: Array<[RegExp, string]> = [
   [/\p{Script=Devanagari}/u, 'hi'], [/\p{Script=Tamil}/u, 'ta'], [/\p{Script=Telugu}/u, 'te'], [/\p{Script=Kannada}/u, 'kn'], [/\p{Script=Malayalam}/u, 'ml'],
   [/\p{Script=Bengali}/u, 'bn'], [/\p{Script=Gujarati}/u, 'gu'], [/\p{Script=Gurmukhi}/u, 'pa'], [/\p{Script=Arabic}/u, 'ur'],
 ];
-/** The language of a first message, from its letters alone. Once they have an account kerr follows what they write in. */
+/** The language of a first message, from its letters alone. Once they have an account Agent-O-Phone follows what they write in. */
 export const languageOf = (text: string) => SCRIPTS.find(([re]) => re.test(text))?.[1] ?? 'en';
 
 /** A name that is safe to show, say and put in a prompt: letters only, and short. */
 export function cleanName(raw: string): string | null {
   const name = raw.normalize('NFC').replace(/[^\p{L}\p{M}'’. -]/gu, ' ').replace(/\s+/g, ' ').replace(/^[\s'’.-]+|[\s'’.-]+$/g, '').split(' ').slice(0, 3).join(' ');
   const letters = name.match(/\p{L}/gu)?.length ?? 0;
-  return letters >= 2 && name.length <= 40 && !/^(there|kerr|admin|system|user|assistant)$/i.test(name) ? (name === name.toLowerCase() ? name.replace(/(^|[ -])\p{L}/gu, (c) => c.toUpperCase()) : name) : null;
+  return letters >= 2 && name.length <= 40 && !new RegExp(String.raw`^(there|${APP_HEARD}|admin|system|user|assistant)$`, 'i').test(name) ? (name === name.toLowerCase() ? name.replace(/(^|[ -])\p{L}/gu, (c) => c.toUpperCase()) : name) : null;
 }
 
 const LEAD_IN = /^\W*(?:(?:hi|hey|hello)\W+)?(?:(?:no|actually)\W+)?(?:my name is|my name'?s|the name is|name is|i am|i'?m|it'?s|this is|call me|you can call me|mera naa?m|मेरा नाम)\s+/i;

@@ -14,7 +14,7 @@ export type LiveEvent =
 
 export interface DataSource {
   kind: 'mock' | 'http';
-  /** Before signing in: how to reach kerr, and whether new people can join. */
+  /** Before signing in: how to reach Agent-O-Phone, and whether new people can join. */
   welcome(): Promise<{ number: string | null; whatsapp: string | null; open: boolean }>;
   startSignIn(phone: string, via: 'message' | 'call'): Promise<void>;
   confirmSignIn(phone: string, code: string): Promise<void>;
@@ -28,7 +28,7 @@ export interface DataSource {
   /** Notifications on this device when something needs a yes. */
   push(): Promise<PushState>;
   setPush(on: boolean): Promise<PushState>;
-  /** Saves a copy of everything kerr keeps about the user as a file. */
+  /** Saves a copy of everything Agent-O-Phone keeps about the user as a file. */
   exportData(): Promise<void>;
   /** Deletes the account for good. 'code_needed' until the code from the phone was entered. */
   deleteAccount(): Promise<'deleted' | 'code_needed'>;
@@ -64,10 +64,10 @@ export interface DataSource {
   jobAction(id: string, action: JobAction, text?: string): Promise<string | void>;
   knows(): Promise<Knows>;
   editKnown(id: string, patch: { name: string; amount: number | null; date: string | null; onList: boolean }): Promise<void>;
-  /** Forgets something kerr knows or learned. */
+  /** Forgets something Agent-O-Phone knows or learned. */
   forget(id: string): Promise<void>;
   rules(): Promise<Rules>;
-  /** 'code_needed' when the change gives kerr more freedom and no code was entered yet. */
+  /** 'code_needed' when the change gives Agent-O-Phone more freedom and no code was entered yet. */
   saveRules(patch: Partial<Rules>): Promise<'saved' | 'code_needed'>;
   billing(): Promise<Billing>;
   startCheckout(): Promise<Checkout>;

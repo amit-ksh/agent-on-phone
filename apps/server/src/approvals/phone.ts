@@ -30,7 +30,7 @@ async function speakCode(to: string, code: string) {
   const digits = [...code].join(', ');
   await twilioClient().calls.create({
     to, from: config.TWILIO_PHONE_NUMBER!, timeout: 25,
-    twiml: `<Response><Pause length="1"/><Say>Hi, this is kerr. Your code is ${digits}. Again, ${digits}. Enter it in your dashboard. If you didn't ask for this, ignore this call. Goodbye.</Say></Response>`,
+    twiml: `<Response><Pause length="1"/><Say>Hi, this is Agent-O-Phone. Your code is ${digits}. Again, ${digits}. Enter it in your dashboard. If you didn't ask for this, ignore this call. Goodbye.</Say></Response>`,
   });
 }
 export const io = { message: codeToPhone, call: speakCode, notice: (to: string, text: string) => sendMessage(to, text, config.MESSAGE_CHANNEL) };
@@ -45,7 +45,7 @@ async function sendCode(userId: string, step: Change['step'], phone: string, via
   try {
     if (step === 'new') await use.call(phone, code);
     else if (via === 'call') await use.call(getUser(userId)!.phone!, code);
-    else await use.message(userId, `kerr: ${code} is your code to move your account to the number ending ${ending(phone)}. If you didn't ask for this, don't share it: someone may be trying to take over your account.`, code);
+    else await use.message(userId, `Agent-O-Phone: ${code} is your code to move your account to the number ending ${ending(phone)}. If you didn't ask for this, don't share it: someone may be trying to take over your account.`, code);
   } catch {
     throw new ApiError(502, 'not_sent', step === 'new' ? "I couldn't call that number. Check it and try again." : via === 'call' ? "I couldn't call your current number. Try a message instead." : 'The code couldn\'t be sent. Try "Call me with the code" instead.');
   }
@@ -74,7 +74,7 @@ export async function confirmPhoneChange(userId: string, code: string, use = io)
 
   // Said only now that they have proven the number is theirs, so nobody can use this to find out who has an account.
   const other = userByPhone(c.phone);
-  if (other && other.id !== userId) throw new ApiError(409, 'phone_in_use', 'That number already has its own kerr account. Sign in with it instead.');
+  if (other && other.id !== userId) throw new ApiError(409, 'phone_in_use', 'That number already has its own Agent-O-Phone account. Sign in with it instead.');
   const old = getUser(userId)!.phone;
   save(userId, { ...c, hash: '', expires: 0 }); // one use; `sent` stays for the hourly limit
   run('UPDATE users SET phone = ?, phone_verified_at = ? WHERE id = ?', c.phone, now(), userId);
@@ -84,6 +84,6 @@ export async function confirmPhoneChange(userId: string, code: string, use = io)
   run("UPDATE asks SET status = 'closed' WHERE user_id = ?", userId);
   run('DELETE FROM signups WHERE phone = ?', c.phone);
   audit({ userId, event: 'phone.changed', actor: 'user', channel: 'dashboard', detail: { ending: ending(c.phone) } });
-  if (old && old !== c.phone) await use.notice(old, `kerr: your account now uses the number ending ${ending(c.phone)}. This number won't get approvals any more.`).catch(() => {});
+  if (old && old !== c.phone) await use.notice(old, `Agent-O-Phone: your account now uses the number ending ${ending(c.phone)}. This number won't get approvals any more.`).catch(() => {});
   return { done: true as const };
 }

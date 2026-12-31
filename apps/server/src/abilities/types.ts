@@ -26,19 +26,19 @@ export type Outcome =
   | { finished: { spoken: string; details: string; notes: string[]; missing?: string } };
 
 /**
- * One thing kerr can do. To teach it something new, add one of these to a file in this folder: the worker, the
+ * One thing Agent-O-Phone can do. To teach it something new, add one of these to a file in this folder: the worker, the
  * approvals, the messages and the dashboard need no changes.
  */
 export interface Ability {
   tool: ToolDef;
   /** Leaves it out when it can't be used now, e.g. no app is connected. */
   available?(j: Job): boolean | Promise<boolean>;
-  /** It has effects outside kerr, so it only ever prepares an approval. */
+  /** It has effects outside Agent-O-Phone, so it only ever prepares an approval. */
   acts?: true;
   run(args: Record<string, any>, j: Job): Promise<Outcome>;
 }
 
-/** 'https://www.acme.com/careers?x=1' → 'acme.com'. People see what kerr is reading, not its address. */
+/** 'https://www.acme.com/careers?x=1' → 'acme.com'. People see what Agent-O-Phone is reading, not its address. */
 export const siteName = (url: unknown) => { const s = String(url ?? ''); try { return new URL(/^https?:/.test(s) ? s : `https://${s}`).hostname.replace(/^www\./, ''); } catch { return 'a page'; } };
 export const fail = (error: string): Outcome => ({ data: { error } });
 /** How long the user has to decide: a one-off job waits 6 hours, a job that runs on its own nearly a day. */

@@ -2,17 +2,17 @@ import { all, one, run } from '../db/index.ts';
 import { EXACT } from './language.ts';
 
 /**
- * The last things the user and kerr said to each other, whichever way they talked. It lets "make it shorter" or "the
+ * The last things the user and Agent-O-Phone said to each other, whichever way they talked. It lets "make it shorter" or "the
  * second one" mean something. Only a few days are kept, and never codes or links that open something.
  */
-export interface Said { id: number; role: 'user' | 'kerr'; text: string; channel: string; created_at: string }
+export interface Said { id: number; role: 'user' | 'assistant'; text: string; channel: string; created_at: string }
 
 const KEEP = 60;
 const KEEP_MS = 7 * 24 * 3600_000;
 const MAX_TEXT = 1500;
 const since = (ms: number) => new Date(Date.now() - ms).toISOString();
 
-/** One-time codes and one-use links to kerr's own pages are worth something to whoever reads them, so they are never kept. */
+/** One-time codes and one-use links to Agent-O-Phone's own pages are worth something to whoever reads them, so they are never kept. */
 const clean = (text: string) => text.replace(EXACT, '').replace(/https?:\/\/\S+\/(?:c|e|pay)\/[\w-]{16,}/g, '[link]')
   .replace(/\bcode\b[^\n]{0,40}/gi, (m) => m.replace(/\d{4,8}/g, '••••')).trim().slice(0, MAX_TEXT);
 
@@ -32,13 +32,13 @@ export function recentChat(userId: string, o: { before?: string; hours?: number;
 /** They were talking in writing moments ago. Asking for the call itself doesn't count. */
 export const justChatting = (userId: string) => recentChat(userId, { hours: 0.5, limit: 6 }).some((s) => s.channel !== 'voice' && s.role === 'user' && !/^\W*(please )?call me\b/i.test(s.text));
 
-export const lastFromKerr = (userId: string) => one<Said>("SELECT * FROM chat WHERE user_id = ? AND role = 'kerr' ORDER BY id DESC LIMIT 1", userId);
+export const lastFromUs = (userId: string) => one<Said>("SELECT * FROM chat WHERE user_id = ? AND role = 'assistant' ORDER BY id DESC LIMIT 1", userId);
 const OFFER_MS = 2 * 3600_000;
-/** kerr's last message ended with a question of its own ("Want a reminder?"), so a bare "yes" is about that. */
+/** Agent-O-Phone's last message ended with a question of its own ("Want a reminder?"), so a bare "yes" is about that. */
 export function openOffer(userId: string): Said | undefined {
-  const last = lastFromKerr(userId);
+  const last = lastFromUs(userId);
   return last && last.created_at > since(OFFER_MS) && /[?？]\s*$/.test(last.text) ? last : undefined;
 }
 
 const HOW: Record<string, string> = { voice: ' (by phone)', email: ' (by email)' };
-export const asLines = (said: Said[], max = 500) => said.map((s) => `${s.role === 'user' ? 'User' : 'kerr'}${HOW[s.channel] ?? ''}: ${s.text.length > max ? `${s.text.slice(0, max)}…` : s.text}`).join('\n');
+export const asLines = (said: Said[], max = 500) => said.map((s) => `${s.role === 'user' ? 'User' : 'Agent-O-Phone'}${HOW[s.channel] ?? ''}: ${s.text.length > max ? `${s.text.slice(0, max)}…` : s.text}`).join('\n');

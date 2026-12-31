@@ -13,7 +13,7 @@ export function useStart(): Start {
       if (!on || !w.open) return;
       const call = w.number ? { href: `tel:${w.number}`, number: w.number.replace(/^(\+1)(\d{3})(\d{3})(\d{4})$/, '$1 $2 $3 $4') } : undefined;
       if (w.whatsapp) setStart({ href: `https://wa.me/${w.whatsapp.replace(/\D/g, '')}?text=Hi`, label: 'Start on WhatsApp', outside: true, call });
-      else if (call) setStart({ href: call.href, label: 'Call kerr', outside: false, call });
+      else if (call) setStart({ href: call.href, label: 'Call Agent-O-Phone', outside: false, call });
     }, () => { /* the dashboard's sign-in page explains what is wrong */ });
     return () => { on = false; };
   }, []);

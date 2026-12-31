@@ -85,7 +85,7 @@ export function DesignSystem() {
           <div className="ds-cover-orb anim-float"><Orb size="xl" spin /></div>
           <Tag glass>Design system</Tag>
           <h1 className="display" style={{ color: 'var(--on-brand)', maxWidth: '11ch' }}><SplitWords text="Calm until it matters." /></h1>
-          <p style={{ maxWidth: '48ch', fontSize: 17, opacity: 0.92 }}>Tokens, components and patterns for kerr: the landing page, the web dashboard and the mobile app all draw from this one package, <code className="mono">@pah/ui</code>.</p>
+          <p style={{ maxWidth: '48ch', fontSize: 17, opacity: 0.92 }}>Tokens, components and patterns for Agent-O-Phone: the landing page, the web dashboard and the mobile app all draw from this one package, <code className="mono">@pah/ui</code>.</p>
           <div className="row">
             <Button variant="glass" pill arrow asChild><a href="/">See the landing page</a></Button>
             <Button variant="glass" pill asChild><a href="/app">Open the dashboard</a></Button>
@@ -105,7 +105,7 @@ export function DesignSystem() {
           </Stagger>
         </Section>
 
-        <Section id="brand" title="Logo & loader" lead="kerr is named after the Kerr black hole: a spinning black hole where space and time twist into one point. The mark draws it the way bent light shows one: a small dark horizon with a thin bright ring, a wide disk of light crossing in front, and the far side of the disk bent up over the top. Every agent, app and action spirals into one point: your yes. While loading, streaks of light orbit the hole; when done, a check forms in the core.">
+        <Section id="brand" title="Logo & loader" lead="The mark is a spinning black hole, where space and time twist into one point. It is drawn the way bent light shows one: a small dark horizon with a thin bright ring, a wide disk of light crossing in front, and the far side of the disk bent up over the top. Every agent, app and action spirals into one point: your yes. While loading, streaks of light orbit the hole; when done, a check forms in the core.">
           <div className="brand-grid">
             <Card className="brand-hero"><Logo size={48} /></Card>
             <div className="card brand brand-hero"><Logo size={48} onBrand /></div>

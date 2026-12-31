@@ -72,7 +72,7 @@ export default function Apps() {
               </StaggerItem>
             ))}
           </Stagger>
-        ) : <Empty title="No apps connected yet">kerr works without any. When something needs one, it asks you and sends the link.</Empty>}</Load>
+        ) : <Empty title="No apps connected yet">Agent-O-Phone works without any. When something needs one, it asks you and sends the link.</Empty>}</Load>
       </section>
 
       {!dq && suggested.length > 0 && (

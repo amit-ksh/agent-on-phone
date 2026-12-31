@@ -45,7 +45,7 @@ export default function Settings() {
   const safety = me.preset === 'cautious' ? 'cautious' : 'balanced', preset = PRESETS[safety];
   return (
     <div className="page">
-      <PageHeader title="Safety & settings" lead="Decide what needs your yes, and when kerr may call you."
+      <PageHeader title="Safety & settings" lead="Decide what needs your yes, and when Agent-O-Phone may call you."
         actions={<Button variant="secondary" loading={testCall.isPending} disabled={!me.phone} onClick={() => testCall.mutate([])}><Phone /> Test call</Button>} />
       <Card className="stack">
         <div className="row-between"><h2 className="h4">How careful to be</h2>
@@ -81,7 +81,7 @@ export default function Settings() {
       <Card tone="lilac" className="stack">
         <h2 className="h4">Always true, whatever you choose</h2>
         <ul className="square-list">
-          <li>Only you can approve: on a call, by answering kerr on WhatsApp, or here with a code from your phone</li>
+          <li>Only you can approve: on a call, by answering Agent-O-Phone on WhatsApp, or here with a code from your phone</li>
           <li>High-risk actions always need a call and a code</li>
           <li>The AI on the call never decides for you</li>
           <li>Each yes covers one exact action; any change needs a new yes</li>

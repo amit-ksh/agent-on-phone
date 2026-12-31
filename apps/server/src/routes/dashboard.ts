@@ -56,12 +56,12 @@ export function ownerOf(e: BusEvent): string | null | undefined {
 export async function dashboardRoutes(app: FastifyInstance) {
   app.decorateRequest('userId', '');
 
-  /** Before signing in: how to reach kerr, and the code that goes to the user's phone. */
+  /** Before signing in: how to reach Agent-O-Phone, and the code that goes to the user's phone. */
   app.register(async (open) => {
     open.get('/welcome', async () => ({ number: config.TWILIO_PHONE_NUMBER ?? null, whatsapp: config.MESSAGE_CHANNEL === 'whatsapp' ? config.TWILIO_WHATSAPP_FROM : null, open: canJoin() }));
     open.post<{ Body: { phone?: string; via?: string } }>('/signin', async (req, reply) => answer(reply, () => startSignIn(String(req.body?.phone ?? ''), req.body?.via === 'call' ? 'call' : 'message', async (userId, phone, code, via) => {
       if (via === 'call') return phoneIo.call(phone, code);
-      return codeToPhone(userId, `kerr sign-in code: ${code}. It works for 10 minutes. If you didn't ask for this, ignore it and don't share it.`, code);
+      return codeToPhone(userId, `Agent-O-Phone sign-in code: ${code}. It works for 10 minutes. If you didn't ask for this, ignore it and don't share it.`, code);
     })));
     open.post<{ Body: { phone?: string; code?: string } }>('/signin/confirm', async (req, reply) => answer(reply, () => {
       const { token } = confirmSignIn(String(req.body?.phone ?? ''), String(req.body?.code ?? ''));
@@ -204,7 +204,7 @@ export async function dashboardRoutes(app: FastifyInstance) {
     api.post<{ Body: { name?: string; type?: string; data?: string } }>('/files', { bodyLimit: Math.ceil(MAX_FILE_BYTES * 1.4) }, async (req, reply) => answer(reply, async () => {
       const bytes = new Uint8Array(Buffer.from(String(req.body?.data ?? ''), 'base64'));
       const kind = fileKind(String(req.body?.name ?? ''), String(req.body?.type ?? ''));
-      if (!kind) throw new ApiError(415, 'bad_type', 'kerr can keep PDF, Word, Excel, PowerPoint, text files and photos.');
+      if (!kind) throw new ApiError(415, 'bad_type', 'Agent-O-Phone can keep PDF, Word, Excel, PowerPoint, text files and photos.');
       if (!bytes.byteLength || bytes.byteLength > MAX_FILE_BYTES) throw new ApiError(413, 'too_large', 'Files can be up to 5 MB.');
       const text = await readFileText(bytes, kind.name, kind.mime).then((f) => f?.text ?? '', () => '');
       return fileView(saveFile({ userId: req.userId, name: kind.name, mime: kind.mime, bytes, text, source: 'dashboard' }));
@@ -267,13 +267,13 @@ export async function dashboardRoutes(app: FastifyInstance) {
       return { items, next };
     });
 
-    /** Everything kerr does for the user, one-off or on a schedule, as one list (goals/list.ts). New ones are made with POST /tasks. */
+    /** Everything Agent-O-Phone does for the user, one-off or on a schedule, as one list (goals/list.ts). New ones are made with POST /tasks. */
     api.get('/jobs', async (req) => listJobs(req.userId));
     api.get<{ Params: { id: string } }>('/jobs/:id', async (req, reply) => answer(reply, () => jobDetail(req.userId, req.params.id)));
     api.post<{ Params: { id: string; action: string }; Body: { text?: string } }>('/jobs/:id/:action', async (req, reply) =>
       answer(reply, () => jobAction(req.userId, req.params.id, req.params.action, String(req.body?.text ?? ''))));
 
-    /** What kerr knows (memory/index.ts), the ways of working it learned, and what it couldn't do yet. */
+    /** What Agent-O-Phone knows (memory/index.ts), the ways of working it learned, and what it couldn't do yet. */
     api.get('/knows', async (req) => ({
       records: recall(req.userId, { include_done: true, limit: 500 }).map((k) => { const r = getRecord(req.userId, k.id)!; return { ...k, amount_value: r.amount_cents === null ? null : r.amount_cents / 100, currency: r.currency, source: r.source }; }),
       spending: spending(req.userId),
@@ -283,7 +283,7 @@ export async function dashboardRoutes(app: FastifyInstance) {
     api.patch<{ Params: { id: string }; Body: { name?: string; amount?: number | null; date?: string | null; on_shopping_list?: boolean } }>('/knows/:id', async (req, reply) => answer(reply, () => { editRecord(req.userId, req.params.id, req.body ?? {}); }));
     api.delete<{ Params: { id: string } }>('/knows/:id', async (req, reply) => (forget(req.userId, req.params.id) || deleteRecipe(req.userId, req.params.id) ? { ok: true } : reply.code(404).send({ error: 'That no longer exists.' })));
 
-    /** The user's rules. Stricter is always fine; anything that gives kerr more freedom needs a code from their phone. */
+    /** The user's rules. Stricter is always fine; anything that gives Agent-O-Phone more freedom needs a code from their phone. */
     api.get('/rules', async (req) => rulesOf(getUser(req.userId)!));
     api.put<{ Body: unknown }>('/rules', async (req, reply) => answer(reply, () => {
       const now = rulesOf(getUser(req.userId)!);
@@ -335,7 +335,7 @@ const EVENT_TEXT: Record<string, { kind: string; verb: string }> = {
   'plan.ended': { kind: 'app', verb: 'Pro ended' },
   'phone.changed': { kind: 'app', verb: 'Your phone number was changed' },
   'action.interrupted': { kind: 'failed', verb: "Interrupted, please check" },
-  'account.created': { kind: 'app', verb: 'You joined kerr' },
+  'account.created': { kind: 'app', verb: 'You joined Agent-O-Phone' },
   'signin.done': { kind: 'app', verb: 'You signed in' },
   'signin.code_wrong': { kind: 'failed', verb: 'Wrong code while signing in' },
   'dashboard.unlocked': { kind: 'app', verb: 'You entered a code from your phone' },

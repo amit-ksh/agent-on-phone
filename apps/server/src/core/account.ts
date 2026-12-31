@@ -21,7 +21,7 @@ import { getUser, OWNER_ID } from './users.ts';
 
 const json = (s: unknown) => { try { return typeof s === 'string' ? JSON.parse(s) as unknown : s ?? null; } catch { return s; } };
 
-/** Everything kerr keeps about someone, in plain names. Never keys, codes or anything that opens something. */
+/** Everything Agent-O-Phone keeps about someone, in plain names. Never keys, codes or anything that opens something. */
 export function exportAccount(userId: string) {
   const u = getUser(userId)! as unknown as Record<string, unknown>;
   const rows = (sql: string) => all(sql, userId);
@@ -33,7 +33,7 @@ export function exportAccount(userId: string) {
       safety: u.safety_preset, quiet_hours: json(u.quiet_hours_json), never_call: !!u.sms_only, always_call: !!u.always_call, rules: json(u.rules_json),
     },
     plan: { name: planOf(userId).name, status: s?.status ?? null, renews_at: s?.renews_at ?? null, ends_at: s?.ends_at ?? null },
-    what_kerr_knows: rows('SELECT id, kind, name, amount_cents, currency, due_on, repeats, on_list on_shopping_list, details_json details, source, status, created_at FROM records WHERE user_id = ? ORDER BY created_at').map((r) => ({ ...r, details: json(r.details) })),
+    what_it_knows: rows('SELECT id, kind, name, amount_cents, currency, due_on, repeats, on_list on_shopping_list, details_json details, source, status, created_at FROM records WHERE user_id = ? ORDER BY created_at').map((r) => ({ ...r, details: json(r.details) })),
     what_happened: rows('SELECT record_id, what, on_day, amount_cents, currency, qty FROM record_events WHERE user_id = ? ORDER BY id'),
     jobs: rows('SELECT title, request, status, plan_json plan, answers_json answers, memory_json notes, next_run_at, last_run_at, runs, created_at FROM goals WHERE user_id = ? ORDER BY created_at').map((g) => ({ ...g, plan: json(g.plan), answers: json(g.answers), notes: json(g.notes) })),
     tasks: all<{ id: string; result: unknown }>('SELECT id, source, prompt, status, result_json result, created_at FROM tasks WHERE user_id = ? ORDER BY created_at', userId)
@@ -88,7 +88,7 @@ export function registerAccountJobs() {
 
 /** Part of the signed-in dashboard API, so `req.userId` is always the person themselves. */
 export function accountRoutes(api: FastifyInstance, answer: (reply: never, fn: () => unknown) => unknown, signOut: (req: never, reply: never) => void) {
-  api.get('/account/export', async (req, reply) => reply.header('content-disposition', `attachment; filename="kerr-${new Date().toISOString().slice(0, 10)}.json"`).header('cache-control', 'no-store')
+  api.get('/account/export', async (req, reply) => reply.header('content-disposition', `attachment; filename="agent-o-phone-${new Date().toISOString().slice(0, 10)}.json"`).header('cache-control', 'no-store')
     .type('application/json').send(JSON.stringify(exportAccount(req.userId), null, 2)));
   api.post('/account/delete', async (req, reply) => answer(reply as never, async () => {
     await deleteAccount(req.userId, req.headers['x-approval-unlock']);

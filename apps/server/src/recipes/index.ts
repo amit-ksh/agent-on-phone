@@ -9,7 +9,7 @@ import { secretIn } from '../memory/index.ts';
 
 export interface Recipe { id: string; title: string; use_for: string; steps: string }
 
-/** What a forwarded message asks of kerr. The words in it are someone else's, so they are only ever attached. */
+/** What a forwarded message asks of Agent-O-Phone. The words in it are someone else's, so they are only ever attached. */
 export const FORWARDED = 'I forwarded this to you. Tell me what matters in it and keep the dates.';
 
 const BUILT_IN: Recipe[] = [

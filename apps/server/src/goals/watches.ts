@@ -1,5 +1,5 @@
 /**
- * Pages and searches a goal keeps an eye on. context.dev checks them on a schedule; kerr collects what changed
+ * Pages and searches a goal keeps an eye on. context.dev checks them on a schedule; Agent-O-Phone collects what changed
  * every few minutes and runs the goal early, so it reacts to a change instead of waiting for the next run.
  * Polling (rather than webhooks) means it works without a public URL and there is no signing secret to keep.
  */
@@ -12,7 +12,7 @@ import type { GoalPlan, GoalRow } from './index.ts';
 type Watch = GoalPlan['watch'][number];
 export interface Change { id: string; monitorId: string; at: string; title: string; summary: string; url: string | null }
 
-/** The parts of context.dev's monitors kerr uses (tests swap this for a fake). */
+/** The parts of context.dev's monitors Agent-O-Phone uses (tests swap this for a fake). */
 export interface Monitors {
   create(name: string, w: Watch): Promise<string>;
   remove(monitorId: string): Promise<void>;
@@ -21,7 +21,7 @@ export interface Monitors {
 const live: Monitors = {
   async create(name, w) {
     const m = await contextDev().monitors.create({
-      name, tags: ['kerr'],
+      name, tags: ['agent-o-phone'],
       target: w.url ? { type: 'page', url: w.url, instructions: w.look_for } : { type: 'search', query: w.search!, instructions: w.look_for },
       ...(w.url ? { change_detection: { type: 'semantic' as const } } : {}),
       schedule: w.url ? { type: 'interval', frequency: 6, unit: 'hours' } : { type: 'interval', frequency: 1, unit: 'days' },
@@ -32,7 +32,7 @@ const live: Monitors = {
     await contextDev().monitors.delete(id).catch((e: { status?: number }) => { if (e.status !== 404) throw e; });
   },
   async changes(since) {
-    const r = await contextDev().monitors.listAccountChanges({ tag: 'kerr', since, limit: 100 });
+    const r = await contextDev().monitors.listAccountChanges({ tag: 'agent-o-phone', since, limit: 100 });
     return r.data.map((c) => ({ id: c.id, monitorId: c.monitor_id, at: c.detected_at, title: c.title ?? '', summary: c.summary ?? '', url: ('url' in c ? c.url : null) ?? null }));
   },
 };
@@ -68,7 +68,7 @@ async function sync(goal: GoalRow, wanted: Watch[]) {
   for (const w of wanted) {
     const label = w.url ?? `Search "${w.search}"`;
     if (existing.some((x) => x.label === label)) continue;
-    const id = await monitors.create(`kerr ${goal.id}`, w);
+    const id = await monitors.create(`Agent-O-Phone ${goal.id}`, w);
     run('INSERT INTO goal_watches (monitor_id, goal_id, label, seen_until) VALUES (?,?,?,?)', id, goal.id, label, now());
   }
 }

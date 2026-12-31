@@ -18,8 +18,8 @@ SQLite (`apps/server/src/db/schema.sql`), WAL mode, foreign keys on. IDs are pre
 | `files` | `name`, `mime`, `size`, `sha256`, `text`, `bytes`, `source` | The user's own files, to attach to emails and forms |
 | `held_messages` | `text` | WhatsApp messages kept until the user writes again (24-hour rule) |
 | `goals` / `goal_links` | `plan_json` (when, what each run does, limits), `answers_json`, `memory_json`, `status`, `next_run_at` | Jobs that run later, repeat or wait for something; each run is a task |
-| `records` / `record_events` | `kind`, `name`, `amount_cents`, `due_on`, `repeats`, `on_list` / `what`, `on_day`, `amount_cents` | What kerr knows, and what happened to it |
-| `recipes` / `gaps` | `title`, `use_for`, `steps` / `missing` | How a kind of job was done; what kerr couldn't do yet |
+| `records` / `record_events` | `kind`, `name`, `amount_cents`, `due_on`, `repeats`, `on_list` / `what`, `on_day`, `amount_cents` | What Agent-O-Phone knows, and what happened to it |
+| `recipes` / `gaps` | `title`, `use_for`, `steps` / `missing` | How a kind of job was done; what Agent-O-Phone couldn't do yet |
 | `kv` | `key`, `value` | Receipt signing keys |
 
 ## Approval state machine (`packages/core/src/status.ts`)

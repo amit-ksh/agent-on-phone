@@ -4,7 +4,7 @@
  *   pnpm --filter @pah/server calls:speed        the last 7 days
  *   pnpm --filter @pah/server calls:speed 1      the last day
  *
- * It counts from the moment the finished sentence reaches kerr to the moment its first words leave. Hearing the end of a
+ * It counts from the moment the finished sentence reaches Agent-O-Phone to the moment its first words leave. Hearing the end of a
  * sentence and making the voice are Twilio's part and come on top.
  */
 import { DatabaseSync } from 'node:sqlite';

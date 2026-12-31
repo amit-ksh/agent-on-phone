@@ -3,8 +3,8 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>kerr backend on AWS</title>
-<meta name="claude:search" content="Architecture plan for running the kerr voice-approval backend on AWS. A system diagram of ECS Fargate services, Redis queues and Postgres, the life of one approval step by step, a decision on whether a workflow orchestrator is needed, failure handling, scaling limits and a monthly cost breakdown by stage. A technical design doc with labelled diagrams and cost bars.">
+<title>Agent-O-Phone backend on AWS</title>
+<meta name="claude:search" content="Architecture plan for running the Agent-O-Phone voice-approval backend on AWS. A system diagram of ECS Fargate services, Redis queues and Postgres, the life of one approval step by step, a decision on whether a workflow orchestrator is needed, failure handling, scaling limits and a monthly cost breakdown by stage. A technical design doc with labelled diagrams and cost bars.">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Archivo:wdth,wght@62..125,100..900&display=swap">
@@ -84,8 +84,8 @@ td{padding:10px 12px;border-bottom:1px solid var(--line);vertical-align:top}
 <div class="stripe" aria-hidden="true"></div>
 
 <header class="band hero"><div class="wrap">
-  <h1>kerr backend on AWS</h1>
-  <p class="lede">How kerr runs many agents, calls and approvals at once, stays up when a part fails, and costs little to launch.</p>
+  <h1>Agent-O-Phone backend on AWS</h1>
+  <p class="lede">How Agent-O-Phone runs many agents, calls and approvals at once, stays up when a part fails, and costs little to launch.</p>
   <div class="verdict"><p><b>Recommendation.</b> Run one container image as three services on <b>ECS Fargate</b> (api, relay, worker). Keep <b>Postgres (RDS)</b> as the source of truth and use <b>Redis (ElastiCache Valkey) with BullMQ</b> for queues, timers, rate limits and live updates. <b>No separate workflow orchestrator yet:</b> each approval is a short state machine stored in Postgres, and BullMQ's delayed jobs act as its timers. Launch cost is about <b>$85 a month</b> on AWS. At scale the limit is the phone line (by default a Twilio account places about 1 outbound call per second), not the servers.</p></div>
   <div class="figs">
     <div class="fig"><span class="n">~$85</span><span class="l">AWS per month at launch</span></div>
@@ -208,11 +208,11 @@ td{padding:10px 12px;border-bottom:1px solid var(--line);vertical-align:top}
 
 <section id="orchestrator" class="band"><div class="wrap">
   <h2>Do we need an orchestrator? Not yet.</h2>
-  <p>A kerr flow is short and simple: ask, call, decide, run once, send a receipt. It lasts minutes, not days, and has a handful of states. Postgres rows already hold those states, and BullMQ gives retries, delays and rate limits. A separate engine would add cost and a second place where state lives, with nothing new to gain today.</p>
+  <p>An Agent-O-Phone flow is short and simple: ask, call, decide, run once, send a receipt. It lasts minutes, not days, and has a handful of states. Postgres rows already hold those states, and BullMQ gives retries, delays and rate limits. A separate engine would add cost and a second place where state lives, with nothing new to gain today.</p>
   <div class="cols">
     <div class="card pick"><span class="tag">Use now</span><h3>Postgres + BullMQ</h3><ul><li>State lives in the rows we already have</li><li>Delayed jobs for retries and expiry</li><li>Rate limits for the Twilio account and per user</li><li>No extra cost; one sweeper job repairs anything Redis lost</li></ul></div>
-    <div class="card"><span class="tag later">Add when needed</span><h3>AWS Step Functions</h3><ul><li>Good for flows that last hours or days and need visible steps</li><li>About $25 per million state changes on the Standard plan</li><li>Fits "kerr phones a business": hold music, callbacks, follow-ups</li></ul></div>
-    <div class="card"><span class="tag later">Probably never</span><h3>Temporal or Kubernetes</h3><ul><li>Strong, but you run or rent a cluster</li><li>More to learn and operate than kerr needs</li><li>ECS already restarts, places and scales our containers</li></ul></div>
+    <div class="card"><span class="tag later">Add when needed</span><h3>AWS Step Functions</h3><ul><li>Good for flows that last hours or days and need visible steps</li><li>About $25 per million state changes on the Standard plan</li><li>Fits "Agent-O-Phone phones a business": hold music, callbacks, follow-ups</li></ul></div>
+    <div class="card"><span class="tag later">Probably never</span><h3>Temporal or Kubernetes</h3><ul><li>Strong, but you run or rent a cluster</li><li>More to learn and operate than Agent-O-Phone needs</li><li>ECS already restarts, places and scales our containers</li></ul></div>
   </div>
   <p class="note" style="margin-top:14px"><b>Add Step Functions when</b> one of these is true: a flow needs a human more than once over hours or days, a step must undo earlier steps if a later one fails (book, then pay, then cancel), or support staff need to see where each long flow is stuck.</p>
 </div></section>
@@ -309,7 +309,7 @@ td{padding:10px 12px;border-bottom:1px solid var(--line);vertical-align:top}
   <p class="note" style="margin-top:14px">About 6 to 8 working days in total, which fits the Jan 4–10 slot in the plan. Stage 0 can go live first with a single task, and the rest follows without code changes.</p>
 </div></section>
 
-<footer class="band" style="border-top:1px solid var(--line)"><div class="wrap note">kerr architecture plan, Dec 21, 2026. Prices are estimates for us-east-1 and change often.</div></footer>
+<footer class="band" style="border-top:1px solid var(--line)"><div class="wrap note">Agent-O-Phone architecture plan, Dec 21, 2026. Prices are estimates for us-east-1 and change often.</div></footer>
 
 <script>
 {

@@ -3,7 +3,7 @@ import { all, now, one, run } from '../db/index.ts';
 
 /**
  * WhatsApp only lets a business write freely for 24 hours after the user's last message. After that, only messages
- * approved by WhatsApp ("templates") arrive. So kerr sends a short template that says there is something to see, keeps
+ * approved by WhatsApp ("templates") arrive. So Agent-O-Phone sends a short template that says there is something to see, keeps
  * the real message, and delivers it as soon as the user replies with anything.
  */
 const WINDOW_MS = 23.5 * 3600_000;

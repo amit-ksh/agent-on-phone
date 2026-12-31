@@ -87,7 +87,7 @@ export const apps: Ability[] = [
   },
   {
     available: (j) => j.connected.includes('googledrive'),
-    tool: { name: 'get_drive_file', description: 'Copy a file from the user\'s Google Drive into their kerr files, so it can be read, attached or used in a form. Find its id first with GOOGLEDRIVE_FIND_FILE.', parameters: { type: 'object', properties: { drive_file_id: { type: 'string' }, name: { type: 'string' } }, required: ['drive_file_id', 'name'] } },
+    tool: { name: 'get_drive_file', description: 'Copy a file from the user\'s Google Drive into their Agent-O-Phone files, so it can be read, attached or used in a form. Find its id first with GOOGLEDRIVE_FIND_FILE.', parameters: { type: 'object', properties: { drive_file_id: { type: 'string' }, name: { type: 'string' } }, required: ['drive_file_id', 'name'] } },
     async run(a, j) { taskEvent(j.task.id, 'tool', `Getting ${a.name} from Google Drive`); return { data: await saveDriveFile(j.user.id, j.task.id, String(a.drive_file_id), String(a.name)) }; },
   },
   {

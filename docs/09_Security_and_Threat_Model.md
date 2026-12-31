@@ -7,7 +7,7 @@ The user's consent; their phone number; the agent inbox's sending reputation; AP
 | Control | Where |
 |---|---|
 | **Outbound-only approvals**: consent is taken on calls we place to the verified number. Inbound calls, SMS and email can create tasks, never approve | `voice/relay.ts`, `voice/routes.ts` |
-| **WhatsApp answers**: YES/NO is accepted only on WhatsApp (webhook signed by Twilio, sender verified by WhatsApp), only as an exact answer to a list kerr sent, and only for the versions (hashes) shown. A list that changed in the last 15 s must be answered again. High risk is refused | `orchestrator/index.ts`, `orchestrator/replies.ts` |
+| **WhatsApp answers**: YES/NO is accepted only on WhatsApp (webhook signed by Twilio, sender verified by WhatsApp), only as an exact answer to a list Agent-O-Phone sent, and only for the versions (hashes) shown. A list that changed in the last 15 s must be answered again. High risk is refused | `orchestrator/index.ts`, `orchestrator/replies.ts` |
 | **Dashboard approvals need the phone**: a 6-digit code (5 minutes, 3 tries, 6 per hour, never by email) unlocks approving for 10 minutes in one browser tab, bound to the action hash on screen. High-risk actions stay on calls. | `approvals/dashboard.ts` |
 | **Changing the phone number**: a code to the current number, then one spoken on a call to the new number; 3 tries, 6 per hour; the old number is told; open unlocks are cancelled. Losing the old phone needs an operator | `approvals/phone.ts` |
 | **Files**: added only from WhatsApp, the dashboard or the user's Drive (email and SMS senders can be faked); pinned by sha256 in the approved action and checked again before sending | `files/store.ts` |
@@ -64,4 +64,4 @@ The user's consent; their phone number; the agent inbox's sending reputation; AP
 - Notifications (`notify/push.ts`) only tell: no codes, no sign-in links, nothing to approve with. They stop when that browser signs out, and only the browsers' own push services are accepted as addresses
 - Copies of the database that leave the server are locked first (AES-256-GCM, key from `BACKUP_PASSWORD`); a changed file or a wrong password gives nothing (`jobs/offsite.ts`)
 - Product search (`stores/catalog.ts`) sends the search words, country and currency, never who asks; links must lead to the shop they name, and are opened only by the person
-- Still open: receipt signing keys and the database in use are not encrypted by kerr itself, so the host's disk encryption matters
+- Still open: receipt signing keys and the database in use are not encrypted by Agent-O-Phone itself, so the host's disk encryption matters

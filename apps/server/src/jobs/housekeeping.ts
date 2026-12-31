@@ -42,12 +42,12 @@ export function tidy() {
 }
 
 const folder = () => resolve(fileURLToPath(new URL('../../', import.meta.url)), config.BACKUP_DIR);
-const OURS = /^kerr-\d{4}-\d\d-\d\d\.db$/;
+const OURS = /^agent-o-phone-\d{4}-\d\d-\d\d\.db$/;
 
 /** Copies the database while it is in use, a little at a time so calls aren't held up. Keeps the last few. */
 export async function backUp(dir = folder()): Promise<string> {
   mkdirSync(dir, { recursive: true });
-  const to = join(dir, `kerr-${new Date().toISOString().slice(0, 10)}.db`), part = `${to}.part`;
+  const to = join(dir, `agent-o-phone-${new Date().toISOString().slice(0, 10)}.db`), part = `${to}.part`;
   rmSync(part, { force: true });
   await backup(db, part, { rate: 200 });
   renameSync(part, to);

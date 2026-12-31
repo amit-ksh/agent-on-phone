@@ -41,12 +41,12 @@ export const channelName = (userId?: string) => (channelOf(userId) === 'whatsapp
 export async function messageUser(userId: string, text: string, opts: { subject?: string; /** Up to three things to tap instead of typing. */ buttons?: Button[]; /** What it is about: the answer goes where that was asked. */ taskId?: string | null; /** Where a yes can be given, wherever they wrote. */ usual?: boolean } = {}): Promise<'whatsapp' | 'sms' | 'email' | 'none'> {
   const user = getUser(userId);
   if (!user) return 'none';
-  // Messages are written as "kerr: …"; the user sees the name they chose.
-  const [, own = '', rest = text] = /^(kerr: ?)([\s\S]*)$/.exec(text) ?? [];
+  // Messages are written as "Agent-O-Phone: …"; the user sees the name they chose.
+  const [, own = '', rest = text] = /^(Agent-O-Phone: ?)([\s\S]*)$/.exec(text) ?? [];
   const said = await localize(rest, user.language), now = here.getStore();
-  text = `${own.replace('kerr', user.assistant_name)}${said}`;
+  text = `${own.replace('Agent-O-Phone', user.assistant_name)}${said}`;
   const where = opts.usual ? undefined : opts.taskId ? whereAsked(opts.taskId) : now?.userId === userId ? now.where : undefined;
-  if (where && await answerThere(user, where, where.by === 'sms' ? text : said)) { note(userId, 'kerr', rest, where.by); return where.by; }
+  if (where && await answerThere(user, where, where.by === 'sms' ? text : said)) { note(userId, 'assistant', rest, where.by); return where.by; }
   if (user.phone) {
     const report = statusUrl(userId);
     if (mustNudge(userId) && await nudge(userId, 'update')) { holdMessage(userId, text); return 'whatsapp'; }
@@ -56,12 +56,12 @@ export async function messageUser(userId: string, text: string, opts: { subject?
       const tapped = opts.buttons?.length && text.length <= BUTTON_BODY && whatsAppOpen(userId)
         && await sendButtons(user.phone, text, opts.buttons, report).then(() => true, (e) => { console.warn(`[notify] buttons failed: ${(e as Error).message}`); return false; });
       if (!tapped) await sendMessage(user.phone, text, channel, report);
-      note(userId, 'kerr', rest, channel); // in English, the way kerr wrote it
+      note(userId, 'assistant', rest, channel); // in English, the way Agent-O-Phone wrote it
       return channel;
     } catch (e) { console.warn(`[notify] ${channel} to user ${userId} failed: ${(e as Error).message}`); }
   }
-  if (!(await emailUser(userId, opts.subject ?? 'A message from kerr', text))) return 'none';
-  note(userId, 'kerr', rest, 'email');
+  if (!(await emailUser(userId, opts.subject ?? 'A message from Agent-O-Phone', text))) return 'none';
+  note(userId, 'assistant', rest, 'email');
   return 'email';
 }
 
@@ -107,7 +107,7 @@ export async function messageFailed(userId: string, sid: string, use: typeof io 
   if (run('INSERT OR IGNORE INTO kv (key, value) VALUES (?, ?)', `undelivered:${sid}`, userId).changes !== 1) return false;
   try {
     // The text is read back from Twilio, so codes and sign-in links are never stored here.
-    if (await use.email(userId, `kerr couldn't reach you on ${channelName(userId)}`, await use.body(sid))) return true;
+    if (await use.email(userId, `Agent-O-Phone couldn't reach you on ${channelName(userId)}`, await use.body(sid))) return true;
     throw new Error('email not sent');
   } catch (e) {
     console.warn(`[notify] fallback email for user ${userId} failed: ${(e as Error).message}`);
@@ -116,14 +116,14 @@ export async function messageFailed(userId: string, sid: string, use: typeof io 
   }
 }
 
-/** Email to the user themselves (reports, things kerr made for them) from kerr's AgentMail inbox. */
+/** Email to the user themselves (reports, things Agent-O-Phone made for them) from Agent-O-Phone's AgentMail inbox. */
 export async function emailUser(userId: string, subject: string, text: string): Promise<boolean> {
   const user = getUser(userId);
   const to = user?.email; // only ever their own address: never fall back to anyone else's
   const inbox = user?.inbox_id ?? config.AGENTMAIL_OUTBOUND_INBOX_ID;
   if (!to || !inbox || !config.AGENTMAIL_API_KEY) return false;
   try {
-    await agentmail().inboxes.messages.send(inbox, { to: [to], subject, text: `${text}\n\n--\nkerr, your AI assistant` });
+    await agentmail().inboxes.messages.send(inbox, { to: [to], subject, text: `${text}\n\n--\nAgent-O-Phone, your AI assistant` });
     return true;
   } catch (e) {
     console.warn(`[notify] email to user ${userId} failed: ${(e as Error).message}`);

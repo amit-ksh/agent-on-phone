@@ -1,5 +1,5 @@
-# kerr in one container: API, calls, jobs and the web pages. Everything it must keep is in /data.
-#   docker build -t kerr . && docker run --env-file .env -e NODE_ENV=production -v kerr:/data -p 8080:8080 kerr
+# Agent-O-Phone in one container: API, calls, jobs and the web pages. Everything it must keep is in /data.
+#   docker build -t agent-o-phone . && docker run --env-file .env -e NODE_ENV=production -v agent-o-phone:/data -p 8080:8080 agent-o-phone
 FROM node:24-bookworm-slim AS base
 RUN corepack enable
 WORKDIR /app

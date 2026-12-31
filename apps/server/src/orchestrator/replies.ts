@@ -8,7 +8,7 @@ export type Reply =
   | { kind: 'change'; item: number; text: string }
   | { kind: 'unclear'; problem: string };
 
-/** Plain yes and no in the languages kerr speaks. A fixed list, so consent never depends on a translation. */
+/** Plain yes and no in the languages Agent-O-Phone speaks. A fixed list, so consent never depends on a translation. */
 const WORDS: Record<'yes' | 'no', string> = {
   yes: 'हाँ हां हा haan हो ஆம் ஆமாம் అవును হ্যাঁ હા ಹೌದು അതെ ਹਾਂ ہاں sí si oui ja sim sì',
   no: 'नहीं नही nahi nahin नाही नको இல்லை வேண்டாம் కాదు వద్దు না નહીં ના ಇಲ್ಲ ಬೇಡ ഇല്ല വേണ്ട ਨਹੀਂ نہیں non nein não nao',

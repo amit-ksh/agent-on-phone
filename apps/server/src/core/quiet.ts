@@ -20,7 +20,7 @@ export function quietFor(u: Pick<User, 'quiet_hours_json' | 'timezone'>, at = ne
 }
 
 const AWAKE_MS = 30 * 60_000;
-/** Someone who just gave kerr a task is awake, so its result can come right away. */
+/** Someone who just gave Agent-O-Phone a task is awake, so its result can come right away. */
 export function awakeNow(userId: string) {
   const since = new Date(Date.now() - AWAKE_MS).toISOString();
   return !!one("SELECT 1 FROM tasks WHERE user_id = ? AND source IN ('whatsapp','sms','voice','dashboard','email') AND created_at > ?", userId, since)

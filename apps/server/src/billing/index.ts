@@ -14,9 +14,9 @@ import { paddle, signedByPaddle, type PaddleSubscription } from './paddle.ts';
 import { billingOn, isPro, planOf, PLANS, PRO, subscriptionOf } from './plan.ts';
 
 /**
- * kerr Pro, paid through Paddle.
+ * Agent-O-Phone Pro, paid through Paddle.
  *
- * What the browser says about a payment is never believed: after a checkout kerr asks Paddle itself, and only accepts a
+ * What the browser says about a payment is never believed: after a checkout Agent-O-Phone asks Paddle itself, and only accepts a
  * subscription that carries this user's id. It works without webhooks (there is no fixed address yet); one only makes it faster.
  */
 const CHECK_EVERY_S = 10;
@@ -28,7 +28,7 @@ const MONTH_MS = 30 * 24 * 3600_000;
 const checkoutKey = (userId: string) => `checkout:${userId}`;
 const ID = /^(txn|sub)_[a-z0-9]{20,40}$/;
 const needsBilling = () => { if (!billingOn()) throw new ApiError(503, 'billing_off', "Paid plans aren't available right now."); };
-const ownerIn = (d: Record<string, unknown> | null) => (typeof d?.kerr_user === 'string' ? d.kerr_user : undefined);
+const ownerIn = (d: Record<string, unknown> | null) => (typeof d?.aop_user === 'string' ? d.aop_user : undefined);
 
 /** Starts a payment for Pro, or goes on with the one they opened a moment ago. */
 export async function startCheckout(userId: string): Promise<{ transaction_id: string; client_token: string; environment: string }> {
@@ -82,8 +82,8 @@ function save(s: PaddleSubscription) {
   audit({ userId, event: is ? 'plan.started' : 'plan.ended', actor: 'system', detail: { status: s.status } });
   // Said at once if they are on the phone, and written down as well.
   if (is) paidOnCall(userId, `It went through: you're on Pro now${s.status === 'trialing' ? `, free for ${PRO.trialDays} days and then ${PRO.price} a month` : ''}. You have ${PLANS.pro.calls} calls a month and can connect any app.`);
-  void messageUser(userId, is ? `kerr: you're on Pro now${s.status === 'trialing' ? `, free for ${PRO.trialDays} days` : ''}. You have ${PLANS.pro.calls} calls a month and can connect any app.`
-    : `kerr: your Pro plan has ended, so you're on Free. Everything I know is still here.`, { subject: is ? "You're on kerr Pro" : 'Your Pro plan ended' }).catch(() => {});
+  void messageUser(userId, is ? `Agent-O-Phone: you're on Pro now${s.status === 'trialing' ? `, free for ${PRO.trialDays} days` : ''}. You have ${PLANS.pro.calls} calls a month and can connect any app.`
+    : `Agent-O-Phone: your Pro plan has ended, so you're on Free. Everything I know is still here.`, { subject: is ? "You're on Agent-O-Phone Pro" : 'Your Pro plan ended' }).catch(() => {});
 }
 
 export async function refresh(userId: string): Promise<void> {
@@ -142,12 +142,12 @@ export async function sendPlanLink(userId: string): Promise<'pay' | 'manage' | f
   const url = config.PUBLIC_BASE_URL ? publicUrl(path) : `http://localhost:${config.PORT}${path}`;
   const s = subscriptionOf(userId);
   const has = isPro(userId);
-  await messageUser(userId, has ? `kerr: change your card or cancel Pro here: ${url}\nThe link is only for you and works for an hour.`
-    : `kerr: Pro is ${PRO.price} a month${s ? '' : `, free for the first ${PRO.trialDays} days`}: ${PLANS.pro.calls} calls a month and any app. Start here: ${url}\nThe link is only for you and works for an hour.`, { subject: 'Your kerr plan' });
+  await messageUser(userId, has ? `Agent-O-Phone: change your card or cancel Pro here: ${url}\nThe link is only for you and works for an hour.`
+    : `Agent-O-Phone: Pro is ${PRO.price} a month${s ? '' : `, free for the first ${PRO.trialDays} days`}: ${PLANS.pro.calls} calls a month and any app. Start here: ${url}\nThe link is only for you and works for an hour.`, { subject: 'Your Agent-O-Phone plan' });
   return has ? 'manage' : 'pay';
 }
 
-const payPage = (nonce: string, o: { transaction: string; token: string; environment: string; trial: boolean }) => page('kerr Pro',
+const payPage = (nonce: string, o: { transaction: string; token: string; environment: string; trial: boolean }) => page('Agent-O-Phone Pro',
   `${PRO.price} a month${o.trial ? `, free for the first ${PRO.trialDays} days` : ''}. ${PLANS.pro.calls} calls a month and any app. Cancel any time.`,
   `<button id="go" style="margin-top:12px;padding:12px 20px;border:0;border-radius:999px;background:#24222c;color:#fff;font:inherit;cursor:pointer">Continue to payment</button><p id="done" role="status" style="color:#4d4a58"></p>
 <script src="https://cdn.paddle.com/paddle/v2/paddle.js"></script>

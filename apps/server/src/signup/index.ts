@@ -13,7 +13,7 @@ import { twilioClient } from '../voice/twilio.ts';
 import { aboutPhone, cleanName, languageOf, readName, readZone } from './person.ts';
 
 /**
- * Getting an account by writing to or calling kerr's number. There is no form, app or password: the phone number is the
+ * Getting an account by writing to or calling Agent-O-Phone's number. There is no form, app or password: the phone number is the
  * account.
  *
  * The steps and the yes are fixed rules, not AI. A WhatsApp sender can't be faked, so a yes there is enough. A caller or
@@ -24,7 +24,7 @@ export interface Signup { phone: string; channel: SignupChannel; step: 'name' | 
 
 const KEEP_MS = 24 * 3600_000;
 const NEW_PER_HOUR = 40;
-/** Calls to numbers that aren't proven yet, so nobody can use kerr to ring strangers. */
+/** Calls to numbers that aren't proven yet, so nobody can use Agent-O-Phone to ring strangers. */
 const CALLBACKS_PER_NUMBER = 2;
 const CALLBACKS_PER_HOUR = 30;
 
@@ -67,16 +67,16 @@ export function openAccount(s: Signup, provenBy: 'whatsapp' | 'callback'): User 
 
 /* ── By message ─────────────────────────────────────────── */
 
-const WHAT = "I'm kerr, an AI assistant. I remember things, look things up, email, call and book for you, and I ask before anything that sends, spends or signs up.";
+const WHAT = "I'm Agent-O-Phone, an AI assistant. I remember things, look things up, email, call and book for you, and I ask before anything that sends, spends or signs up.";
 const terms = (name: string) => `Before I start, ${name}:
 - I'm an AI, so check what matters.
-- I keep what you tell me, to do your jobs. Other people who use kerr never see it.
+- I keep what you tell me, to do your jobs. Other people who use Agent-O-Phone never see it.
 - I'll message and call you on this number.
 - The details: ${legalUrl('privacy')} and ${legalUrl('terms')}
 
 Reply YES to create your account, or NO and I'll forget you.`;
 
-/** Something to do, rather than a hello or a question about kerr. It's done as soon as they have an account. */
+/** Something to do, rather than a hello or a question about Agent-O-Phone. It's done as soon as they have an account. */
 const isRequest = (t: string) => t.trim().split(/\s+/).length >= 3 && !isJustOpening(t) && !LEAD.test(t);
 const LEAD = /\b(sign (me )?up|signup|register|create (an |my )?account|who (are|is)|what (are|is|can|do)|how (do|does|can)|my name|i'?m\b|i am)\b/i;
 
@@ -97,7 +97,7 @@ export async function handleStranger(m: { phone: string; text: string; channel: 
     // WhatsApp shares the name people chose there, which saves a question.
     const name = cleanName(m.profileName ?? '');
     s = beginSignup(m.phone, m.channel, { language: languageOf(text), request: isRequest(text) ? text : null, ...(name ? { name, step: 'agree' } : {}) });
-    if (!s) return say("Hi, I'm kerr, an AI assistant. Sorry, I can't take new people right now. Please try again another day.");
+    if (!s) return say("Hi, I'm Agent-O-Phone, an AI assistant. Sorry, I can't take new people right now. Please try again another day.");
     const hi = `Hi! ${WHAT}\n\n${s.request ? "I'll start on that as soon as you have an account. It takes a minute, with no app or password." : "Let's set you up. It takes a minute, with no app or password."}`;
     return say(name ? `${hi}\n\n${terms(name)}\n\nWant another name? Just tell me.` : `${hi}\n\nWhat's your name?`);
   }

@@ -31,7 +31,7 @@ Deadline **Mon Jan 25, 2027, 5:00 PM PST**. Record on **Jan 23**; Jan 24-25 are 
 | Connect Gmail, Calendar, GitHub for the demo account and run one approval per app on a real call | 🔜 | Needs the first real call |
 | Scaling: Postgres + BullMQ/Redis, split api/relay/worker, load test 500 tasks | ⬜ Jan 4-10 | p95 < 2 s to call enqueued; 0 duplicate executions |
 | AI phones a business (third-party outbound call) | ✅ built, 🔜 real call | Books a table at a test number |
-| Coding-agent hook + `kerr` CLI | ✅ | Force-push blocked until approved |
+| Coding-agent hook + `agent-o-phone` CLI | ✅ | Force-push blocked until approved |
 | Payments demo | ✅ | Paddle test mode, see below |
 
 ## Frontend redesign (Dec 21) · see [03](03_Design_System.md)
@@ -45,7 +45,7 @@ Deadline **Mon Jan 25, 2027, 5:00 PM PST**. Record on **Jan 23**; Jan 24-25 are 
 | Connect an app from a call: intent on the call → one-use link by SMS/WhatsApp → task resumes | ⬜ | Say "connect my Gmail", tap link, task continues |
 | Server-side cache/proxy for Composio app logos | ⬜ | No third-party image requests from the page |
 | Playwright + axe in CI; service worker + push | ⬜ | Green in CI |
-| Name (kerr) and logo with loading animation; favicon, app icons, splash | ✅ | Shown on /design-system#brand |
+| Name (Agent-O-Phone) and logo with loading animation; favicon, app icons, splash | ✅ | Shown on /design-system#brand |
 | LLM adapter: OpenAI-compatible, Anthropic, Bedrock, mock; per-tier routes and fallback | ✅ | 7 offline tests; live on Nebius |
 | AWS deploy per [aws-architecture.html](aws-architecture.html): ROLE split (api, relay, worker), Postgres, BullMQ on Redis, CDK, CI | ⬜ Jan 4-10 | Stage 1 live at about $85/month, load test passes |
 
@@ -72,11 +72,11 @@ Deadline **Mon Jan 25, 2027, 5:00 PM PST**. Record on **Jan 23**; Jan 24-25 are 
 | Tasks can ask one question on WhatsApp and carry on with the answer | ✅ | Tested with the real model |
 | WhatsApp templates for messages after 24 hours, with the real message held until a reply | ✅ code, 🔜 WhatsApp approval | `pnpm --filter @pah/server whatsapp:templates --submit` |
 | Quiet hours in the user's own time zone | ✅ | 2 tests |
-| kerr phones a business after a yes, and reports back | ✅ (needs a real call to try) | 2 tests |
+| Agent-O-Phone phones a business after a yes, and reports back | ✅ (needs a real call to try) | 2 tests |
 | Voice messages on WhatsApp, written down on this computer or by a hosted Whisper (`STT_API_KEY`) | ✅ (a real voice message still to try) | Real English and Hindi clips; local Hindi is rough |
 | The user's own language in messages and calls; automatic or chosen in settings | ✅ (a real call still to try) | 9 tests; Hindi, Hinglish and Tamil checked with the real model |
 | A task that needs an app that isn't connected sends the sign-in link at once | ✅ | 1 test; checked with the real model |
-| Coding agents ask before risky commands: `packages/cli` (`kerr ask`, `kerr run`, Claude Code hook) | ✅ | 5 tests |
+| Coding agents ask before risky commands: `packages/cli` (`agent-o-phone ask`, `agent-o-phone run`, Claude Code hook) | ✅ | 5 tests |
 | Goal dialog with everything about a goal; steps hidden on tasks; loading and error states on every page | ✅ | All pages checked in 3 states |
 | Phone field with a searchable country picker (flags, number check, paste a full number) | ✅ | Keyboard and 375 px checked |
 | Decide in the dashboard: approve (code from the phone), edit, cancel, or call me now; high risk stays on calls | ✅ | 5 tests; one real code still to try |
@@ -87,8 +87,8 @@ Deadline **Mon Jan 25, 2027, 5:00 PM PST**. Record on **Jan 23**; Jan 24-25 are 
 | Better conversations (Dec 26): follow-ups, buttons, "typing…", hello with things to try | ✅ | `test/talk.test.ts`; follow-ups checked with the real model. Buttons still to be seen on a phone |
 | Better calls (Dec 26): waits for finished sentences, several tasks in one call, answers on the call, "anything else?", silence | ✅ | Conversation checked with the real model; still to be tried on a real call |
 | Forwarded messages, and a reminder when an email isn't answered (Dec 26) | ✅ | Bill, invite and scam checked with the real model |
-| Billing: kerr Pro with Paddle (Dec 26) | ✅ test mode | Paid with the test card, seen as Pro after 6 s, cancelled, back to Free. Live mode needs kerr's own Paddle account |
-| Paying for Pro during a call (Dec 26): the link goes to their phone, kerr stays on the line and says when Paddle confirms it; card numbers are refused | ✅ test mode, 🔜 on a real phone | `test/billing.test.ts`, and acted out in `simulate billing` |
+| Billing: Agent-O-Phone Pro with Paddle (Dec 26) | ✅ test mode | Paid with the test card, seen as Pro after 6 s, cancelled, back to Free. Live mode needs Agent-O-Phone's own Paddle account |
+| Paying for Pro during a call (Dec 26): the link goes to their phone, Agent-O-Phone stays on the line and says when Paddle confirms it; card numbers are refused | ✅ test mode, 🔜 on a real phone | `test/billing.test.ts`, and acted out in `simulate billing` |
 | Deployment (AWS standard plan) and domain | ⬜ later | |
 
 ## Ready for real people (Dec 26)
@@ -108,7 +108,7 @@ Deadline **Mon Jan 25, 2027, 5:00 PM PST**. Record on **Jan 23**; Jan 24-25 are 
 | Home for everyday people: first steps, what is coming up, no developer words; landing page the same | ✅ | Desktop and 390 px checked |
 | A tab left open over a release loads the new version by itself; missing pages and files answer "not found" | ✅ | Acted out in a browser |
 | Notifications on phones and computers when something needs a yes | ✅ | Tests; one really delivered through Google's service to Chrome. 🔜 iPhone and Android by hand |
-| What kerr is doing is shown live on Home and Jobs, and by STATUS; the page reconnects after a release | ✅ | Tests; Chrome on desktop and 390 px |
+| What Agent-O-Phone is doing is shown live on Home and Jobs, and by STATUS; the page reconnects after a release | ✅ | Tests; Chrome on desktop and 390 px |
 | Finding things to buy, with a link to the shop's checkout | ✅ off by default, 🔜 Shopify id | Tests; a real search for the US and India, two checkouts opened |
 | Locked backups away from the server, and a command to get them back | ✅, 🔜 a bucket | Tests against a stand-in for S3, restore included |
 | Dockerfile, CI, Render blueprint | ✅, 🔜 first deploy | GitHub builds the image on every push |
@@ -156,7 +156,7 @@ Deadline **Mon Jan 25, 2027, 5:00 PM PST**. Record on **Jan 23**; Jan 24-25 are 
 | Claude connector auth requirements | Ship OAuth early in week 4; webhook/REST fallback in demo |
 | Demo depends on live web pages | Own demo "Acme" site |
 | One system for any job: abilities list, tasks and goals as one kind of job with several steps, exact-time and event triggers, memory, rules, recipes, "nothing fits" steps | ✅ | 25 tests; 34 everyday requests tried on the real model with sending off (`pnpm --filter @pah/server try:requests`) |
-| Jobs page (replaces Goals and Activity), "What kerr knows", and Rules in settings | ✅ | Axe 0 on desktop and phone; main actions clicked through |
+| Jobs page (replaces Goals and Activity), "What Agent-O-Phone knows", and Rules in settings | ✅ | Axe 0 on desktop and phone; main actions clicked through |
 | Ordering from a store: approval type, spending limit, price check before placing | ✅ with a test store, 🔜 a real store | Waiting for a store that allows outside assistants (Swiggy Instamart first) |
 | Joining by WhatsApp, SMS or a call, with no form: name, yes, and a call back for numbers that can be faked | ✅ | 9 tests; not yet tried on a real phone |
 | Many people on one number: sign-in with a phone code, everything per user, ownership checked by the database, daily limits, fair queue | ✅ | 12 tests; two people signed in and out in a real browser, axe 0 |

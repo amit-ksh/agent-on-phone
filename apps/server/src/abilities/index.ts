@@ -9,7 +9,7 @@ import { shop } from './shop.ts';
 import { talk } from './talk.ts';
 import type { Ability, Job } from './types.ts';
 
-/** Everything kerr can do, in the order it should try: what it knows, connected apps, lookups and the web, stores, forms, calls. */
+/** Everything Agent-O-Phone can do, in the order it should try: what it knows, connected apps, lookups and the web, stores, forms, calls. */
 export const ABILITIES: Ability[] = [...memory, ...apps, ...research, ...email, ...shop, ...forms, ...calls, ...talk];
 
 const THEN = { type: 'string', description: 'What is still left to do for this task after this is approved and done, e.g. "add it to the calendar". Not the steps you prepare in this same turn. Leave empty if this is the last step.' };

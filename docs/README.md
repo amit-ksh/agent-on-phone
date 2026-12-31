@@ -1,4 +1,4 @@
-# kerr: technical planning
+# Agent-O-Phone: technical planning
 
 Planning set for the Twilio Voice AI Hackathon (Track 1, The Voice AI Agent). Submission deadline: **January 25, 2027, 5:00 PM PST**.
 The original product brief is [Phone-a-Human Application Documentation.pdf](./Phone-a-Human%20Application%20Documentation.pdf); these documents turn it into an engineering plan and record what is already built.
@@ -23,7 +23,9 @@ The original product brief is [Phone-a-Human Application Documentation.pdf](./Ph
 
 **Update (Dec 21, later):** frontend redesign from the second reference: shared `@pah/ui` package (tokens, Radix-based accessible components, Motion animations), a new landing page, and a new dashboard (desktop + mobile PWA) running on mock data through one `DataSource` interface. Keyboard checks 10/10 and axe 0 violations on all pages. See [03](03_Design_System.md).
 
-**Update (Dec 21, evening):** the product is now called **kerr** (domain not bought yet; free .com options found: getkerr, usekerr, kerrapp, callkerr, askkerr). New logo: a Kerr black hole (dark horizon, photon ring, lensed arc, tilted accretion disk in the brand gradient): everything spirals into one point, your yes. Loading: light streaks orbit; done: a check forms in the core (`LogoMark`, `Loader`, `BootLoader` in `@pah/ui`). AWS architecture chosen: see [aws-architecture.html](aws-architecture.html).
+**Update (Dec 21, evening):** the product is now called **kerr** (renamed Agent-O-Phone on Dec 31; domain not bought yet; free .com options found: getkerr, usekerr, kerrapp, callkerr, askkerr). New logo: a Kerr black hole (dark horizon, photon ring, lensed arc, tilted accretion disk in the brand gradient): everything spirals into one point, your yes. Loading: light streaks orbit; done: a check forms in the core (`LogoMark`, `Loader`, `BootLoader` in `@pah/ui`). AWS architecture chosen: see [aws-architecture.html](aws-architecture.html).
+
+**Update (Dec 31):** the product is now called **Agent-O-Phone** everywhere people see or hear it (ADR-015).
 
 **Update (Dec 26, later):** notifications when something needs a yes, live progress, finding things to buy with a link to the shop's checkout (off until you accept Shopify's terms), and locked backups away from the server.
 

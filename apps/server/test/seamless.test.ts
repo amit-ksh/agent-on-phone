@@ -8,7 +8,7 @@ process.env.OWNER_PHONE_NUMBER = '+15550000001';
 process.env.TWILIO_PHONE_NUMBER = '+15550009999';
 process.env.OWNER_EMAIL = 'owner@mail.invalid';
 process.env.AGENTMAIL_API_KEY = 'pretend';
-process.env.AGENTMAIL_OUTBOUND_INBOX_ID = 'kerr@mail.invalid';
+process.env.AGENTMAIL_OUTBOUND_INBOX_ID = 'agent-o-phone@mail.invalid';
 process.env.LLM_FAST = 'script:any';
 process.env.LLM_SMART = 'script:any';
 
@@ -78,7 +78,7 @@ async function phone(o: { direction?: 'inbound' | 'outbound'; purpose?: 'intake'
     start: (voicePrompt: string) => send({ type: 'prompt', voicePrompt, last: true }), say: async (voicePrompt: string, wait = 40) => { send({ type: 'prompt', voicePrompt, last: true }); await pause(wait); return last(); } };
 }
 const tasks = () => all<{ id: string; prompt: string; source: string }>('SELECT id, prompt, source FROM tasks ORDER BY rowid');
-const written = () => recentChat(OWNER_ID, { limit: 50 }).filter((s) => s.role === 'kerr' && s.channel !== 'voice').map((s) => s.text);
+const written = () => recentChat(OWNER_ID, { limit: 50 }).filter((s) => s.role === 'assistant' && s.channel !== 'voice').map((s) => s.text);
 
 beforeEach(() => { for (const t of ['asks', 'chat', 'jobs', 'outbox', 'goal_links', 'goals', 'calls']) run(`DELETE FROM ${t}`); run('DELETE FROM approvals'); run('DELETE FROM tasks'); run("DELETE FROM kv WHERE key LIKE 'demo:%' OR key LIKE 'asked-from:%'"); answer = () => ({}); gap = 0; asked = []; });
 
@@ -96,7 +96,7 @@ test('sentences come out as soon as they are complete, whatever the pieces', () 
   }
 });
 
-test('kerr starts talking after its first sentence, and the work follows', async () => {
+test('Agent-O-Phone starts talking after its first sentence, and the work follows', async () => {
   answer = () => ({ kind: 'do', say: 'Sure, milk it is. I\'ll put it on your list.', tasks: [{ prompt: 'Add milk to my shopping list' }] });
   gap = 12;
   const c = await phone(), at = Date.now();
@@ -132,7 +132,7 @@ test('talking over an answer that has not started joins both halves', async () =
   await c.hangUp();
 });
 
-test("kerr's own offer of more help is not said twice, and what it can't answer it checks at once", async () => {
+test("Agent-O-Phone's own offer of more help is not said twice, and what it can't answer it checks at once", async () => {
   answer = () => ({ kind: 'talk', say: 'You have bread on it. Anything else I can do?', answered: true });
   const c = await phone();
   assert.equal((await c.say('What is on my list?')).match(/anything else|something else/gi)?.length, 1);
@@ -240,7 +240,7 @@ test('the greeting carries on from the chat, and what was said is known on the c
   assert.match(facts, /User: Neha's flight is AI 302/);
   await c.hangUp();
   assert.match(asLines(recentChat(OWNER_ID)), /User \(by phone\): Which flight was that\?/, 'and the chat knows what was said on the phone');
-  for (const g of [greeting.carryOn('Asha', 'kerr'), greeting.returned('Asha', 'kerr'), greeting.carryOn('Asha', 'Max')]) assert.match(g, /AI assistant/);
+  for (const g of [greeting.carryOn('Asha', 'Agent-O-Phone'), greeting.returned('Asha', 'Agent-O-Phone'), greeting.carryOn('Asha', 'Max')]) assert.match(g, /AI assistant/);
 });
 
 test('calling back after a missed call goes straight to what it was about', async () => {
@@ -272,7 +272,7 @@ test('a yes on the call is remembered as settled, not as a new request', async (
   await c.hangUp();
 });
 
-test('they thought of something while kerr said goodbye', async () => {
+test('they thought of something while Agent-O-Phone said goodbye', async () => {
   const c = await phone();
   assert.match(await c.say("That's all"), /Goodbye/);
   answer = () => ({ kind: 'do', say: 'Okay, bread too.', tasks: [{ prompt: 'Add bread' }] });
@@ -284,7 +284,7 @@ test('they thought of something while kerr said goodbye', async () => {
 });
 
 test('answers go back to where they wrote, and only there', async () => {
-  const mail = { by: 'email', inbox: 'kerr@mail.invalid', message: 'm1' } as const;
+  const mail = { by: 'email', inbox: 'agent-o-phone@mail.invalid', message: 'm1' } as const;
   await answerMessage(mail, OWNER_ID, 'What is on my calendar tomorrow?', [], 'email');
   await answerMessage({ by: 'sms' }, OWNER_ID, 'And on Friday?', [], 'sms');
   await answerMessage(undefined, OWNER_ID, 'And on Sunday?', [], 'whatsapp');
@@ -296,11 +296,11 @@ test('answers go back to where they wrote, and only there', async () => {
   mails.length = 0;
   await deliverResult(OWNER_ID, tasks().at(-1)!.id, 'message', 'You have two things.', 'Monday: dentist at 4.\nTuesday: lunch.');
   assert.deepEqual([mails.length, mails[0]!.answers, mails[0]!.to], [1, 'm1', ['owner@mail.invalid']], 'one reply, in the same conversation, to their own address');
-  assert.match(mails[0]!.text, /^You have two things\.\n\nMonday: dentist at 4\.\nTuesday: lunch\.\n\n--\nkerr, your AI assistant$/);
+  assert.match(mails[0]!.text, /^You have two things\.\n\nMonday: dentist at 4\.\nTuesday: lunch\.\n\n--\nAgent-O-Phone, your AI assistant$/);
 });
 
 test('"call me" means now only when it says so', () => {
-  for (const s of ['call me', 'Call me back please', 'can you call me now?', 'Call me about the dentist', 'kerr, please call me']) assert.ok(wantsACall(s), s);
+  for (const s of ['call me', 'Call me back please', 'can you call me now?', 'Call me about the dentist', 'Agent-O-Phone, please call me']) assert.ok(wantsACall(s), s);
   for (const s of ['call me tomorrow at 9', "call me when it's done", 'call me at 6 pm', 'call me in 10 minutes', 'call me Raj', 'call me a cab', 'call me if the price drops', 'Call me every morning']) assert.ok(!wantsACall(s), s);
 });
 
@@ -318,7 +318,7 @@ test('a stranger plays the demo, says yes in it, and nothing real happens', asyn
   answer = PLAY;
   const users = one<{ n: number }>('SELECT COUNT(*) n FROM users')!.n;
   const hidden = await phone({ purpose: 'signup' });
-  assert.match(await hidden.say('Yes please'), /all pretend.*Good morning! I'm kerr, Sam's AI assistant/);
+  assert.match(await hidden.say('Yes please'), /all pretend.*Good morning! I'm Agent-O-Phone, Sam's AI assistant/);
   assert.match(await hidden.say("I'm fine, thank you"), /Did you take your medicine/);
   assert.match(await hidden.say('Yes, with breakfast'), /Mum says she took her medicine.*Hi Priya.*Say approve/);
   assert.match(await hidden.say('Make it two instead'), /to two\?.*new yes/);

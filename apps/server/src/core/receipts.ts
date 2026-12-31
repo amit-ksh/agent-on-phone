@@ -26,7 +26,7 @@ async function readOrMakeKeys(): Promise<Keys> {
   return { privateKey: (await importJWK(priv, 'ES256')) as CryptoKey, publicJwk: { ...pub, alg: 'ES256', use: 'sig' }, kid: pub.kid! };
 }
 
-const issuer = () => (config.PUBLIC_BASE_URL ? publicUrl('') : 'kerr');
+const issuer = () => (config.PUBLIC_BASE_URL ? publicUrl('') : 'Agent-O-Phone');
 
 export async function issueReceipt(c: { userId: string; agentId: string | null; actionHash: string; tier: string; approvedVia: string[]; ttlSeconds?: number }) {
   const k = await loadKeys();

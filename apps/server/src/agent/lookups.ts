@@ -14,7 +14,7 @@ const BASE = 'https://treg.to';
 interface Lookup {
   topic: string;
   use: string;
-  /** Values kerr sets itself. SerpApi serves many products from one URL, so `engine` must not be the model's choice. */
+  /** Values Agent-O-Phone sets itself. SerpApi serves many products from one URL, so `engine` must not be the model's choice. */
   fixed?: Record<string, string>;
 }
 
@@ -134,7 +134,7 @@ export async function runLookup(i: { userId: string; taskId: string; lookup: str
   if (left <= 0) return { error: "today's lookup budget is used up: use search_web instead" };
 
   const e = await endpoint(i.lookup);
-  // Only declared inputs are sent, and kerr's fixed values always win.
+  // Only declared inputs are sent, and Agent-O-Phone's fixed values always win.
   const input = { ...Object.fromEntries(Object.entries(i.input).filter(([k, v]) => e.params[k] && v !== null && v !== '')), ...l.fixed };
   const missing = Object.entries(e.params).filter(([k, p]) => p.required && !(k in input)).map(([k]) => k);
   if (missing.length) return { error: `missing: ${missing.join(', ')}` };

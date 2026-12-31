@@ -65,7 +65,7 @@ function scanInPage(): Raw[] {
       const key = `${index}-${fields.length}`;
       const hint = [el.getAttribute('autocomplete'), el.getAttribute('name'), el.id, kind].filter(Boolean).join(' ');
       const add = (f: { label: string; type: ScannedField['type']; options?: string[]; required?: boolean; max?: number }) => {
-        el.setAttribute('data-kerr', key);
+        el.setAttribute('data-aop', key);
         const label = f.label || 'Unlabelled field';
         fields.push({ key, hint, secret: false, required: !!f.required || el.required || el.getAttribute('aria-required') === 'true' || starred(label), ...(f.options ? { options: f.options } : {}), ...(f.max ? { max: f.max } : {}), type: f.type, label: tidy(label) });
       };
@@ -74,7 +74,7 @@ function scanInPage(): Raw[] {
         if (radios.has(name)) return;
         radios.add(name);
         const group = [...root.querySelectorAll<HTMLInputElement>('input[type=radio]')].filter((r) => r.name === name);
-        group.forEach((r, i) => r.setAttribute('data-kerr-option', `${key}:${i}`));
+        group.forEach((r, i) => r.setAttribute('data-aop-option', `${key}:${i}`));
         return add({ label: groupLabel(el), type: 'choice', options: group.map((r) => labelOf(r).slice(0, 200)), required: group.some((r) => r.required) });
       }
       if (kind === 'checkbox') {
@@ -96,7 +96,7 @@ function scanInPage(): Raw[] {
     const nameOf = (b: HTMLElement) => clean(b.textContent) || clean((b as HTMLInputElement).value) || clean(b.getAttribute('aria-label'));
     const isSubmit = (b: HTMLElement) => (b as HTMLButtonElement).type === 'submit' && !!b.closest('form');
     const pick = buttons.filter(isSubmit).at(-1) ?? buttons.filter((b) => /submit|send|apply|sign up|register|request|join|book|next|continue/i.test(nameOf(b))).at(-1);
-    pick?.setAttribute('data-kerr', `${index}-send`);
+    pick?.setAttribute('data-aop', `${index}-send`);
     // What the form is for: the page's own title, else the heading just above it, else the first one in it.
     const h1 = [...document.querySelectorAll('h1')].filter((h) => shown(h));
     const above = [...document.querySelectorAll('h1,h2,h3')].filter((h) => shown(h) && !root.contains(h) && h.compareDocumentPosition(root) & Node.DOCUMENT_POSITION_FOLLOWING);
@@ -115,7 +115,7 @@ function problemWith(f: Raw): string | undefined {
   const secret = f.fields.find((x) => x.secret && x.required);
   if (secret) return `it asks for "${secret.label}", which only the user should enter`;
   if (!f.button) return 'it has no button to send it';
-  if (NEXT.test(f.button)) return 'it has more than one step, which kerr cannot do yet';
+  if (NEXT.test(f.button)) return 'it has more than one step, which Agent-O-Phone cannot do yet';
   return undefined;
 }
 

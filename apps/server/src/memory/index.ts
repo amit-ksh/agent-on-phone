@@ -1,5 +1,5 @@
 /**
- * What kerr knows about the user's daily life, in one shape for everything: things at home, bills, subscriptions,
+ * What Agent-O-Phone knows about the user's daily life, in one shape for everything: things at home, bills, subscriptions,
  * purchases, people, dates, documents, parcels. A new kind of job needs no new table.
  *
  * AI only says what happened ("bought milk, 60 rupees"). Every date, average and total is worked out here.
@@ -108,7 +108,7 @@ export function editRecord(userId: string, id: string, c: { name?: string; amoun
   const name = c.name?.trim().slice(0, 120) || r.name;
   if (secretIn(name)) throw new ApiError(422, 'secret', 'Card numbers, passwords and identity numbers are never saved.');
   const key = keyOf(name) || name.toLowerCase();
-  if (one('SELECT 1 FROM records WHERE user_id = ? AND kind = ? AND key = ? AND id != ?', userId, r.kind, key, id)) throw new ApiError(409, 'exists', `kerr already knows "${name}".`);
+  if (one('SELECT 1 FROM records WHERE user_id = ? AND kind = ? AND key = ? AND id != ?', userId, r.kind, key, id)) throw new ApiError(409, 'exists', `Agent-O-Phone already knows "${name}".`);
   const details = c.date ? { ...JSON.parse(r.details_json) as object, _day: Number(c.date.slice(8)) } : JSON.parse(r.details_json) as object;
   run('UPDATE records SET name = ?, key = ?, amount_cents = ?, currency = COALESCE(currency, ?), due_on = ?, on_list = ?, details_json = ?, updated_at = ? WHERE id = ?',
     name, key, c.amount === undefined ? r.amount_cents : c.amount === null ? null : Math.round(c.amount * 100), rulesCurrency(userId), c.date === undefined ? r.due_on : c.date, c.on_shopping_list === undefined ? r.on_list : c.on_shopping_list ? 1 : 0, JSON.stringify(details), now(), id);

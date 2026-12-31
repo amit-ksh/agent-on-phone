@@ -2,7 +2,7 @@ import { after, before, beforeEach, test } from 'node:test';
 import assert from 'node:assert/strict';
 import { createServer } from 'node:http';
 import { spawn } from 'node:child_process';
-import { ask, hook, riskOf } from './kerr.mjs';
+import { ask, hook, riskOf } from './agent-o-phone.mjs';
 
 let server, asked, verdict;
 before(async () => {
@@ -17,11 +17,11 @@ before(async () => {
     });
   }).listen(0, '127.0.0.1');
   await new Promise((r) => server.once('listening', r));
-  process.env.KERR_URL = `http://127.0.0.1:${server.address().port}`;
-  process.env.KERR_WAIT_SECONDS = '3';
+  process.env.AGENT_O_PHONE_URL = `http://127.0.0.1:${server.address().port}`;
+  process.env.AGENT_O_PHONE_WAIT_SECONDS = '3';
 });
 after(() => server.close());
-beforeEach(() => { process.env.KERR_API_KEY = 'pah_live_test'; asked = undefined; verdict = { status: 'approved', action_hash: 'sha256:a' }; });
+beforeEach(() => { process.env.AGENT_O_PHONE_API_KEY = 'pah_live_test'; asked = undefined; verdict = { status: 'approved', action_hash: 'sha256:a' }; });
 const bash = (command) => hook({ tool_name: 'Bash', cwd: '/work/shop', tool_input: { command } });
 
 test('only commands that are hard to undo are asked about', () => {
@@ -47,13 +47,13 @@ test('no, silence, or a yes to something else never lets it run', async () => {
   assert.equal(await ask('x', {}), 'no answer');
 });
 
-test('if kerr is out of reach, Claude Code asks as usual', async () => {
-  process.env.KERR_API_KEY = '';
+test('if Agent-O-Phone is out of reach, Claude Code asks as usual', async () => {
+  process.env.AGENT_O_PHONE_API_KEY = '';
   assert.equal((await bash('git push --force')).hookSpecificOutput.permissionDecision, 'ask');
 });
 
 test('works as a command', async () => {
-  const run = (args, input = '') => new Promise((done) => { const p = spawn(process.execPath, [new URL('./kerr.mjs', import.meta.url).pathname.replace(/^\/(\w:)/, '$1'), ...args]); let out = ''; p.stdout.on('data', (c) => (out += c)); p.on('close', (code) => done({ code, out: out.trim() })); p.stdin.end(input); });
+  const run = (args, input = '') => new Promise((done) => { const p = spawn(process.execPath, [new URL('./agent-o-phone.mjs', import.meta.url).pathname.replace(/^\/(\w:)/, '$1'), ...args]); let out = ''; p.stdout.on('data', (c) => (out += c)); p.on('close', (code) => done({ code, out: out.trim() })); p.stdin.end(input); });
   assert.deepEqual(await run(['ask', 'Deploy the site']), { code: 0, out: 'yes' });
   verdict = { status: 'cancelled' };
   assert.deepEqual(await run(['ask', 'Deploy the site']), { code: 1, out: 'no' });

@@ -15,7 +15,7 @@ type Msg = import('../src/llm/types.ts').Msg;
 type LlmProvider = import('../src/llm/types.ts').LlmProvider;
 
 const convo: Msg[] = [
-  { role: 'system', content: 'You are kerr.' },
+  { role: 'system', content: 'You are Agent-O-Phone.' },
   { role: 'user', content: 'Find the invoice and email Priya.' },
   { role: 'assistant', content: 'Looking.', toolCalls: [{ id: 't1', name: 'search_web', args: { query: 'invoice' } }, { id: 't2', name: 'read_page', args: { url: 'https://x.test' } }] },
   { role: 'tool', toolCallId: 't1', name: 'search_web', content: '[]' },
@@ -32,7 +32,7 @@ test('routes parse as provider:model, and models may contain colons', () => {
 
 test('Anthropic conversion: system goes top-level, parallel tool results share one user turn', () => {
   const { system, turns } = toAnthropic(convo, 'anthropic');
-  assert.equal(system, 'You are kerr.');
+  assert.equal(system, 'You are Agent-O-Phone.');
   assert.deepEqual(turns.map((t) => t.role), ['user', 'assistant', 'user']);
   const assistant = turns[1]!.content as Array<{ type: string }>;
   assert.deepEqual(assistant.map((b) => b.type), ['text', 'tool_use', 'tool_use']);

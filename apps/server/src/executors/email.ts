@@ -6,7 +6,7 @@ import { apps } from '../integrations/apps.ts';
 import { approvedBytes } from '../files/store.ts';
 import { activeConnections } from '../integrations/tools.ts';
 
-/** kerr's own mailbox: only for messages *to the user* (reports, things kerr made for them). */
+/** Agent-O-Phone's own mailbox: only for messages *to the user* (reports, things Agent-O-Phone made for them). */
 let client: AgentMailClient | undefined;
 export const agentmail = () => (client ??= new AgentMailClient({ apiKey: config.AGENTMAIL_API_KEY! }));
 
@@ -24,7 +24,7 @@ export async function connectedMailApp(userId: string): Promise<(typeof MAIL_APP
  */
 export async function sendEmailAsUser(a: { userId: string; taskId: string | null; approvalId: string }, action: Extract<Action, { type: 'send_email' }>) {
   const app = await connectedMailApp(a.userId);
-  if (!app) throw new Error('Connect Gmail or Outlook so kerr can send from your own address');
+  if (!app) throw new Error('Connect Gmail or Outlook so Agent-O-Phone can send from your own address');
   const p = action.payload;
   const [first, ...rest] = p.to;
   // Every file is checked before anything is uploaded or sent.

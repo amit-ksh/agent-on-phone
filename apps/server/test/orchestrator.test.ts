@@ -49,11 +49,11 @@ beforeEach(() => {
   heardOnWhatsApp(OWNER_ID);
 });
 
-test('kerr messages first, and calls only when a call is worth it', () => {
+test('Agent-O-Phone messages first, and calls only when a call is worth it', () => {
   const base = { mode: 'smart' as const, canCall: true, canAnswerByMessage: true, urgent: false, highRisk: false, onlyGoals: false, autoCallsLeft: true };
   assert.equal(chooseRoute(base), 'message');
   assert.equal(chooseRoute({ ...base, urgent: true }), 'call');
-  assert.equal(chooseRoute({ ...base, urgent: true, chatting: true }), 'message', 'someone writing with kerr right now is not phoned');
+  assert.equal(chooseRoute({ ...base, urgent: true, chatting: true }), 'message', 'someone writing with Agent-O-Phone right now is not phoned');
   assert.equal(chooseRoute({ ...base, urgent: true, chatting: true, highRisk: true }), 'call');
   assert.equal(chooseRoute({ ...base, highRisk: true }), 'call');
   assert.equal(chooseRoute({ ...base, onlyGoals: true, highRisk: true, canAnswerByMessage: false }), 'message');
@@ -89,7 +89,7 @@ test('only WhatsApp counts, and only an exact answer', async () => {
   assert.equal(await say('Yesterday I met Priya, email her the notes'), null);
   assert.equal(await say('cancel my Netflix subscription'), null);
   assert.equal(status(a), 'pending');
-  assert.equal(await handleUserMessage(OWNER_ID, 'kerr, yes!', [], 'whatsapp'), 'On it.');
+  assert.equal(await handleUserMessage(OWNER_ID, 'Agent-O-Phone, yes!', [], 'whatsapp'), 'On it.');
   assert.equal(status(a), 'approved');
 });
 
@@ -192,7 +192,7 @@ test('mail with guessed addresses or missing attachments is sent back to the age
   assert.match(emailProblem({ to: ['jobs@acme.example'], subject: 'Hi', body: 'My resume is attached.' }, seen)!, /nothing is/);
 });
 
-test('instructions about kerr are carried out, and only the rest becomes work', async () => {
+test('instructions about Agent-O-Phone are carried out, and only the rest becomes work', async () => {
   const { applyControls, triage } = await import('../src/orchestrator/triage.ts');
   const goal = () => one<{ status: string }>("SELECT status FROM goals WHERE id = 'goal_t'")!.status;
   run(`INSERT INTO goals (id, user_id, title, request, plan_json, status) VALUES ('goal_t', ?, 'Find a job', 'x', '{"title":"Find a job","each_run":"search the web for jobs"}', 'running')`, OWNER_ID);

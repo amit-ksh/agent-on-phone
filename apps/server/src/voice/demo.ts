@@ -1,3 +1,4 @@
+import { APP_HEARD } from '@pah/core';
 import { config } from '../config.ts';
 import { spokenYesNo } from '../signup/person.ts';
 import { chatJson, chatJsonSaying, type Msg } from '../llm/index.ts';
@@ -9,7 +10,7 @@ import { chatRules } from './checkin.ts';
  * and then approve an email as her son. It is all talk: nothing is sent, booked, or asked for a real yes, and it never
  * touches approvals. The steps and the yes are fixed rules; AI only chats, sums up and changes the wording of the email.
  */
-const LEAD = "(?:(?:hi|hey|hello|kerr|ok|okay|yes|sure|please|can|could|would|you|i'd|i|like|want|let's|to|just|start|do|see|try|have|give|show|me|us|a|an|the|your|quick|short|run)\\W+)*";
+const LEAD = "(?:(?:hi|hey|hello|" + APP_HEARD + "|ok|okay|yes|sure|please|can|could|would|you|i'd|i|like|want|let's|to|just|start|do|see|try|have|give|show|me|us|a|an|the|your|quick|short|run)\\W+)*";
 const WHOLE = new RegExp(`^\\W*${LEAD}(?:demo|tour|what you (?:can )?do|what you can|how (?:(?:do|does) )?(?:it|this|you) works?)(?: (?:please|first|now|then))*\\W*$`, 'i');
 export const asksForDemo = (t: string) => WHOLE.test(t.replace(/[’]/g, "'"));
 /** From someone new, who hasn't got anything else to be shown. */
@@ -39,7 +40,7 @@ const quoted = (t: string) => `"${t.replace(/["“”]/g, "'")}"`;
 
 export function startDemo(o: { say: (text: string, last?: boolean) => void; done: () => void }) {
   let step: 'mum' | 'ask' | 'over' = 'mum', turns = 0, changes = 0, email = EMAIL, busy = false, waiting = '';
-  const HELLO = "Good morning! I'm kerr, Sam's AI assistant. How are you today?";
+  const HELLO = "Good morning! I'm Agent-O-Phone, Sam's AI assistant. How are you today?";
   const chat: Msg[] = [{ role: 'system', content: chatRules(MUM, 'Sam', 'en') }, { role: 'assistant', content: HELLO }];
   o.say("Sure! It takes about two minutes, and it's all pretend, so nothing gets sent. First, imagine you're Sam's mum. Sam asked me to call you every morning and see how you are. Here we go!", false);
   o.say(HELLO);

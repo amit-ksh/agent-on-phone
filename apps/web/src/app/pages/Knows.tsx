@@ -24,7 +24,7 @@ function Group({ id, title, icon, children }: { id: string; title: string; icon?
   return <Card className="stack" style={{ ['--gap' as string]: '10px' }} role="region" aria-labelledby={id}><h2 className="h4 know-head" id={id}>{icon}{title}</h2>{children}</Card>;
 }
 
-/** Correct one thing, or make kerr forget it. */
+/** Correct one thing, or make Agent-O-Phone forget it. */
 function EditDialog({ k, onClose }: { k: Known; onClose: () => void }) {
   const [f, setF] = useState({ name: k.name, amount: k.amountValue === undefined ? '' : String(k.amountValue), date: k.date ?? '', onList: k.onList });
   const [sure, setSure] = useState(false);
@@ -32,7 +32,7 @@ function EditDialog({ k, onClose }: { k: Known; onClose: () => void }) {
   const drop = useAction(() => data.forget(k.id), [keys.knows], () => `Forgot ${k.name}`);
   const badAmount = f.amount.trim() !== '' && !(Number(f.amount) >= 0);
   return (
-    <Dialog open onOpenChange={(o) => !o && onClose()} title={k.name} description={k.source === 'a job' ? 'Found by a job. Correct it if it is wrong.' : 'You told kerr this.'}>
+    <Dialog open onOpenChange={(o) => !o && onClose()} title={k.name} description={k.source === 'a job' ? 'Found by a job. Correct it if it is wrong.' : 'You told Agent-O-Phone this.'}>
       <form className="stack" noValidate onSubmit={async (e) => { e.preventDefault(); if (!f.name.trim() || badAmount) return; if (await save.mutateAsync([]).then(() => true, () => false)) onClose(); }}>
         <Field label="Name" error={f.name.trim() ? undefined : 'Give it a name.'}><Input value={f.name} onChange={(e) => setF({ ...f, name: e.target.value })} /></Field>
         <Field label={`Amount${k.currency ? ` (${k.currency})` : ''}`} error={badAmount ? 'Enter a number, like 1240 or 1240.50.' : undefined}><Input inputMode="decimal" value={f.amount} onChange={(e) => setF({ ...f, amount: e.target.value })} /></Field>
@@ -57,16 +57,16 @@ export default function Knows() {
   const open = q.data?.records.find((r) => r.id === openId);
   return (
     <div className="page">
-      <PageHeader title="What kerr knows" lead="Things you told kerr, or that it found while working for you. Correct or delete anything. Card numbers, passwords and identity numbers are never saved."
-        actions={<Button variant="primary" onClick={() => setAdding(true)}><Plus /> Tell kerr something</Button>} />
-      <Load q={q} what="what kerr knows" skeleton={<><Skeleton h={140} /><Skeleton h={200} /></>}>{(d) => {
+      <PageHeader title="What it knows" lead="Things you told Agent-O-Phone, or that it found while working for you. Correct or delete anything. Card numbers, passwords and identity numbers are never saved."
+        actions={<Button variant="primary" onClick={() => setAdding(true)}><Plus /> Tell Agent-O-Phone something</Button>} />
+      <Load q={q} what="what Agent-O-Phone knows" skeleton={<><Skeleton h={140} /><Skeleton h={200} /></>}>{(d) => {
         const active = d.records.filter((r) => r.active), past = d.records.filter((r) => !r.active);
         const soon = active.filter((r) => r.days !== undefined && r.days <= SOON_DAYS && r.kind !== 'item');
         const items = active.filter((r) => r.kind === 'item').sort((a, b) => Number(b.onList) - Number(a.onList) || Number(b.low) - Number(a.low) || a.name.localeCompare(b.name));
         const rest = active.filter((r) => !soon.includes(r) && r.kind !== 'item');
         const row = (k: Known) => <Row key={k.id} k={k} onOpen={(x) => setOpenId(x.id)} />;
         if (!d.records.length && !d.recipes.length && !d.gaps.length) return (
-          <Empty icon={<Brain size={26} aria-hidden="true" />} title="Nothing yet" action={<Button size="sm" variant="primary" onClick={() => setAdding(true)}><Plus /> Tell kerr something</Button>}>
+          <Empty icon={<Brain size={26} aria-hidden="true" />} title="Nothing yet" action={<Button size="sm" variant="primary" onClick={() => setAdding(true)}><Plus /> Tell Agent-O-Phone something</Button>}>
             Say things like “we're out of milk”, “my electricity bill of 1240 is due on the 5th” or “Mom's birthday is 14 March”.
           </Empty>
         );
@@ -89,7 +89,7 @@ export default function Knows() {
                   <li key={r.id} className="know-recipe"><details className="job-details"><summary>{r.title}</summary><p className="small">{r.steps}</p></details>
                     <Button icon size="sm" variant="ghost" aria-label={`Forget how to do ${r.title}`} loading={dropRecipe.isPending && dropRecipe.variables?.[0] === r.id} onClick={() => dropRecipe.mutate([r.id])}><Trash2 /></Button></li>
                 ))}</ul>
-                <p className="caption">Notes on how a job was done well. They never let kerr skip your yes.</p>
+                <p className="caption">Notes on how a job was done well. They never let Agent-O-Phone skip your yes.</p>
               </Group>
             )}
             {d.gaps.length > 0 && <Group id="k-gaps" title="What it couldn't do yet"><ul className="job-notes">{d.gaps.map((g) => <li key={g.missing}>{g.missing}{g.times > 1 ? ` (${g.times} times)` : ''}</li>)}</ul></Group>}
@@ -97,7 +97,7 @@ export default function Knows() {
         );
       }}</Load>
       {open && <EditDialog key={open.id} k={open} onClose={() => setOpenId(null)} />}
-      <Dialog open={adding} onOpenChange={setAdding} title="Tell kerr something" description="In your own words. It works out the dates and amounts.">
+      <Dialog open={adding} onOpenChange={setAdding} title="Tell Agent-O-Phone something" description="In your own words. It works out the dates and amounts.">
         <Composer autoFocus busy={tell.isPending} onSubmit={async (t: string) => { if (await tell.mutateAsync([t]).then(() => true, () => false)) setAdding(false); }} suggestions={["We're out of milk", "Mom's birthday is 14 March", 'My electricity bill of 1240 is due on the 5th every month']} />
       </Dialog>
     </div>

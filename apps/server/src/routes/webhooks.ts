@@ -30,7 +30,7 @@ async function leftAlone(userId: string) {
   const key = `mail-unproven:${userId}`, last = one<{ value: string }>('SELECT value FROM kv WHERE key = ?', key)?.value;
   if (last && Date.parse(last) > Date.now() - DAY_MS) return;
   run('INSERT OR REPLACE INTO kv (key, value) VALUES (?, ?)', key, new Date().toISOString());
-  await messageUser(userId, "kerr: I got an email that says it's from you, but I couldn't check that it really is, so I did nothing with it. If it was you, send it to me here instead.").catch(() => {});
+  await messageUser(userId, "Agent-O-Phone: I got an email that says it's from you, but I couldn't check that it really is, so I did nothing with it. If it was you, send it to me here instead.").catch(() => {});
 }
 
 /** Turns an email from the user, with its attachments, into a goal answer or a task. */

@@ -58,7 +58,7 @@ test('a short email is read in full, and the agent\'s own summary is never spoke
   assert.ok(!c.sent.join(' ').includes('harmless'));
 });
 
-test('a long email is summarised by kerr, and "read it" reads all of it', async () => {
+test('a long email is summarised by Agent-O-Phone, and "read it" reads all of it', async () => {
   gist = async () => '{"text": "It says the plan no longer fits and asks for a smaller one."}';
   const c = await callAbout(longBody);
   const heard = await c.say('Yes');
@@ -88,7 +88,7 @@ test('nothing said before the summary is ready can approve', async () => {
   assert.match(c.sent.at(-1)!, /it asks for a smaller plan/);
 });
 
-test('if no summary can be made, kerr reads how the message starts', async () => {
+test('if no summary can be made, Agent-O-Phone reads how the message starts', async () => {
   gist = async () => { throw new Error('model down'); };
   assert.match(await spokenSummary({ tier: 'medium' }, email(`${longBody} Again.`)), /It starts: "Point 1 explains/);
 });
@@ -147,10 +147,10 @@ test('reading aloud never loses or repeats text', () => {
 
 test('a message that never arrived is emailed once, and retried if the email fails', async () => {
   const emails: string[] = [];
-  const use = { body: async () => 'kerr code: 123456', email: async (_u: string, _s: string, text: string) => { emails.push(text); return true; } };
+  const use = { body: async () => 'Agent-O-Phone code: 123456', email: async (_u: string, _s: string, text: string) => { emails.push(text); return true; } };
   assert.equal(await messageFailed(OWNER_ID, 'SM1', { ...use, email: async () => false }), false);
   assert.equal(await messageFailed(OWNER_ID, 'SM1', use), true);
   assert.equal(await messageFailed(OWNER_ID, 'SM1', use), false);
   assert.equal(await messageFailed('someone-else', 'SM2', use), false);
-  assert.deepEqual(emails, ['kerr code: 123456']);
+  assert.deepEqual(emails, ['Agent-O-Phone code: 123456']);
 });

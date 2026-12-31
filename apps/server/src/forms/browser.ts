@@ -15,7 +15,7 @@ for (const [net, bits] of [['0.0.0.0', 8], ['10.0.0.0', 8], ['100.64.0.0', 10], 
 for (const [net, bits] of [['::', 128], ['::1', 128], ['64:ff9b::', 96], ['fc00::', 7], ['fe80::', 10], ['ff00::', 8]] as const) blocked.addSubnet(net, bits, 'ipv6');
 const isPrivate = (ip: string) => { const v4 = /^::ffff:(\d+\.\d+\.\d+\.\d+)$/i.exec(ip)?.[1] ?? ip; return blocked.check(v4, isIP(v4) === 6 ? 'ipv6' : 'ipv4'); };
 
-/** Only public web addresses: a page or an agent must not be able to point kerr at this computer or its network. */
+/** Only public web addresses: a page or an agent must not be able to point Agent-O-Phone at this computer or its network. */
 export async function isPublicUrl(raw: string): Promise<boolean> {
   let url: URL;
   try { url = new URL(raw); } catch { return false; }

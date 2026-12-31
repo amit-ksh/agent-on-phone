@@ -3,7 +3,7 @@ import { AnimatePresence, motion } from 'motion/react';
 import { cx } from './primitives.tsx';
 
 /*
- * kerr's mark: a Kerr black hole, drawn the way bent light shows one. A small dark horizon with a thin photon ring,
+ * Agent-O-Phone's mark: a spinning black hole, drawn the way bent light shows one. A small dark horizon with a thin photon ring,
  * a wide flat accretion disk crossing in front of it, and the far side of the disk lensed up and over the top.
  * Everything an agent wants to do spirals into one point: your yes.
  * Geometry on a 64-unit grid, disk tilted -10° around the centre.
@@ -96,7 +96,7 @@ export const Orb = ({ size, live, spin, className, tone = 'brand' }: { size?: 'x
 );
 
 /** Wordmark lockups. `stacked` for splash screens and stores. */
-export function Logo({ onBrand, label = 'kerr', size = 28, layout = 'row' }: { onBrand?: boolean; label?: string; size?: number; layout?: 'row' | 'stacked' }) {
+export function Logo({ onBrand, label = 'Agent-O-Phone', size = 28, layout = 'row' }: { onBrand?: boolean; label?: string; size?: number; layout?: 'row' | 'stacked' }) {
   return (
     <span className={cx('logo', onBrand && 'on-brand', layout === 'stacked' && 'stacked')} style={{ ['--logo-size' as string]: `${size}px` }}>
       <LogoMark size={Math.round(size * 1.3)} tone={onBrand ? 'white' : 'brand'} />

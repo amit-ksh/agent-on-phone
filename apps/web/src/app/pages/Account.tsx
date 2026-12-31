@@ -76,7 +76,7 @@ function ChangePhone({ me, onClose }: { me: Me; onClose: () => void }) {
   const channel = me.reachVia === 'sms' ? 'text message' : 'WhatsApp';
   return (
     <Dialog open onOpenChange={(o) => !o && onClose()} title={!sent ? 'Your phone number' : sent.step === 'current' ? 'Code from your current phone' : 'Code from your new phone'}
-      description={!sent ? 'kerr calls this number for approvals and sends codes and links to it on WhatsApp.'
+      description={!sent ? 'Agent-O-Phone calls this number for approvals and sends codes and links to it on WhatsApp.'
         : sent.step === 'current' ? `We sent 6 digits to the number ending ${sent.ending}, so nobody else can change it.`
         : `We're calling the number ending ${sent.ending} and will read out 6 digits.`}>
       {!sent ? (
@@ -111,7 +111,7 @@ function ChangePhone({ me, onClose }: { me: Me; onClose: () => void }) {
 const SOURCE: Record<StoredFile['source'], string> = { whatsapp: 'from WhatsApp', dashboard: 'added here', googledrive: 'from Google Drive' };
 const sizeOf = (n: number) => (n < 1024 * 1024 ? `${Math.max(1, Math.round(n / 1024))} KB` : `${(n / 1024 / 1024).toFixed(1)} MB`);
 
-/** Files kerr may attach to emails or upload in forms, always after a yes. */
+/** Files Agent-O-Phone may attach to emails or upload in forms, always after a yes. */
 function Files() {
   const q = useFiles();
   const picker = useRef<HTMLInputElement>(null);
@@ -122,7 +122,7 @@ function Files() {
   return (
     <Card as="section" className="stack" aria-labelledby="fl-h">
       <div className="row-between"><h2 className="h4" id="fl-h">Your files</h2>{!!q.data?.length && pick}</div>
-      <p className="caption">Your resume, a cover letter, a contract. kerr can attach them to emails and forms, and tells you which file before you say yes.</p>
+      <p className="caption">Your resume, a cover letter, a contract. Agent-O-Phone can attach them to emails and forms, and tells you which file before you say yes.</p>
       <input ref={picker} type="file" hidden accept=".pdf,.doc,.docx,.xls,.xlsx,.pptx,.rtf,.txt,.jpg,.jpeg,.png,.webp" onChange={(e) => {
         const f = e.target.files?.[0]; e.target.value = '';
         if (f && f.size > 5 * 1024 * 1024) toast.error('Files can be up to 5 MB.'); else if (f) add.mutate([f]);
@@ -211,7 +211,7 @@ function BillingTab() {
           <Card className="stack">
             <h2 className="h4">Payment method</h2>
             {b.card ? <div className="row"><CreditCard aria-hidden="true" /><span><span style={{ textTransform: 'capitalize' }}>{b.card.brand.replace(/_/g, ' ')}</span> ending {b.card.last4}</span></div> : <p className="caption">No card on file.</p>}
-            <p className="caption">Paddle takes the payment and keeps the card. kerr never sees the number.</p>
+            <p className="caption">Paddle takes the payment and keeps the card. Agent-O-Phone never sees the number.</p>
           </Card>
           <Card flush>
             <table className="table">
@@ -228,9 +228,9 @@ function BillingTab() {
 
 const PUSH_TEXT: Record<PushState, string> = {
   on: 'On for this device. They only tell you: you still decide in the dashboard, on WhatsApp or on a call.',
-  off: 'This device can tell you the moment something needs your yes, even when kerr is closed.',
-  blocked: "This browser blocks notifications from kerr. Allow them in the site settings (the icon next to the address), then open this page again.",
-  install: 'On an iPhone or iPad, add kerr to your home screen first: tap Share, then "Add to Home Screen". Open it from there and come back here.',
+  off: 'This device can tell you the moment something needs your yes, even when Agent-O-Phone is closed.',
+  blocked: "This browser blocks notifications from Agent-O-Phone. Allow them in the site settings (the icon next to the address), then open this page again.",
+  install: 'On an iPhone or iPad, add Agent-O-Phone to your home screen first: tap Share, then "Add to Home Screen". Open it from there and come back here.',
   unsupported: "Notifications aren't available in this browser.",
 };
 function Notifications() {
@@ -255,16 +255,16 @@ function Reach() {
   return (
     <div className="two-col">
       <Card className="stack">
-        <h2 className="h4">Messages from kerr</h2>
-        <p>Codes for high-risk actions, receipts, recaps and sign-in links go to <b>{whatsapp ? 'WhatsApp' : 'text messages'}</b>{me.phone ? <> at <span className="mono">{me.phone}</span></> : ''}. If a message can't be delivered, kerr emails you instead.</p>
-        <p className="caption">Reports and anything kerr makes for you go to your email{me.email ? ` (${me.email})` : ''}. Emails to other people go out from your own Gmail or Outlook, after you approve them.</p>
+        <h2 className="h4">Messages from Agent-O-Phone</h2>
+        <p>Codes for high-risk actions, receipts, recaps and sign-in links go to <b>{whatsapp ? 'WhatsApp' : 'text messages'}</b>{me.phone ? <> at <span className="mono">{me.phone}</span></> : ''}. If a message can't be delivered, Agent-O-Phone emails you instead.</p>
+        <p className="caption">Reports and anything Agent-O-Phone makes for you go to your email{me.email ? ` (${me.email})` : ''}. Emails to other people go out from your own Gmail or Outlook, after you approve them.</p>
       </Card>
       <Notifications />
       {whatsapp && (
         <Card tone="warm" className="stack">
           <h2 className="h4">Start the chat on WhatsApp</h2>
           <p>Send any message, like "hi", to <b className="mono">{me.assistantNumber || 'your assistant'}</b> from your phone.</p>
-          <p className="caption">WhatsApp only lets kerr write freely for 24 hours after your last message. After that you may get a short notice or an email instead; reply to it to see the rest.</p>
+          <p className="caption">WhatsApp only lets Agent-O-Phone write freely for 24 hours after your last message. After that you may get a short notice or an email instead; reply to it to see the rest.</p>
         </Card>
       )}
     </div>
@@ -287,12 +287,12 @@ function DataTab() {
     <div className="two-col">
       <Card className="stack">
         <h2 className="h4">Download</h2>
-        <p className="caption">A copy of everything kerr keeps about you, as one file: what it knows, your jobs, approvals, calls and messages. Files you sent are listed with their text, without the files themselves.</p>
+        <p className="caption">A copy of everything Agent-O-Phone keeps about you, as one file: what it knows, your jobs, approvals, calls and messages. Files you sent are listed with their text, without the files themselves.</p>
         {copy}
       </Card>
       <Card className="stack">
         <h2 className="h4">Delete account</h2>
-        <p className="caption">Removes everything kerr knows about you, right away. We ask for a code from your phone first. <a className="link" href="/privacy">What we keep, and for how long</a></p>
+        <p className="caption">Removes everything Agent-O-Phone knows about you, right away. We ask for a code from your phone first. <a className="link" href="/privacy">What we keep, and for how long</a></p>
         <Button variant="danger" style={{ justifySelf: 'start' }} onClick={() => setStep('sure')}><Trash2 /> Delete account</Button>
       </Card>
       <Dialog open={step !== 'closed'} onOpenChange={(o) => !o && setStep('closed')} title={step === 'code' ? 'Check that it is you' : 'Delete your account?'}
@@ -300,7 +300,7 @@ function DataTab() {
         actions={step === 'sure' && <><DialogClose asChild><Button variant="secondary">Keep my account</Button></DialogClose><Button variant="danger" loading={remove.isPending} onClick={() => void onDelete()}><Trash2 /> Delete everything</Button></>}>
         {step === 'sure' && <ul className="square-list">
           <li>Reminders and jobs stop, and requests waiting for your yes are dropped</li>
-          <li>What kerr knows, your files and your chats are deleted</li>
+          <li>What Agent-O-Phone knows, your files and your chats are deleted</li>
           <li>Your apps are disconnected, and Pro ends without further payments</li>
           <li>Emails and messages already sent stay sent</li>
         </ul>}

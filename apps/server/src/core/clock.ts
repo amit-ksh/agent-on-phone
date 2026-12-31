@@ -13,7 +13,7 @@ export const When = z.discriminatedUnion('type', [
     type: z.literal('every'), unit: z.enum(['hour', 'day', 'week', 'month', 'year']), at: times.optional(),
     days: z.array(z.enum(WEEKDAYS)).min(1).max(7).optional(), day: z.number().int().min(1).max(31).optional(), month: z.number().int().min(1).max(12).optional(), until: DAY.optional(),
   }),
-  /** Some days before a date kerr knows: a bill, a birthday, an expiry. */
+  /** Some days before a date Agent-O-Phone knows: a bill, a birthday, an expiry. */
   z.object({ type: z.literal('before'), days: z.number().int().min(0).max(90), kinds: z.array(z.string().max(30)).max(8).optional(), names: z.array(z.string().max(120)).max(10).optional(), at: times.optional() }),
   /** When a matching email arrives in the user's Gmail. */
   z.object({ type: z.literal('email'), from: z.string().max(120).optional(), about: z.string().max(120).optional() }).refine((w) => w.from || w.about, 'say who from or what about'),

@@ -12,7 +12,7 @@ import { all, now, one, run, tx } from '../db/index.ts';
  * can't approve anything, and never carries a code or a sign-in link. They come on top of the message, never instead.
  */
 
-/** The push services browsers use. Any other address is refused, so nobody can make kerr call a server of theirs. */
+/** The push services browsers use. Any other address is refused, so nobody can make Agent-O-Phone call a server of theirs. */
 const SERVICES = [/^fcm\.googleapis\.com$/, /^([\w-]+\.)*push\.services\.mozilla\.com$/, /^([\w-]+\.)+notify\.windows\.com$/, /^([\w-]+\.)*push\.apple\.com$/];
 const isService = (raw: string) => { try { const u = new URL(raw); return u.protocol === 'https:' && !u.port && !u.username && SERVICES.some((s) => s.test(u.hostname)); } catch { return false; } };
 const key = (n: number) => z.string().regex(/^[\w-]+={0,2}$/).refine((k) => Buffer.from(k, 'base64url').length === n);

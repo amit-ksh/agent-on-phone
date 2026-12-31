@@ -89,7 +89,7 @@ test('when the search is down the worker hears a plain reason', async () => {
   try { await assert.rejects(findProducts(user(), 'tea'), /isn't answering/); } finally { console.warn = w; }
 });
 
-test("kerr's own page for shops can be kept by them and names only what it does", async () => {
+test("Agent-O-Phone's own page for shops can be kept by them and names only what it does", async () => {
   const r = await app.inject({ url: '/.well-known/ucp' });
   assert.equal(r.statusCode, 200);
   assert.match(String(r.headers['cache-control']), /public, max-age=3600/);

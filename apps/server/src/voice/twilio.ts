@@ -12,7 +12,7 @@ const esc = (s: string) => s.replace(/[<>&"']/g, (c) => ({ '<': '&lt;', '>': '&g
 
 /**
  * When someone has finished speaking. Twilio's model listens for a finished sentence instead of any short pause, waits a
- * little even then, and waits longer when it isn't sure. "Mm-hm" and noises don't cut kerr off.
+ * little even then, and waits longer when it isn't sure. "Mm-hm" and noises don't cut Agent-O-Phone off.
  */
 const TURNS = ' turnDetection="true" eotThreshold="0.8" turnMinSilence="600" speechTimeout="3000" ignoreBackchannel="true" interruptSensitivity="medium" events="speaker-events"';
 
@@ -60,7 +60,7 @@ export async function buttonLayout(n: number): Promise<string> {
   const key = `content:buttons:${n}`;
   const known = one<{ value: string }>('SELECT value FROM kv WHERE key = ?', key)?.value;
   if (known) return known;
-  const name = `kerr_buttons_${n}`;
+  const name = `aop_buttons_${n}`;
   const keep = (sid: string) => { run('INSERT OR REPLACE INTO kv (key, value) VALUES (?, ?)', key, sid); return sid; };
   const made = (await twilioClient().content.v1.contents.list({ limit: 200 })).find((c) => c.friendlyName === name);
   if (made) return keep(made.sid);

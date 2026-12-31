@@ -1,6 +1,6 @@
 # 12 · Connected apps (every action type) and scaling
 
-Agents can act in the user's real apps through **Composio**, which holds the OAuth tokens. kerr stays the
+Agents can act in the user's real apps through **Composio**, which holds the OAuth tokens. Agent-O-Phone stays the
 gate: read-only tools run at once, and anything that sends, changes or deletes phones the user first.
 
 ![Connecting an app from the Apps page](images/dashboard-connect-app.png)
@@ -10,7 +10,7 @@ gate: read-only tools run at once, and anything that sends, changes or deletes p
 ```mermaid
 sequenceDiagram
   participant Agent as Agent / built-in worker
-  participant PAH as kerr
+  participant PAH as Agent-O-Phone
   participant C as Composio
   participant U as User's phone
   Agent->>PAH: use_app {tool, arguments, summary}
@@ -74,7 +74,7 @@ lists. Spoken templates exist for ~30 common tools; any other tool is read as "u
 - REST: `GET /v1/apps`, `GET /v1/apps/tools?toolkit=&q=`, `POST /v1/apps/use` (200 done / 202 pending).
   `POST /v1/approvals` also accepts `{"type":"tool_call","payload":{toolkit, tool, arguments}}`.
 - MCP: `list_apps`, `find_app_tools`, `use_app` (plus the existing approval/task tools).
-- Which app to ask for (`integrations/choose.ts`): kerr's own lists and reminders first, then a connected app that does the same job, the app the user named, and else a free one they most likely have. If nothing tells, one message has a link for Gmail and one for Outlook; "I use Outlook" switches. The Apps page suggests two at most and hides the rest behind "I use another app".
+- Which app to ask for (`integrations/choose.ts`): Agent-O-Phone's own lists and reminders first, then a connected app that does the same job, the app the user named, and else a free one they most likely have. If nothing tells, one message has a link for Gmail and one for Outlook; "I use Outlook" switches. The Apps page suggests two at most and hides the rest behind "I use another app".
 - Dashboard: `GET /api/apps`, `POST /api/apps/connect` → Composio Connect Link, `POST /api/apps/:id/disconnect`.
 - Agent policy: `allowed_toolkits` limits which apps a key may use.
 - Built-in worker: gets `find_app_tools` and `use_app` when the user has connected apps.
@@ -106,7 +106,7 @@ Open: confirm reuse of the existing Postgres and Redis URLs (from the local cred
 | **treg** | Live data: job listings, flights, hotels, places, prices, quotes | Not needed: only the checked list in `agent/lookups.ts` can run |
 | **context.dev** | Search, news, sourced answers, page reading, file conversion, page watches | Not needed: read-only |
 
-They never talk to each other; kerr passes results between them. To add a treg lookup, confirm that it only
+They never talk to each other; Agent-O-Phone passes results between them. To add a treg lookup, confirm that it only
 reads data, then add its id to `LOOKUPS`. SerpApi tools share one URL, so they also need a fixed `engine`.
 Costs are capped by `TREG_MAX_CALL_USD` and `TREG_DAILY_USD` (per user, resets at 00:00 UTC).
 
@@ -114,16 +114,16 @@ PDFs with a text layer and plain text files are read on the server. Scans, photo
 context.dev to be converted; zero data retention there needs a request to their support.
 
 ## Finding things to buy
-`stores/catalog.ts` searches the shops that run on Shopify, through its [product search for assistants](https://shopify.dev/docs/agents/catalog) (version 2026-08-25). kerr gives one to three options with shop, price, delivery and a link; the link opens the shop's own checkout, where the person sees the final price and pays. kerr orders and pays nothing, so there is nothing to approve.
+`stores/catalog.ts` searches the shops that run on Shopify, through its [product search for assistants](https://shopify.dev/docs/agents/catalog) (version 2026-08-25). Agent-O-Phone gives one to three options with shop, price, delivery and a link; the link opens the shop's own checkout, where the person sees the final price and pays. Agent-O-Phone orders and pays nothing, so there is nothing to approve.
 
 - Off until `SHOPPING=on`, because using it means accepting Shopify's API terms. Without `SHOPIFY_CLIENT_ID` it works, but shares one request limit with everybody, which Shopify says is not for production.
-- Shopify reads `/.well-known/ucp` on kerr's address to know who asks, so it must be reachable from the internet and must not redirect.
+- Shopify reads `/.well-known/ucp` on Agent-O-Phone's address to know who asks, so it must be reachable from the internet and must not redirect.
 - Checkout links are long and one changed letter would buy something else, so the AI only sees a short one (`/buy/…`, works for a week).
 - Its own price filter counts in dollars, so a limit in another currency is applied here, and prices in other currencies are then left out.
 
 ## Stores (ordering)
 `stores/index.ts` defines what a store must offer: search, price a cart, place the order. No store is switched on.
 
-Swiggy Instamart is the first candidate (checked Dec 23, 2026). It has an official MCP server at `https://mcp.swiggy.com/im`, takes cash on delivery only, has no test mode, and orders can't be cancelled. Its [manifest](https://github.com/Swiggy/swiggy-mcp-server-manifest) says third-party apps aren't permitted yet, while its [developer page](https://mcp.swiggy.com/builders/developers/) allows free local development and asks for an application to go live. Ask Swiggy before adding it. Until then kerr keeps the shopping list and the user orders.
+Swiggy Instamart is the first candidate (checked Dec 23, 2026). It has an official MCP server at `https://mcp.swiggy.com/im`, takes cash on delivery only, has no test mode, and orders can't be cancelled. Its [manifest](https://github.com/Swiggy/swiggy-mcp-server-manifest) says third-party apps aren't permitted yet, while its [developer page](https://mcp.swiggy.com/builders/developers/) allows free local development and asks for an application to go live. Ask Swiggy before adding it. Until then Agent-O-Phone keeps the shopping list and the user orders.
 
-Checked again Dec 26, 2026: Swiggy now takes applications from developers and companies at [Builders Club](https://mcp.swiggy.com/builders). It asks for the app's name, sign-in addresses, what it does and a demo video, then gives access to staging and later production. Only the owner of kerr can apply. Once accepted, Instamart becomes one file in `stores/` using the `Store` interface.
+Checked again Dec 26, 2026: Swiggy now takes applications from developers and companies at [Builders Club](https://mcp.swiggy.com/builders). It asks for the app's name, sign-in addresses, what it does and a demo video, then gives access to staging and later production. Only the owner of Agent-O-Phone can apply. Once accepted, Instamart becomes one file in `stores/` using the `Store` interface.

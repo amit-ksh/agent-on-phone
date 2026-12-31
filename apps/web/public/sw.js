@@ -6,7 +6,7 @@ self.addEventListener('activate', (e) => e.waitUntil(self.clients.claim()));
 self.addEventListener('push', (e) => {
   let n = {};
   try { n = e.data.json(); } catch { /* shown without details */ }
-  e.waitUntil(self.registration.showNotification(n.title || 'kerr', {
+  e.waitUntil(self.registration.showNotification(n.title || 'Agent-O-Phone', {
     body: n.body || 'Something is waiting for you.', tag: n.tag, renotify: !!n.tag, icon: '/icon-192.png', data: { url: n.url },
   }));
 });

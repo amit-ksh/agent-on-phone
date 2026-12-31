@@ -24,7 +24,7 @@ export function saveRules(userId: string, change: Partial<Rules>): Rules {
   return next;
 }
 
-/** Whether a change gives kerr more freedom, which needs a code from the user's phone. */
+/** Whether a change gives Agent-O-Phone more freedom, which needs a code from the user's phone. */
 export function loosens(now: Rules, next: Rules): boolean {
   return next.spend_limit.cents > now.spend_limit.cents || next.spend_limit.currency !== now.spend_limit.currency
     || (next.read_email && !now.read_email) || now.never.some((n) => !next.never.includes(n));

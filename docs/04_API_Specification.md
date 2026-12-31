@@ -116,7 +116,7 @@ Chat clients poll `get_approval` (10-20 s) instead of blocking.
 | `POST /webhooks/agentmail` | `message.received` → reply on a task thread, or a new task from `OWNER_EMAIL` |
 
 ## Dashboard API (`/api`)
-For the signed-in user only. Signing in: `POST /signin` `{phone, via: 'message' | 'call'}`, `POST /signin/confirm` `{phone, code}` sets the cookie, `POST /signout`. `GET /welcome` (public) gives kerr's number and whether new people can join. The web app reads it through `apps/web/src/app/data/http.ts`; add `?mock` to a dashboard URL for offline demo data.
+For the signed-in user only. Signing in: `POST /signin` `{phone, via: 'message' | 'call'}`, `POST /signin/confirm` `{phone, code}` sets the cookie, `POST /signout`. `GET /welcome` (public) gives Agent-O-Phone's number and whether new people can join. The web app reads it through `apps/web/src/app/data/http.ts`; add `?mock` to a dashboard URL for offline demo data.
 - **Profile:** `GET /me`; `PATCH /me` with `name`, `email`, `phone` (+E.164; saved as the verified number in this single-owner draft), `safety_preset`, `sms_only`, `paused_minutes`.
 - **Overview:** `GET /stats` (waiting, approved today, calls today, average seconds to decide, approvals per day for 7 days), `GET /activity?cursor=&kind=` (audit trail as readable events, 40 per page), `GET /feed`, `GET /audit`.
 - **Approvals:** `GET /approvals?status=waiting|decided|all` (with the requesting agent's name), `POST /approvals/:id/call` (call me now), `POST /approvals/:id/cancel` (saying no; approving always needs a call).
@@ -124,11 +124,11 @@ For the signed-in user only. Signing in: `POST /signin` `{phone, via: 'message' 
 - **Calls:** `POST /call-me` (intake call), `POST /test-call`, `GET /calls/:id`.
 - **Agents:** `GET|POST /agents`, `POST /agents/:id/revoke`.
 - **Apps:** `GET /apps?fresh=1` (catalogue + connections); `POST /apps/connect` `{toolkit, via: 'browser' | 'message'}` returns the sign-in URL, or sends a one-use link to the user's phone; `POST /apps/:id/disconnect`.
-- **Goals:** `GET /goals` (status, schedule, what's still needed, recent progress, items waiting for review), `POST /goals` `{request}` (kerr plans it), `POST /goals/:id/pause|resume|stop|run`.
+- **Goals:** `GET /goals` (status, schedule, what's still needed, recent progress, items waiting for review), `POST /goals` `{request}` (Agent-O-Phone plans it), `POST /goals/:id/pause|resume|stop|run`.
 - **Live updates:** `GET /events` (SSE: `task.updated`, `task.event`, `approval.updated`, `call.updated`, `call.transcript`).
 
 ## Connect links (public)
-`GET /c/:token`: the link kerr sends to the user's phone. One use until connected, expires after 15 minutes, and opens the app's Composio sign-in. A watcher checks every 10 s; once connected, the user gets a message and any task in `waiting_connection` resumes. Expired or unknown tokens get a plain "expired" page.
+`GET /c/:token`: the link Agent-O-Phone sends to the user's phone. One use until connected, expires after 15 minutes, and opens the app's Composio sign-in. A watcher checks every 10 s; once connected, the user gets a message and any task in `waiting_connection` resumes. Expired or unknown tokens get a plain "expired" page.
 
 ## Planned
 - `pah` CLI: `pah ask "deploy to production?" --risk high` → creates a `custom` approval, polls, exits 0 on approve.

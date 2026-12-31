@@ -45,7 +45,7 @@ const Env = z.object({
   TREG_DAILY_TOTAL_USD: z.coerce.number().nonnegative().default(5), // everyone together
 
   // Finding things to buy in shops that run on Shopify (src/stores/catalog.ts). Using it means accepting Shopify's API
-  // terms, so it is off until you turn it on. The id and secret are free and give kerr its own request limit.
+  // terms, so it is off until you turn it on. The id and secret are free and give Agent-O-Phone its own request limit.
   SHOPPING: z.enum(['on', 'off']).default('off'),
   SHOPIFY_CLIENT_ID: opt,
   SHOPIFY_CLIENT_SECRET: opt,
@@ -60,7 +60,7 @@ const Env = z.object({
 
   // Who can join, and what one person can use in a day (the owner has no limit). See src/signup and src/core/limits.ts.
   SIGNUPS: z.enum(['open', 'closed']).default('open'),
-  /** Whether someone without an account can hear what kerr does on a call (voice/demo.ts). */
+  /** Whether someone without an account can hear what Agent-O-Phone does on a call (voice/demo.ts). */
   DEMO_CALLS: z.enum(['on', 'off']).default('on'),
   MAX_USERS: z.coerce.number().int().positive().default(100),
   USER_DAILY_TASKS: z.coerce.number().int().positive().default(50),

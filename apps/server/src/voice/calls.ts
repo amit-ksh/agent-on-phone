@@ -42,7 +42,7 @@ export function appendTranscript(id: string, role: 'user' | 'assistant', text: s
 }
 
 const RANG_LATELY_MS = 2 * 3600_000;
-/** kerr rang about something and they didn't pick up, so a call from them now is most likely about that. */
+/** Agent-O-Phone rang about something and they didn't pick up, so a call from them now is most likely about that. */
 export function triedToReach(userId: string): boolean {
   const last = one<{ status: string; answered_by: string | null }>("SELECT status, answered_by FROM calls WHERE user_id = ? AND direction = 'outbound' AND purpose IN ('approval','review') AND created_at > ? ORDER BY created_at DESC, rowid DESC LIMIT 1", userId, new Date(Date.now() - RANG_LATELY_MS).toISOString());
   return !!last && (['no-answer', 'busy', 'failed', 'canceled'].includes(last.status) || !!last.answered_by?.startsWith('machine'));

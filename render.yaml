@@ -1,7 +1,7 @@
 # Render blueprint: one always-on server with a disk. In Render: New > Blueprint, pick this repo, fill in the empty values.
 services:
   - type: web
-    name: kerr
+    name: agent-o-phone
     runtime: docker
     plan: standard # the browser for website forms needs more memory than the smallest plan has
     numInstances: 1 # the database is a file, so never more than one

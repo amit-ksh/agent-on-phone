@@ -58,14 +58,14 @@ Quick-tunnel URLs change on every restart; re-run step 2-3 each time, or create 
 Dashboard → Agents & keys → New agent (the key and MCP config are shown once). Then:
 ```bash
 curl -s -X POST $PUBLIC_BASE_URL/v1/approvals -H "Authorization: Bearer $PAH_KEY" -H "content-type: application/json" \
-  -d '{"summary":"Email my test inbox","action":{"type":"send_email","payload":{"to":["you@example.com"],"subject":"Hello","body":"Test from kerr"}}}'
+  -d '{"summary":"Email my test inbox","action":{"type":"send_email","payload":{"to":["you@example.com"],"subject":"Hello","body":"Test from Agent-O-Phone"}}}'
 ```
 Your phone rings; approve; the email is sent from the agent inbox.
 
 ## Hosting for the demo (week 4)
 Requirements: public HTTPS + WSS on port 443, long-lived WebSockets, a persistent disk for SQLite, one always-on instance.
 - **Recommended: Render**, from the blueprint in `render.yaml`: New > Blueprint, pick the repo, fill in the empty values. It builds the `Dockerfile` and keeps everything in `/data`. One instance only: the database is a file.
-- Anywhere else that runs a container with a disk: `docker build -t kerr .`, mount a disk at `/data`, pass the settings, send traffic to `PORT`. Allow 30 seconds to stop.
+- Anywhere else that runs a container with a disk: `docker build -t agent-o-phone .`, mount a disk at `/data`, pass the settings, send traffic to `PORT`. Allow 30 seconds to stop.
 - Leave `DASHBOARD_TOKEN` empty there; you sign in with your phone like everyone else. Then re-run `twilio:configure` / `agentmail:setup` against the deployed URL.
 - The server refuses to start with unsafe settings and prints `[setup]` lines for what is only half done. Read those first.
 - `/health` says the process is up; `/ready` also checks the database, that work isn't piling up, and that daily backups are still made (locally and away). Point an uptime monitor at `/ready`.
@@ -80,7 +80,7 @@ Only you can do these:
 1. A domain, set as `PUBLIC_BASE_URL`.
 2. Your own WhatsApp sender instead of Twilio's sandbox, and the templates approved (`whatsapp:templates --submit`). In the sandbox, "Start on WhatsApp" only works for people who sent its join code first.
 3. US carrier registration (A2P 10DLC) if you want to send text messages to US numbers.
-4. A Paddle account for kerr with live keys, or leave the keys empty to run without paid plans.
+4. A Paddle account for Agent-O-Phone with live keys, or leave the keys empty to run without paid plans.
 5. `LEGAL_NAME`, `SUPPORT_EMAIL`, and someone who knows the law reading `/privacy` and `/terms`.
 6. Real calls on a real phone: sign-up, an approval, a code, a voice message.
 - Keep separate Twilio numbers/keys for dev and the judged demo if possible.
@@ -95,11 +95,11 @@ Only you can do these:
 | `pnpm --filter @pah/server twilio:configure` | Point the number at `PUBLIC_BASE_URL` |
 | `pnpm --filter @pah/server agentmail:setup` | Register inbound email webhook |
 
-**Port note (this machine):** another local web server (Apache) already listens on `127.0.0.1:8080`, so run kerr with `PORT=8787 pnpm dev` (and point the tunnel at 8787: `cloudflared tunnel --url http://localhost:8787`).
+**Port note (this machine):** another local web server (Apache) already listens on `127.0.0.1:8080`, so run Agent-O-Phone with `PORT=8787 pnpm dev` (and point the tunnel at 8787: `cloudflared tunnel --url http://localhost:8787`).
 
 ## Paid plans (Paddle)
 People start or manage Pro in the dashboard, by writing UPGRADE, or by saying "upgrade" on a call. On a call the card is entered on Paddle's page on their phone, never spoken.
 
 Set `PADDLE_API_KEY` and `PADDLE_CLIENT_TOKEN` (both from Paddle > Developer tools) and restart; without them plans are off and the free plan's app and monthly limits don't apply. The product and price are sent with each checkout, so nothing has to be created in Paddle, but its default payment link must be set (Checkout > Checkout settings). `PADDLE_ENV=sandbox` is test mode: pay with 4242 4242 4242 4242, any future date, code 100.
 
-Until January the test keys are borrowed from the klarity project's Paddle account, so its name shows on the payment page. Before taking real money: an account for kerr, live keys, `PADDLE_ENV=production`, and the domain approved in Paddle. With a fixed address, also point a notification for `subscription.*` at `/webhooks/paddle` and set `PADDLE_WEBHOOK_SECRET`; without it kerr asks Paddle after a checkout, when the plan page opens, and once a day.
+Until January the test keys are borrowed from the klarity project's Paddle account, so its name shows on the payment page. Before taking real money: an account for Agent-O-Phone, live keys, `PADDLE_ENV=production`, and the domain approved in Paddle. With a fixed address, also point a notification for `subscription.*` at `/webhooks/paddle` and set `PADDLE_WEBHOOK_SECRET`; without it Agent-O-Phone asks Paddle after a checkout, when the plan page opens, and once a day.

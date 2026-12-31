@@ -14,7 +14,7 @@ export function SignIn({ onDone }: { onDone: () => void }) {
   const [error, setError] = useState('');
   const [busy, setBusy] = useState(false);
   const title = useRef<HTMLHeadingElement>(null);
-  useEffect(() => { document.title = 'Sign in · kerr'; }, []);
+  useEffect(() => { document.title = 'Sign in · Agent-O-Phone'; }, []);
   const back = useRef(false);
   useEffect(() => { if (step === 'phone' && back.current) title.current?.focus({ preventScroll: true }); }, [step]);
 
@@ -29,7 +29,7 @@ export function SignIn({ onDone }: { onDone: () => void }) {
         <h1 className="h3" id="page-title" tabIndex={-1} ref={title}>{step === 'phone' ? 'Sign in' : 'Enter your code'}</h1>
         {step === 'phone' ? (
           <form key="phone" className="stack" noValidate onSubmit={(e) => { e.preventDefault(); if (!phone) { setError("That number isn't complete for the country you chose."); return; } void send('message'); }}>
-            <Field label="Phone number" hint="The number you use with kerr." error={error}><PhoneInput defaultValue={phone ?? ''} onChange={(v) => { setPhone(v); setError(''); }} /></Field>
+            <Field label="Phone number" hint="The number you use with Agent-O-Phone." error={error}><PhoneInput defaultValue={phone ?? ''} onChange={(v) => { setPhone(v); setError(''); }} /></Field>
             <Button variant="primary" block type="submit" loading={busy}>Send me a code</Button>
           </form>
         ) : (
@@ -53,13 +53,13 @@ export function SignIn({ onDone }: { onDone: () => void }) {
         <section className="stack signin-new" aria-labelledby="new-h">
           <h2 className="h4" id="new-h">New here?</h2>
           {w.open ? <>
-            <p className="caption">Message or call kerr. It sets up your account right there, with no form or password.</p>
+            <p className="caption">Message or call Agent-O-Phone. It sets up your account right there, with no form or password.</p>
             <div className="signin-ways">
               {w.whatsapp && <Button asChild block variant="secondary"><a href={`https://wa.me/${w.whatsapp.replace(/\D/g, '')}?text=Hi`} target="_blank" rel="noreferrer"><MessageCircle aria-hidden="true" /> Start on WhatsApp</a></Button>}
               {w.number && <Button asChild block variant="secondary"><a href={`tel:${w.number}`}><Phone aria-hidden="true" /> Call {formatPhone(w.number)}</a></Button>}
             </div>
-            <p className="caption">By joining you agree to the <a className="link" href="/terms">terms</a>. Here is <a className="link" href="/privacy">what kerr keeps about you</a>.</p>
-          </> : <p className="caption">kerr can't take new people right now. Please try again another day.</p>}
+            <p className="caption">By joining you agree to the <a className="link" href="/terms">terms</a>. Here is <a className="link" href="/privacy">what Agent-O-Phone keeps about you</a>.</p>
+          </> : <p className="caption">Agent-O-Phone can't take new people right now. Please try again another day.</p>}
         </section>
       )}
     </main>

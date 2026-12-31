@@ -1,5 +1,5 @@
 /**
- * Jobs that kerr does on its own: later, again and again, before a date, or when something happens ("remind me at 9",
+ * Jobs that Agent-O-Phone does on its own: later, again and again, before a date, or when something happens ("remind me at 9",
  * "every Monday chase my invoices", "help me get a new job"). In the code they are called goals.
  *
  * AI plans each one: what to ask, which apps, when to run and what each run does. The dates themselves are worked out
@@ -86,15 +86,15 @@ const PLAN_RULES = `"title": short title,
 "when": when it runs, one of:
   {"type":"once","at":"YYYY-MM-DDTHH:MM"} one time, or {"type":"once","in_minutes":N} for "in 20 minutes", "in 2 hours";
   {"type":"every","unit":"hour"|"day"|"week"|"month"|"year","at":["HH:MM"],"days":["mon"..."sun"] (for week, or weekdays only),"day":1-31 (for month and year),"month":1-12 (for year),"until":"YYYY-MM-DD" only if they gave an end};
-  {"type":"before","days":N,"kinds":[from bill, subscription, person, date, document, purchase, parcel],"at":["HH:MM"]} N days before dates kerr has saved ("3 days before my bills", "on birthdays" = 0). Add "names":[...] if it's only about certain ones. Only for being told ahead of a date;
+  {"type":"before","days":N,"kinds":[from bill, subscription, person, date, document, purchase, parcel],"at":["HH:MM"]} N days before dates Agent-O-Phone has saved ("3 days before my bills", "on birthdays" = 0). Add "names":[...] if it's only about certain ones. Only for being told ahead of a date;
   {"type":"email","from":sender,"about":words} when such an email arrives.
   24-hour times on the user's clock. If they gave no time, use a sensible one ("morning" 08:00, "evening" 18:00, "night" 21:00, otherwise 09:00).
 "say": only for a plain reminder: the words to send when the time comes, e.g. "Time to take your medicine". With "before", the thing and its date are filled in for you, so for just being told use "say":"Coming up". Leave it out if there is work to do at that time.
-"save": dates, bills, birthdays or parcels the user told you in this request, so kerr can work with them: [{"kind":"person"|"bill"|"subscription"|"date"|"document"|"parcel"|"purchase","name":"Mom","date":"YYYY-MM-DD" the next time it comes,"repeats":"week"|"month"|"quarter"|"year","amount":number}]; [] if none,
+"save": dates, bills, birthdays or parcels the user told you in this request, so Agent-O-Phone can work with them: [{"kind":"person"|"bill"|"subscription"|"date"|"document"|"parcel"|"purchase","name":"Mom","date":"YYYY-MM-DD" the next time it comes,"repeats":"week"|"month"|"quarter"|"year","amount":number}]; [] if none,
 "by_call": true only if they ask to be called or woken by phone,
 "report": "always" if they want a message every time (a summary, a daily brief), "news" if only when something comes up,
 "needs": [{"key": snake_case, "question": one short question for the user, "file": true if the answer is a document like a resume}] (only what you truly need and can't find yourself, at most 6; [] for reminders and summaries),
-"apps": app ids it must use, only from: ${APP_IDS.join(', ')} (e.g. gmail to email people as the user; [] if it can work without. As few as possible: kerr keeps lists, notes, dates and reminders itself, so never an app for those unless the user named it),
+"apps": app ids it must use, only from: ${APP_IDS.join(', ')} (e.g. gmail to email people as the user; [] if it can work without. As few as possible: Agent-O-Phone keeps lists, notes, dates and reminders itself, so never an app for those unless the user named it),
 "each_run": precise instructions for one run (what to look up, how to choose, what to draft, what to track),
 "max_actions_per_run": how many actions needing approval one run may prepare (1-10),
 "stop_when": when the job is complete, if that's clear,
@@ -139,12 +139,12 @@ function readPlan(r: Partial<GoalPlan>, user: User): GoalPlan | null {
 /** Plans a job that runs later or keeps running. Returns null if the request can't be one, so it stays an ordinary task. */
 export async function planGoal(request: string, user: User, recipe?: Recipe, reminder = false): Promise<GoalPlan | null> {
   const r = await chatJson<{ is_goal: boolean } & Partial<GoalPlan>>('smart', [
-    { role: 'system', content: `You plan work for kerr, an assistant that acts for a user and asks them before anything risky.
+    { role: 'system', content: `You plan work for Agent-O-Phone, an assistant that acts for a user and asks them before anything risky.
 The request is for later, repeats, or goes on until the user says stop. ${reminder ? 'They asked to be reminded, even if it is only a minute from now.' : 'Set is_goal to false only if it clearly should be done right now, once.'}
 ${clockFor(user)}
 ${reminder ? 'Return' : 'If it is for later or ongoing, return'} JSON: {"is_goal": true, ${PLAN_RULES},
 ${CHECK_IN_RULES}}.
-Runs can search and read the web, look up live jobs, flights, hotels, places, shop prices and stock prices, and use what kerr has saved about the user (shopping list, bills, subscriptions, birthdays, documents, parcels).
+Runs can search and read the web, look up live jobs, flights, hotels, places, shop prices and stock prices, and use what Agent-O-Phone has saved about the user (shopping list, bills, subscriptions, birthdays, documents, parcels).
 ${reminder ? 'They do the thing themselves; you only plan when to remind them.' /* small models take any way out they are offered */ : "Otherwise return {\"is_goal\": false}. Never plan anything that needs passwords, payments, or logging in to websites on the user's behalf."}${recipe ? `\nHow this kind of job is usually done: ${recipe.steps}` : ''}` },
     { role: 'user', content: request },
   ], 1200);
@@ -203,7 +203,7 @@ export async function advanceSetup(goalId: string, say?: Say) {
 
   if (plan.check_in && !missingNeeds.length) {
     const text = plan.check_in.asked ? undefined : await askForCheckIn(goalId);
-    if (text) await (say ? say(text) : messageUser(g.user_id, `kerr: ${text}`, { subject: g.title }).catch(() => {}));
+    if (text) await (say ? say(text) : messageUser(g.user_id, `Agent-O-Phone: ${text}`, { subject: g.title }).catch(() => {}));
     return;
   }
   if (!missingNeeds.length && !missingApps.length) {
@@ -218,18 +218,18 @@ export async function advanceSetup(goalId: string, say?: Say) {
       : plan.say ? `okay, I'll ${plan.by_call && callMode(user) !== 'never' ? 'call' : 'remind'} you ${when}: ${langOf(user.language) === 'en' ? `"${plan.say}"` : plan.say}`
       : plan.when?.type === 'once' ? `okay, I'll do this ${when}: ${g.title}.`
       : `all set for "${g.title}". I'll work on it ${when} and message you when ${plan.report === 'always' ? "it's ready" : 'something needs your yes'}. Reply STOP to end it or PAUSE to pause.`;
-    await messageUser(g.user_id, `kerr: ${text}`, { subject: `Started: ${g.title}` }).catch(() => {});
+    await messageUser(g.user_id, `Agent-O-Phone: ${text}`, { subject: `Started: ${g.title}` }).catch(() => {});
     return;
   }
   // Ask once for the current set of missing items; never repeat the same question set.
   const asking = JSON.stringify({ needs: missingNeeds.map((n) => n.key), apps: missingApps });
   if (g.last_asked === asking) return;
   setGoal(goalId, { last_asked: asking });
-  // While they are on the phone with kerr, it asks there, one thing at a time.
+  // While they are on the phone with Agent-O-Phone, it asks there, one thing at a time.
   if (missingNeeds.length && !missingNeeds[0]!.file && askOnCall(g.user_id, goalId, missingNeeds[0]!.question, 'goal')) return;
   const lines = missingNeeds.map((n, i) => `${i + 1}. ${n.question}${n.file ? ' (send the file here: PDF, Word, or a photo)' : ''}`);
   if (lines.length) {
-    await messageUser(g.user_id, `kerr: to start "${g.title}" I need:\n${lines.join('\n')}\nReply here; one message with everything is fine.`, { subject: `A few questions for "${g.title}"` }).catch(() => {});
+    await messageUser(g.user_id, `Agent-O-Phone: to start "${g.title}" I need:\n${lines.join('\n')}\nReply here; one message with everything is fine.`, { subject: `A few questions for "${g.title}"` }).catch(() => {});
   }
   for (const ask of new Map(missingApps.map((a) => [a.join(), a])).values()) await offerConnect(g.user_id, ask).catch(() => null);
 }
@@ -329,7 +329,7 @@ async function remind(g: GoalRow, plan: GoalPlan, text: string) {
   const task = logDone({ userId: g.user_id, prompt: `Goal run: ${g.title}`, spoken: text });
   run('INSERT INTO goal_links (goal_id, kind, ref_id) VALUES (?,?,?)', g.id, 'run', task);
   if (plan.by_call && callMode(user) !== 'never' && user.phone_verified_at && await placeCall({ userId: user.id, purpose: 'report', taskId: task }).then(() => true, () => false)) return;
-  await messageUser(g.user_id, `kerr: ${text}`, { subject: `Reminder: ${g.title}` });
+  await messageUser(g.user_id, `Agent-O-Phone: ${text}`, { subject: `Reminder: ${g.title}` });
 }
 
 const mailKey = (goalId: string) => `mail-new:${goalId}`;
@@ -396,7 +396,7 @@ export function setGoalStatus(goalId: string, status: GoalStatus) {
   if (status === 'running' && g.status === 'setting_up') return; // setup decides when it starts
   if (status === 'running') start(g);
   else setGoal(goalId, { status, next_run_at: null });
-  // What it had prepared stays in the dashboard, but kerr stops asking about it.
+  // What it had prepared stays in the dashboard, but Agent-O-Phone stops asking about it.
   if (status === 'stopped') for (const l of all<{ ref_id: string }>("SELECT ref_id FROM goal_links WHERE goal_id = ? AND kind = 'approval'", goalId)) hold(l.ref_id);
   if (status === 'stopped') dropAsk(planOf(g).check_in?.asked);
   if (planOf(g).watch.length) syncWatches(goalId);
@@ -409,7 +409,7 @@ export async function changeGoal(goalId: string, instruction: string): Promise<s
   const user = getUser(g.user_id)!, plan = planOf(g);
   if (plan.check_in) return changeCheckIn(goalId, instruction);
   const r = await chatJson<Partial<GoalPlan>>('smart', [
-    { role: 'system', content: `You change a planned job of kerr, a personal assistant, the way the user asks. Return the whole plan as JSON with the same keys and only the requested change. Keep every "key" in "needs".\n${clockFor(user)}\nThe plan has: ${PLAN_RULES}` },
+    { role: 'system', content: `You change a planned job of Agent-O-Phone, a personal assistant, the way the user asks. Return the whole plan as JSON with the same keys and only the requested change. Keep every "key" in "needs".\n${clockFor(user)}\nThe plan has: ${PLAN_RULES}` },
     { role: 'user', content: `Plan: ${JSON.stringify(plan)}\nChange: ${instruction.slice(0, 1000)}` },
   ], 1500);
   const next = readPlan(r, user);

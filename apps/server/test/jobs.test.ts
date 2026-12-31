@@ -300,7 +300,7 @@ test('buying always needs a call and a code, stays within the limit, and stops i
   await runTask(big.id);
   assert.equal(approvalsOf(big.id).length, 0);
   assert.match(prompts.at(-1)!.at(-1)!.content, /more than your limit of ₹2,000/);
-  await assert.rejects(createApproval({ userId: OWNER_ID, summary: 'x', action: effectiveAction(a!), expires_in: 600, options: ['approve'] } as never), /prepared by kerr/);
+  await assert.rejects(createApproval({ userId: OWNER_ID, summary: 'x', action: effectiveAction(a!), expires_in: 600, options: ['approve'] } as never), /prepared by Agent-O-Phone/);
 });
 
 test('rules get stricter by message but looser only with a code', async () => {

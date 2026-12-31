@@ -1,6 +1,6 @@
-# kerr
+# Agent-O-Phone
 
-*(working title in early docs: Phone-a-Human)*
+*(called Phone-a-Human, then kerr, in early versions)*
 
 **A phone line for AI agents.** Give an agent a task by phone, hang up, and get a call back when the work is done or a decision is needed. Any agent (Claude, ChatGPT, Zapier, a coding agent) can use it as the approval step before it sends, pays or deletes anything.
 

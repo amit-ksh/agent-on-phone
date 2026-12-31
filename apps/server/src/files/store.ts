@@ -4,7 +4,7 @@ import { ApiError } from '../core/errors.ts';
 import { all, newId, now, one, run } from '../db/index.ts';
 
 /**
- * Files the user gave kerr (a resume, a contract), kept so they can be attached to emails and forms.
+ * Files the user gave Agent-O-Phone (a resume, a contract), kept so they can be attached to emails and forms.
  *
  * Only files that surely came from the user are kept: WhatsApp (signed, can't be faked), the dashboard and their own
  * Drive. An attachment is part of the approved action by its hash, so what is sent is the exact file they said yes to.

@@ -1,12 +1,12 @@
 #!/usr/bin/env node
 /**
- * kerr on the command line, for coding agents and scripts. No dependencies.
+ * Agent-O-Phone on the command line, for coding agents and scripts. No dependencies.
  *
- *   kerr ask "Deploy the site to production"        asks for your yes; exit code 0 = yes, 1 = no, 2 = no answer
- *   kerr run -- git push --force                    runs a command only after your yes
- *   kerr hook                                       Claude Code PreToolUse hook: asks before risky commands
+ *   Agent-O-Phone ask "Deploy the site to production"        asks for your yes; exit code 0 = yes, 1 = no, 2 = no answer
+ *   Agent-O-Phone run -- git push --force                    runs a command only after your yes
+ *   Agent-O-Phone hook                                       Claude Code PreToolUse hook: asks before risky commands
  *
- * Needs KERR_API_KEY (Agents & keys in the dashboard). KERR_URL defaults to http://localhost:8080.
+ * Needs AGENT_O_PHONE_API_KEY (Agents & keys in the dashboard). AGENT_O_PHONE_URL defaults to http://localhost:8080.
  */
 import { spawnSync } from 'node:child_process';
 import { basename } from 'node:path';
@@ -14,8 +14,8 @@ import { fileURLToPath } from 'node:url';
 import { realpathSync } from 'node:fs';
 
 const env = process.env;
-const URL_ = () => (env.KERR_URL || 'http://localhost:8080').replace(/\/$/, '');
-const WAIT_S = () => Number(env.KERR_WAIT_SECONDS) || 540;
+const URL_ = () => (env.AGENT_O_PHONE_URL || 'http://localhost:8080').replace(/\/$/, '');
+const WAIT_S = () => Number(env.AGENT_O_PHONE_WAIT_SECONDS) || 540;
 
 /** Commands that are hard to undo or reach other people. Everything else runs without asking. */
 const RISKY = [
@@ -35,10 +35,10 @@ const RISKY = [
 export const riskOf = (command) => RISKY.find(([re]) => re.test(command))?.[1] ?? null;
 
 async function api(path, body) {
-  if (!env.KERR_API_KEY) throw new Error('Set KERR_API_KEY (create one under Agents & keys in the dashboard).');
-  const r = await fetch(`${URL_()}/v1${path}`, { method: body ? 'POST' : 'GET', headers: { authorization: `Bearer ${env.KERR_API_KEY}`, ...(body ? { 'content-type': 'application/json' } : {}) }, body: body && JSON.stringify(body), signal: AbortSignal.timeout(15_000) });
+  if (!env.AGENT_O_PHONE_API_KEY) throw new Error('Set AGENT_O_PHONE_API_KEY (create one under Agents & keys in the dashboard).');
+  const r = await fetch(`${URL_()}/v1${path}`, { method: body ? 'POST' : 'GET', headers: { authorization: `Bearer ${env.AGENT_O_PHONE_API_KEY}`, ...(body ? { 'content-type': 'application/json' } : {}) }, body: body && JSON.stringify(body), signal: AbortSignal.timeout(15_000) });
   const j = await r.json().catch(() => ({}));
-  if (!r.ok) throw new Error(j.error?.message ?? `kerr answered ${r.status}`);
+  if (!r.ok) throw new Error(j.error?.message ?? `Agent-O-Phone answered ${r.status}`);
   return j;
 }
 
@@ -66,11 +66,11 @@ export async function hook(input) {
   const decide = (permissionDecision, permissionDecisionReason) => ({ hookSpecificOutput: { hookEventName: 'PreToolUse', permissionDecision, permissionDecisionReason } });
   try {
     const answer = await ask(`Let the coding agent ${risk} in ${basename(input.cwd ?? process.cwd())}`, { does: risk, command: command.slice(0, 2000), folder: basename(input.cwd ?? process.cwd()) });
-    return answer === 'yes' ? decide('allow', 'The user approved this command in kerr.')
-      : decide('deny', answer === 'no' ? 'The user said no in kerr. Do not try another way to do the same thing.' : 'The user has not answered in kerr yet, so this was not run. Carry on with something else, or ask them.');
+    return answer === 'yes' ? decide('allow', 'The user approved this command in Agent-O-Phone.')
+      : decide('deny', answer === 'no' ? 'The user said no in Agent-O-Phone. Do not try another way to do the same thing.' : 'The user has not answered in Agent-O-Phone yet, so this was not run. Carry on with something else, or ask them.');
   } catch (e) {
     // Without an answer the command must not run by itself; the normal permission prompt takes over.
-    return decide('ask', `kerr couldn't be reached (${e.message}).`);
+    return decide('ask', `Agent-O-Phone couldn't be reached (${e.message}).`);
   }
 }
 
@@ -93,7 +93,7 @@ async function main([command, ...args]) {
     if (answer !== 'yes') { console.error(`Not run: ${answer}.`); return answer === 'no' ? 1 : 2; }
     return spawnSync(cmd[0], cmd.slice(1), { stdio: 'inherit', shell: process.platform === 'win32' }).status ?? 1;
   }
-  console.log('Usage: kerr ask "what you want to do" | kerr run -- <command> | kerr hook');
+  console.log('Usage: agent-o-phone ask "what you want to do" | agent-o-phone run -- <command> | agent-o-phone hook');
   return 64;
 }
 

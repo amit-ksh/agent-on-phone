@@ -3,7 +3,7 @@ import { config } from '../config.ts';
 import { PRO } from './plan.ts';
 
 /**
- * The few calls kerr makes to Paddle, which takes the payment, handles tax and keeps the card. kerr never sees a card
+ * The few calls Agent-O-Phone makes to Paddle, which takes the payment, handles tax and keeps the card. Agent-O-Phone never sees a card
  * number. The price is sent with each checkout, so nothing has to be set up in Paddle first.
  */
 export interface PaddleTransaction {
@@ -35,13 +35,13 @@ async function api<T>(method: 'GET' | 'POST', path: string, body?: unknown): Pro
 
 const live: PaddleApi = {
   createTransaction: ({ userId, customerId, trial }) => api('POST', '/transactions', {
-    // `kerr_user` is how we know whose it is, here and on the subscription it becomes.
-    custom_data: { kerr_user: userId }, ...(customerId ? { customer_id: customerId } : {}), currency_code: PRO.currency,
+    // `aop_user` is how we know whose it is, here and on the subscription it becomes.
+    custom_data: { aop_user: userId }, ...(customerId ? { customer_id: customerId } : {}), currency_code: PRO.currency,
     items: [{ quantity: 1, price: {
-      name: 'Pro, monthly', description: 'kerr Pro monthly', tax_mode: 'internal', // the price shown is all they pay
+      name: 'Pro, monthly', description: 'Agent-O-Phone Pro monthly', tax_mode: 'internal', // the price shown is all they pay
       unit_price: { amount: String(PRO.cents), currency_code: PRO.currency }, billing_cycle: { interval: 'month', frequency: 1 },
       ...(trial ? { trial_period: { interval: 'day', frequency: PRO.trialDays } } : {}), quantity: { minimum: 1, maximum: 1 },
-      product: { name: 'kerr Pro', description: 'An assistant that calls, writes and books for you, and asks first.', tax_category: 'standard' },
+      product: { name: 'Agent-O-Phone Pro', description: 'An assistant that calls, writes and books for you, and asks first.', tax_category: 'standard' },
     } }],
   }),
   transaction: (id) => api('GET', `/transactions/${id}`),

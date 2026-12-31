@@ -45,7 +45,7 @@ async function signIn(phone: string) {
   startSignIn(phone, 'message', async (_u, _p, c) => { code = c; });
   return confirmSignIn(phone, code).token;
 }
-const as = (token: string) => ({ cookie: `kerr_session=${token}` });
+const as = (token: string) => ({ cookie: `aop_session=${token}` });
 const turnOn = (token: string, d: object, again = false) => app.inject({ method: 'POST', url: '/api/push', headers: as(token), payload: { device: d, again } });
 const email = (extra = {}) => createApproval({ userId: OWNER_ID, summary: 'Nothing to see here', action: { type: 'send_email', payload: { to: ['priya@acme.example'], subject: 'Hi', body: 'Hello there' } }, expires_in: 6 * 3600, options: ['approve', 'edit', 'cancel'], ...extra } as never);
 
@@ -77,7 +77,7 @@ test('turning notifications on shows one at once, and only real push services ar
   assert.equal(sent.length, 4);
 });
 
-test('a new request is announced once, in kerr\'s own words', async () => {
+test('a new request is announced once, in Agent-O-Phone\'s own words', async () => {
   run('INSERT INTO push_devices (endpoint, user_id, p256dh, auth) VALUES (?,?,?,?)', 'https://fcm.googleapis.com/fcm/send/owner', OWNER_ID, 'k', 'a');
   const { agentId } = createAgentWithKey(OWNER_ID, 'Sly');
   await email({ agentId });
@@ -98,7 +98,7 @@ test('quiet hours hold notifications too', async () => {
   run('INSERT INTO push_devices (endpoint, user_id, p256dh, auth) VALUES (?,?,?,?)', 'https://fcm.googleapis.com/fcm/send/owner', OWNER_ID, 'k', 'a');
   const h = new Date().getUTCHours(), at = (n: number) => `${String((h + n + 24) % 24).padStart(2, '0')}:00`;
   run('UPDATE users SET quiet_hours_json = ? WHERE id = ?', JSON.stringify({ from: at(-1), to: at(3) }), OWNER_ID);
-  run('DELETE FROM kv WHERE key = ?', `wa-in:${OWNER_ID}`); // not writing with kerr right now
+  run('DELETE FROM kv WHERE key = ?', `wa-in:${OWNER_ID}`); // not writing with Agent-O-Phone right now
   const a = await email(); await reachOut(OWNER_ID); await settled();
   assert.equal(sent.length, 0); assert.equal(getApproval(a.id)!.status, 'pending');
   assert.equal(all("SELECT id FROM jobs WHERE kind = 'reach.ask' AND payload_json LIKE '%message%'").length, 1, 'asked when they end');
@@ -142,7 +142,7 @@ test('devices that are gone are forgotten, others are kept when a push service i
   assert.equal(one<{ n: number }>('SELECT COUNT(*) n FROM push_devices')!.n, 0);
 });
 
-/* ── What kerr is doing now ── */
+/* ── What Agent-O-Phone is doing now ── */
 
 test('the dashboard shows what a task is doing while it works, and stops when it is done', async () => {
   const t = createTask({ userId: OWNER_ID, prompt: 'Find a plumber in Pune', source: 'dashboard' });

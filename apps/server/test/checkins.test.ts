@@ -6,7 +6,7 @@ process.env.NODE_ENV = 'test';
 process.env.OWNER_PHONE_NUMBER = '+919820011111';
 process.env.TWILIO_ACCOUNT_SID = 'ACtest';
 process.env.TWILIO_PHONE_NUMBER = '+14155550199';
-process.env.PUBLIC_BASE_URL = 'https://kerr.invalid';
+process.env.PUBLIC_BASE_URL = 'https://agent-o-phone.invalid';
 process.env.LLM_FAST = 'script:any';
 process.env.LLM_SMART = 'script:any';
 
@@ -141,14 +141,14 @@ test('a call to someone that repeats is always planned as one, whatever the AI m
   for (const no of ['Call me every morning at 8', 'call the dentist and book a cleaning', 'Every morning send me the news']) assert.ok(!REGULAR_CALL.test(no), no);
 });
 
-test('kerr rings the user about it only if they said so', async () => {
+test('Agent-O-Phone rings the user about it only if they said so', async () => {
   answer = () => ASKED;
   const rings = async (more: string) => (await planGoal(`${REQUEST} ${more}`, user()))!.by_call;
   for (const yes of ['Call me if she does not pick up.', 'agar na uthaye to mujhe call karna', 'न उठाए तो मुझे फ़ोन करना', 'नहीं तो मुझे कॉल करो']) assert.equal(await rings(yes), true, yes);
   for (const no of ['', 'नानी को रोज़ फ़ोन करके पूछो']) assert.equal(await rings(no), false, no);
 });
 
-test('a number the user told kerr before is known', async () => {
+test('a number the user told Agent-O-Phone before is known', async () => {
   run("INSERT INTO records (id, user_id, kind, name, key, details_json, source) VALUES ('rec1', ?, 'person', 'Mum', 'mum', ?, 'user')", OWNER_ID, JSON.stringify({ phone: '98200 22222' }));
   answer = () => ({ ...ASKED, check_in: { ...ASKED.check_in, phone: null } });
   assert.equal((await planGoal('Call Mum every day at 9', user()))!.check_in!.to, MUM);
@@ -169,7 +169,7 @@ test('what a yes may cover: decent hours, real numbers, a month at most', async 
   assert.equal(describeCheckIn({ ...p, language: 'hi', until: '2027-01-25', days: ['sun'] }), `phone Mum at ${MUM}, every Sunday at 9:00 AM, until 25 January, in Hindi`);
   // An agent can't book them, and no edit gets around the rules.
   const action = { type: 'check_in_calls' as const, payload: p }, input = { userId: OWNER_ID, summary: 'x', action, expires_in: 3600, options: ['approve' as const] };
-  await assert.rejects(createApproval(input), /planned by kerr/);
+  await assert.rejects(createApproval(input), /planned by Agent-O-Phone/);
   await assert.rejects(createApproval({ ...input, prepared: true, action: { ...action, payload: { ...p, at: ['03:00'] } } }), /between/);
   await assert.rejects(applyEdit(waitingApprovals(OWNER_ID)[0]!.id, { ...action, payload: { ...p, until: '2030-01-01' } }), /30 days/);
 });
@@ -203,7 +203,7 @@ test('the first call only asks for their yes, and only the 1 key gives it', asyn
   await mum.hears('Hello? Yes, yes. Who is this?');
   await mum.hears('Yes');
   assert.equal(planOf(getGoal(g.id)!).check_in!.agreed_at, undefined);
-  assert.match(mum.said[0]!, /I'm kerr, Amit's AI assistant.*press 1/);
+  assert.match(mum.said[0]!, /I'm Agent-O-Phone, Amit's AI assistant.*press 1/);
   assert.match(mum.said.at(-1)!, /press 1 on your phone, so I know it's a real yes/);
   await mum.press('1');
   assert.ok(planOf(getGoal(g.id)!).check_in!.agreed_at);
@@ -220,7 +220,7 @@ test('the first call only asks for their yes, and only the 1 key gives it', asyn
   await theTimeComes(g.id);
   const again = pickUp();
   await wait();
-  assert.match((JSON.parse(getCall(lastCall().id)!.transcript_json) as { text: string }[])[0]!.text, /^Hello again! I'm kerr, Amit's AI assistant\. How are you today\?$/);
+  assert.match((JSON.parse(getCall(lastCall().id)!.transcript_json) as { text: string }[])[0]!.text, /^Hello again! I'm Agent-O-Phone, Amit's AI assistant\. How are you today\?$/);
   await again.hangUp();
 });
 
@@ -309,7 +309,7 @@ test('what was approved is what is called: changes need a new yes, and a tampere
   assert.equal(p.to, MUM);
 });
 
-test('a yes ends with its last day, and kerr asks in time to go on', async () => {
+test('a yes ends with its last day, and Agent-O-Phone asks in time to go on', async () => {
   const { g, a, p } = await setUp();
   await sayYes(a.id);
   const { exp } = JSON.parse(Buffer.from(getApproval(a.id)!.receipt!.split('.')[1]!, 'base64url').toString()) as { exp: number };

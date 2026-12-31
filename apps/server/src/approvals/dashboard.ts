@@ -46,7 +46,7 @@ export async function sendUnlockCode(userId: string, send: typeof codeToPhone = 
   const code = String(randomInt(0, 1_000_000)).padStart(6, '0');
   write(codeKey(userId), { hash: hashCode(userId, code), expires: t + CODE_TTL_MS, tries: 0, sent: [...sent, t] } satisfies Code);
   try {
-    await send(userId, `kerr dashboard code: ${code}. Enter it only in your own dashboard to approve there for 10 minutes. If you didn't ask for this, ignore it: nothing happens without it.`, code);
+    await send(userId, `Agent-O-Phone dashboard code: ${code}. Enter it only in your own dashboard to approve there for 10 minutes. If you didn't ask for this, ignore it: nothing happens without it.`, code);
   } catch {
     throw new ApiError(502, 'not_sent', 'The code couldn\'t be sent to your phone. Use "Call me now" instead.');
   }
@@ -98,7 +98,7 @@ export async function approveInDashboard(userId: string, id: string, hash: unkno
 export async function editInDashboard(userId: string, id: string, hash: unknown, fields: Record<string, unknown>) {
   const a = open(userId, id, hash);
   const action = effectiveAction(a);
-  if (action.type === 'order') throw new ApiError(422, 'invalid_edit', "An order can't be changed here. Say no, and ask kerr for a new one.");
+  if (action.type === 'order') throw new ApiError(422, 'invalid_edit', "An order can't be changed here. Say no, and ask Agent-O-Phone for a new one.");
   if (action.type === 'submit_form') {
     const values = new Map(Object.entries(fields).map(([k, v]) => [k, String(v)]));
     if ([...values.keys()].some((k) => !action.payload.fields.some((f) => f.key === k && !f.file))) throw new ApiError(422, 'invalid_edit', "That part of the form can't be changed here.");

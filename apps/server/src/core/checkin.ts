@@ -12,7 +12,7 @@ import type { User } from './users.ts';
 /**
  * Regular calls to someone the user cares about ("call Mum every day at 9 and ask if she took her medicine").
  *
- * This is the one thing in kerr where a single yes covers many actions, so what it covers is kept small and exact: one
+ * This is the one thing in Agent-O-Phone where a single yes covers many actions, so what it covers is kept small and exact: one
  * person, up to three times a day, the exact words, and never longer than 30 days. Everything here is checked when it is
  * planned, when it is changed, when it is approved and again before each call (goals/checkins.ts).
  */
@@ -28,7 +28,7 @@ export const CheckInPlan = z.object({
   to: z.string().optional(), city: z.string().max(80).optional(), zone: z.string().optional(),
   /** The user gave the times on their own clock. */
   mine: z.boolean().optional(),
-  /** The user said when it ends, so kerr doesn't offer to go on. */
+  /** The user said when it ends, so Agent-O-Phone doesn't offer to go on. */
   ends: z.boolean().optional(),
   approved: z.string().optional(),
   /** The version that waits for a yes. */
@@ -64,7 +64,7 @@ export function readPhone(said: string, user: Pick<User, 'phone'>): string | und
   return undefined;
 }
 
-/** Why kerr won't make these calls, in words for the user, or null if it may. */
+/** Why Agent-O-Phone won't make these calls, in words for the user, or null if it may. */
 export function checkInProblem(user: Pick<User, 'phone'>, p: CheckIn): string | null {
   const refused = numberProblem(p.to);
   if (refused) return refused;

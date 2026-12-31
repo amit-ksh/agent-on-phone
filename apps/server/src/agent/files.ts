@@ -10,7 +10,7 @@ export interface InboundFile { name: string; text: string; bytes?: Uint8Array; m
 export const MAX_FILE_BYTES = 5 * 1024 * 1024;
 const MIN_PDF_TEXT = 40; // less than this means a scan: it needs OCR
 
-/** Files kerr can read, by content type. Anything else is ignored. */
+/** Files Agent-O-Phone can read, by content type. Anything else is ignored. */
 const TYPES: Record<string, NonNullable<ParseHandleParams['extension']>> = {
   'application/pdf': 'pdf',
   'application/msword': 'doc',
@@ -35,14 +35,14 @@ function typeOf(name: string, contentType: string) {
 
 const MIME: Record<string, string> = { ...Object.fromEntries(Object.entries(TYPES).map(([mime, ext]) => [ext, mime])), txt: 'text/plain' };
 
-/** The type and a file name with the right ending, or null if it isn't a kind of file kerr handles. */
+/** The type and a file name with the right ending, or null if it isn't a kind of file Agent-O-Phone handles. */
 export function fileKind(name: string, contentType: string) {
   const ext = typeOf(name, contentType);
   return ext && { mime: MIME[ext] ?? 'application/octet-stream', name: /\.[a-z0-9]{2,5}$/i.test(name) ? name : `${name}.${ext}` };
 }
 
 /**
- * The text of a file the user sent, or null if kerr can't read it. PDFs with a text layer and plain text are read
+ * The text of a file the user sent, or null if Agent-O-Phone can't read it. PDFs with a text layer and plain text are read
  * here and never leave the server; scans, photos and Office files go to context.dev to be converted.
  */
 export async function readFileText(buf: Uint8Array, name: string, contentType: string): Promise<InboundFile | null> {

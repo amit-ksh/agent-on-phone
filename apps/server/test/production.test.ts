@@ -12,7 +12,7 @@ process.env.PADDLE_API_KEY = 'pdl_test';
 process.env.PADDLE_CLIENT_TOKEN = 'test_token';
 process.env.LLM_FAST = 'down:any';
 process.env.LLM_SMART = 'down:any';
-process.env.SUPPORT_EMAIL = 'help@kerr.example';
+process.env.SUPPORT_EMAIL = 'help@agent-o-phone.example';
 process.env.LEGAL_NAME = 'Test & Co';
 
 const { config } = await import('../src/config.ts');
@@ -60,7 +60,7 @@ async function signIn(phone: string) {
   let code = '';
   run("DELETE FROM kv WHERE key LIKE 'signin%'");
   startSignIn(phone, 'message', async (_u, _p, c) => { code = c; });
-  return `kerr_session=${confirmSignIn(phone, code).token}`;
+  return `aop_session=${confirmSignIn(phone, code).token}`;
 }
 const email = (userId: string, more = {}) => createApproval({ userId, summary: 'x', action: { type: 'send_email', payload: { to: ['x@y.example'], subject: 'Hello', body: 'Private words' } }, expires_in: 3600, options: ['approve', 'edit', 'cancel'], ...more } as never);
 
@@ -151,9 +151,9 @@ test('a person can take a copy of everything, and only of their own', async () =
   await fill('usr_eve', '+15550000011');
   person('usr_fay', '+15550000012');
   const mine = await app.inject({ url: '/api/account/export', headers: { cookie: await signIn('+15550000011') } });
-  assert.match(String(mine.headers['content-disposition']), /attachment; filename="kerr-/);
+  assert.match(String(mine.headers['content-disposition']), /attachment; filename="agent-o-phone-/);
   const copy = mine.json();
-  for (const part of ['what_kerr_knows', 'jobs', 'tasks', 'calls', 'recent_chat', 'emails', 'files', 'agents']) assert.match(JSON.stringify(copy[part]), new RegExp(SECRET), part);
+  for (const part of ['what_it_knows', 'jobs', 'tasks', 'calls', 'recent_chat', 'emails', 'files', 'agents']) assert.match(JSON.stringify(copy[part]), new RegExp(SECRET), part);
   assert.equal(copy.approvals[0].action.payload.body, 'Private words');
   assert.doesNotMatch(mine.body, /key_hash|token_hash|pah_live|sms_code/);
   const other = await app.inject({ url: '/api/account/export', headers: { cookie: await signIn('+15550000012') } });
@@ -176,7 +176,7 @@ test('deleting an account takes a code, ends the payments first, and leaves noth
   paddleDown = false;
   const r = await del(token);
   assert.equal(r.statusCode, 200, r.body);
-  assert.match(String(r.headers['set-cookie']), /kerr_session=;.*Max-Age=0/);
+  assert.match(String(r.headers['set-cookie']), /aop_session=;.*Max-Age=0/);
   assert.deepEqual(cancelled, ['sub_usr_gil']);
   assert.deepEqual(everywhere('usr_gil', ['audit_log', 'jobs']), []);
   assert.deepEqual(everywhere('+15550000013'), []);
@@ -213,9 +213,9 @@ test('old words are removed after the time people were told, recent ones stay', 
 });
 
 test('the daily copy opens as a database, and only old copies of its own are removed', async () => {
-  const dir = mkdtempSync(join(tmpdir(), 'kerr-backup-'));
+  const dir = mkdtempSync(join(tmpdir(), 'agent-o-phone-backup-'));
   try {
-    for (let i = 1; i <= BACKUPS + 1; i++) writeFileSync(join(dir, `kerr-2020-01-0${i}.db`), '');
+    for (let i = 1; i <= BACKUPS + 1; i++) writeFileSync(join(dir, `agent-o-phone-2020-01-0${i}.db`), '');
     writeFileSync(join(dir, 'before-my-change.db'), 'mine');
     const file = await backUp(dir);
     const copy = new DatabaseSync(file, { readOnly: true });
@@ -223,8 +223,8 @@ test('the daily copy opens as a database, and only old copies of its own are rem
     copy.close();
     const left = readdirSync(dir);
     assert.ok(left.includes('before-my-change.db'));
-    assert.equal(left.filter((f) => f.startsWith('kerr-')).length, BACKUPS);
-    assert.ok(!left.includes('kerr-2020-01-01.db') && !left.some((f) => f.endsWith('.part')));
+    assert.equal(left.filter((f) => f.startsWith('agent-o-phone-')).length, BACKUPS);
+    assert.ok(!left.includes('agent-o-phone-2020-01-01.db') && !left.some((f) => f.endsWith('.part')));
   } finally { rmSync(dir, { recursive: true, force: true }); }
 });
 
@@ -315,13 +315,13 @@ test('mail counts as yours only when your domain vouches for it', () => {
 
 test('privacy and terms say who runs this, safely written', async () => {
   const p = (await app.inject({ url: '/privacy' })).body, t = (await app.inject({ url: '/terms' })).body;
-  assert.match(p, /Test &amp; Co/); assert.match(p, /mailto:help@kerr\.example/);
+  assert.match(p, /Test &amp; Co/); assert.match(p, /mailto:help@agent-o-phone\.example/);
   assert.match(t, /\$12 a month, after 14 days free/);
 });
 
 test('a real server refuses unsafe settings and says what is half done', () => {
   const s = 'x'.repeat(64);
-  const good = { ...config, NODE_ENV: 'production', API_KEY_PEPPER: s, WEBHOOK_SIGNING_SECRET: s, PUBLIC_BASE_URL: 'https://kerr.example', TWILIO_ACCOUNT_SID: 'AC1', TWILIO_AUTH_TOKEN: 't', TWILIO_PHONE_NUMBER: '+1', DASHBOARD_TOKEN: undefined } as typeof config;
+  const good = { ...config, NODE_ENV: 'production', API_KEY_PEPPER: s, WEBHOOK_SIGNING_SECRET: s, PUBLIC_BASE_URL: 'https://agent-o-phone.example', TWILIO_ACCOUNT_SID: 'AC1', TWILIO_AUTH_TOKEN: 't', TWILIO_PHONE_NUMBER: '+1', DASHBOARD_TOKEN: undefined } as typeof config;
   assert.deepEqual(preflight(good).stop, []);
   assert.match(preflight(good).warn.join('\n'), /sandbox/);
   assert.equal(preflight({ ...good, API_KEY_PEPPER: 'dev-pepper', PUBLIC_BASE_URL: 'http://x', DASHBOARD_TOKEN: 'short' }).stop.length, 3);

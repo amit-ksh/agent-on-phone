@@ -6,7 +6,7 @@ import { data, keys, useAction, useRules, type Rules } from '../data/index.ts';
 
 const CURRENCIES = ['INR', 'USD', 'EUR', 'GBP', 'AED', 'SGD', 'AUD', 'CAD'];
 
-/** The user's own rules. Stricter saves at once; anything that gives kerr more freedom asks for a code from their phone. */
+/** The user's own rules. Stricter saves at once; anything that gives Agent-O-Phone more freedom asks for a code from their phone. */
 export function RulesCard() {
   const q = useRules();
   return <Card className="stack"><h2 className="h4">Your rules</h2><Load q={q} what="your rules" skeleton={<><Skeleton h={60} /><Skeleton h={60} /></>}>{(r) => <Editor key={JSON.stringify(r)} rules={r} />}</Load></Card>;
@@ -24,7 +24,7 @@ function Editor({ rules }: { rules: Rules }) {
     return r === 'saved';
   };
   const amount = Number(limit), badLimit = !limit.trim() || !(amount >= 0 && amount <= 1_000_000);
-  if (held) return <CodeForm action="Save rule" why="This gives kerr more freedom, so it needs a code." onDone={() => put(held)} onBack={() => { setHeld(null); setLimit(String(rules.limit)); }} />;
+  if (held) return <CodeForm action="Save rule" why="This gives Agent-O-Phone more freedom, so it needs a code." onDone={() => put(held)} onBack={() => { setHeld(null); setLimit(String(rules.limit)); }} />;
   return <>
     <form className="rules-limit" noValidate onSubmit={(e) => { e.preventDefault(); if (!badLimit) void put({ limit: amount }); }}>
       <Field label="Most that one order may cost" error={badLimit ? 'Enter an amount.' : undefined}><Input inputMode="decimal" value={limit} onChange={(e) => setLimit(e.target.value)} /></Field>
@@ -41,7 +41,7 @@ function Editor({ rules }: { rules: Rules }) {
         <li key={n} className="know-recipe"><span className="small" style={{ color: 'var(--ink)' }}>{n}</span><Button icon size="sm" variant="ghost" aria-label={`Remove the rule: ${n}`} onClick={() => void put({ never: rules.never.filter((x) => x !== n) })}><X /></Button></li>
       ))}</ul>}
       <form className="rules-never" onSubmit={async (e) => { e.preventDefault(); if (never.trim().length >= 3) await put({ never: [...rules.never, never.trim()] }); }}>
-        <Field label="New rule" hint="If it names an email address, website or phone number, kerr can't contact it at all. Other rules are instructions it follows."><Input value={never} onChange={(e) => setNever(e.target.value)} placeholder="Never email boss@acme.com" maxLength={200} /></Field>
+        <Field label="New rule" hint="If it names an email address, website or phone number, Agent-O-Phone can't contact it at all. Other rules are instructions it follows."><Input value={never} onChange={(e) => setNever(e.target.value)} placeholder="Never email boss@acme.com" maxLength={200} /></Field>
         <Button variant="secondary" type="submit" disabled={never.trim().length < 3} loading={save.isPending}>Add</Button>
       </form>
     </div>

@@ -86,7 +86,7 @@ test('"attach my resume" works as a change, only with the user\'s own files', as
   await assert.rejects(editByInstruction(a.id, 'attach it', 'whatsapp'));
 });
 
-test('a file sent on WhatsApp is kept and kerr asks what to do with it; email and SMS files are only read', async () => {
+test('a file sent on WhatsApp is kept and Agent-O-Phone asks what to do with it; email and SMS files are only read', async () => {
   const file = () => ({ name: 'contract.pdf', text: 'Terms', bytes: Buffer.from('contract'), mime: 'application/pdf' });
   assert.match((await handleUserMessage(OWNER_ID, '', [file()], 'whatsapp'))!, /^Saved "contract\.pdf"\. .*What should I do with it\?/);
   // Sent without a caption, WhatsApp passes the file's own name as the message.

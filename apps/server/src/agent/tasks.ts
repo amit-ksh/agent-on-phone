@@ -19,7 +19,7 @@ export function createTask(t: { userId: string; prompt: string; source: string; 
   return getTask(id)!;
 }
 
-/** Records something kerr did by itself, already finished (a reminder), so it shows up with the rest. */
+/** Records something Agent-O-Phone did by itself, already finished (a reminder), so it shows up with the rest. */
 export function logDone(t: { userId: string; prompt: string; spoken: string }): string {
   const id = newId('tsk');
   run("INSERT INTO tasks (id, user_id, source, prompt, status, result_json) VALUES (?,?,'goal',?,'done',?)", id, t.userId, t.prompt, JSON.stringify({ spoken: t.spoken }));

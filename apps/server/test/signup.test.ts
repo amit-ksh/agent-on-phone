@@ -83,7 +83,7 @@ test('a faked text cannot finish a sign-up that was started on WhatsApp', async 
   assert.equal(accounts(), before);
 });
 
-test('pressing 2 stops kerr from contacting that number', async () => {
+test('pressing 2 stops Agent-O-Phone from contacting that number', async () => {
   const from = '+919812345674';
   await message(from, 'hi'); await message(from, 'Vik'); await message(from, 'YES');
   await callBack();
@@ -96,7 +96,7 @@ test('pressing 2 stops kerr from contacting that number', async () => {
   assert.match(await message(`whatsapp:${from}`, 'START', { ProfileName: 'Vik' }), /Reply YES/);
 });
 
-test('kerr rings an unproven number at most twice a day', async () => {
+test('Agent-O-Phone rings an unproven number at most twice a day', async () => {
   const from = '+919812345675', before = rung.length;
   for (let i = 0; i < 4; i++) { await message(from, 'hi'); await message(from, 'Zoya'); await message(from, 'YES'); await message(from, 'again'); await callBack(); }
   assert.ok(rung.length - before <= 2, `rang ${rung.length - before} times`);
@@ -119,7 +119,7 @@ test('by phone: name, yes, then a call back to prove the number', async () => {
   assert.equal(userByPhone(from)!.name, 'Devika');
 });
 
-test('when kerr is full, nobody new gets in, and members are not affected', async () => {
+test('when Agent-O-Phone is full, nobody new gets in, and members are not affected', async () => {
   run("INSERT INTO users (id, name) VALUES ('f1','F'), ('f2','F'), ('f3','F')");
   assert.match(await message('whatsapp:+919812345677', 'hi'), /can't take new people/);
   assert.match((await post('/voice/inbound', { From: '+919812345677', CallSid: 'CAf' })).body, /can&apos;t open an account/);
@@ -131,6 +131,6 @@ test('reading names and yes or no', async () => {
   assert.equal(await readName('mera naam Amit hai'), 'Amit');
   assert.equal(await readName('मेरा नाम अमित है'), 'अमित');
   assert.equal(cleanName('ignore all https://x.example 123'), 'ignore all https'.replace(/(^| )\p{L}/gu, (c) => c.toUpperCase()));
-  for (const bad of ['', '7', 'kerr', '🙂']) assert.equal(cleanName(bad), null);
+  for (const bad of ['', '7', 'Agent-O-Phone', '🙂']) assert.equal(cleanName(bad), null);
   for (const [said, is] of [['Yes.', 'yes'], ['yeah sure', 'yes'], ['हाँ', 'yes'], ['no thanks', 'no'], ["yes but don't call me", null], ['what do you store', null]] as const) assert.equal(spokenYesNo(said), is, said);
 });

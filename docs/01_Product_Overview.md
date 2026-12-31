@@ -1,7 +1,7 @@
 # 01 · Product overview
 
 ## One line
-**kerr is a phone line for AI agents.** Give an agent a task by phone, hang up, and get a call back when the work is done or a decision is needed. Any other agent (Claude, ChatGPT, Zapier, a coding agent) can use it as the approval step before it sends, pays or deletes anything.
+**Agent-O-Phone is a phone line for AI agents.** Give an agent a task by phone, hang up, and get a call back when the work is done or a decision is needed. Any other agent (Claude, ChatGPT, Zapier, a coding agent) can use it as the approval step before it sends, pays or deletes anything.
 
 ## Problem
 - Agents stall waiting for approvals buried in an app or inbox nobody is looking at.

@@ -39,10 +39,10 @@ beforeEach(() => {
   for (const t of ['subscriptions', 'chat', 'jobs', 'tasks', 'calls']) run(`DELETE FROM ${t}`);
   run("DELETE FROM kv WHERE key LIKE 'checkout:%' OR key LIKE 'pay:%'");
   made = [];
-  txn = { id: TXN, status: 'draft', subscription_id: null, customer_id: null, custom_data: { kerr_user: 'usr_ann' }, billed_at: null, created_at: now(), currency_code: 'USD', details: { totals: { grand_total: '1200' } } };
-  sub = { id: SUB, status: 'trialing', customer_id: 'ctm_1', custom_data: { kerr_user: 'usr_ann' }, next_billed_at: '2027-01-10T00:00:00Z', scheduled_change: null };
+  txn = { id: TXN, status: 'draft', subscription_id: null, customer_id: null, custom_data: { aop_user: 'usr_ann' }, billed_at: null, created_at: now(), currency_code: 'USD', details: { totals: { grand_total: '1200' } } };
+  sub = { id: SUB, status: 'trialing', customer_id: 'ctm_1', custom_data: { aop_user: 'usr_ann' }, next_billed_at: '2027-01-10T00:00:00Z', scheduled_change: null };
   setPaddle({
-    createTransaction: async (o) => { made.push(o); return { ...txn, custom_data: { kerr_user: o.userId } } as never; }, transaction: async () => txn as never, subscription: async () => sub as never,
+    createTransaction: async (o) => { made.push(o); return { ...txn, custom_data: { aop_user: o.userId } } as never; }, transaction: async () => txn as never, subscription: async () => sub as never,
     payments: async () => [{ ...txn, status: 'completed', payments: [{ status: 'captured', method_details: { card: { type: 'visa', last4: '4242' } } }] }] as never, invoice: async () => 'https://invoice.example', portal: async () => 'https://portal.example', cancel: async () => {},
   });
 });
@@ -92,7 +92,7 @@ test("another product's subscription in the same Paddle account changes nothing"
 });
 
 test('asking for Pro is understood without AI, a question about something else is not taken for it', () => {
-  for (const s of ['upgrade', 'I would like to upgrade and pay for the Pro plan', 'Can I get Pro?', "I'd like to upgrade to kerr Pro please", 'yes, upgrade me now', 'my plan']) assert.ok(asksForPlan(s), s);
+  for (const s of ['upgrade', 'I would like to upgrade and pay for the Pro plan', 'Can I get Pro?', "I'd like to upgrade to Agent-O-Phone Pro please", 'yes, upgrade me now', 'my plan']) assert.ok(asksForPlan(s), s);
   for (const s of ['upgrade my flight', 'pay for the gym', 'my plan is to leave at six', 'get protein powder', 'buy a pro camera']) assert.ok(!asksForPlan(s), s);
 });
 
@@ -101,7 +101,7 @@ test('the plan sets how much one person can use', async () => {
   assert.throws(() => checkTasks('usr_ann'), /2 things in one day.*UPGRADE/);
   assert.throws(() => checkApps('usr_ann', 'notion', ['gmail', 'slack', 'github']), /connects 3 apps/);
   assert.doesNotThrow(() => checkApps('usr_ann', 'gmail', ['gmail', 'slack', 'github']));
-  // One Google account is one app to people, whatever parts of it kerr uses.
+  // One Google account is one app to people, whatever parts of it Agent-O-Phone uses.
   assert.doesNotThrow(() => checkApps('usr_ann', 'googledrive', ['gmail', 'googlecalendar', 'slack', 'github']));
   assert.doesNotThrow(() => checkApps('usr_ann', 'notion', ['gmail', 'googlecalendar', 'googledrive', 'slack']));
   assert.throws(() => checkApps('usr_ann', 'gmail', ['notion', 'slack', 'github']), /All of Google counts as one/);
@@ -125,7 +125,7 @@ test('invoices and the account page belong to the person who pays', async () => 
 
 test('Paddle webhooks must be signed and fresh', async () => {
   const app = await buildApp();
-  const body = JSON.stringify({ event_type: 'subscription.updated', data: { id: SUB, status: 'active', custom_data: { kerr_user: 'usr_ben' } } });
+  const body = JSON.stringify({ event_type: 'subscription.updated', data: { id: SUB, status: 'active', custom_data: { aop_user: 'usr_ben' } } });
   const sign = (ts: number, secret = 'whsec') => `ts=${ts};h1=${createHmac('sha256', secret).update(`${ts}:${body}`).digest('hex')}`;
   const t = Math.floor(Date.now() / 1000);
   const post = (sig: string) => app.inject({ method: 'POST', url: '/webhooks/paddle', headers: { 'content-type': 'application/json', 'paddle-signature': sig }, payload: body });

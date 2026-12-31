@@ -62,7 +62,7 @@ async function requireConnectedApp(userId: string, action: Action, taskId?: stri
   try {
     if (action.type === 'tool_call') return (await prepareToolCall(userId, action.payload)).meta.tags;
     if (action.type === 'send_email' && !(await connectedMailApp(userId))) {
-      throw new ApiError(409, 'app_not_connected', 'connect Gmail or Outlook so kerr can send from your own address');
+      throw new ApiError(409, 'app_not_connected', 'connect Gmail or Outlook so Agent-O-Phone can send from your own address');
     }
   } catch (e) {
     if (e instanceof ApiError && e.code === 'app_not_connected') {
@@ -79,9 +79,9 @@ async function requireConnectedApp(userId: string, action: Action, taskId?: stri
  * pass `inline` when the caller will execute it itself and wants the result in the same request.
  */
 export async function createApproval(input: CreateApprovalRequest & { userId: string; agentId?: string; taskId?: string; policy?: AgentPolicy; inline?: boolean; deferAsk?: boolean; /** The action was built by the server from the live page. */ prepared?: boolean }) {
-  if (input.action.type === 'submit_form' && !input.prepared) throw new ApiError(422, 'unsupported', 'forms are prepared by kerr: give it a task with the page address instead');
-  if (input.action.type === 'check_in_calls' && !input.prepared) throw new ApiError(422, 'unsupported', 'regular calls to someone are planned by kerr: give it a task instead');
-  if (input.action.type === 'order' && !input.prepared) throw new ApiError(422, 'unsupported', 'orders are prepared by kerr from the store itself: give it a task instead');
+  if (input.action.type === 'submit_form' && !input.prepared) throw new ApiError(422, 'unsupported', 'forms are prepared by Agent-O-Phone: give it a task with the page address instead');
+  if (input.action.type === 'check_in_calls' && !input.prepared) throw new ApiError(422, 'unsupported', 'regular calls to someone are planned by Agent-O-Phone: give it a task instead');
+  if (input.action.type === 'order' && !input.prepared) throw new ApiError(422, 'unsupported', 'orders are prepared by Agent-O-Phone from the store itself: give it a task instead');
   input = { ...input, action: withFiles(input.userId, input.action) };
   if (input.idempotency_key && input.agentId) {
     const dup = one<ApprovalRow>('SELECT * FROM approvals WHERE agent_id = ? AND idempotency_key = ?', input.agentId, input.idempotency_key);
@@ -165,7 +165,7 @@ export async function sendApprovalCode(id: string) {
   run('UPDATE approvals SET sms_code_hash = ?, sms_code_expires_at = ?, sms_code_attempts = 0 WHERE id = ?', codeHash(id + a.action_hash, code), new Date(Date.now() + 5 * 60_000).toISOString(), id);
   // On WhatsApp's template if it has been quiet for a day; otherwise a normal message, with email as the fallback.
   if (config.TWILIO_TEMPLATE_CODE && !whatsAppOpen(user.id)) { try { return await codeToPhone(user.id, code, code); } catch { /* use the normal way */ } }
-  await messageUser(user.id, `kerr code: ${code}. Read it to your assistant to approve. Never share it with anyone else.`, { subject: 'Your kerr code', usual: true });
+  await messageUser(user.id, `Agent-O-Phone code: ${code}. Read it to your assistant to approve. Never share it with anyone else.`, { subject: 'Your Agent-O-Phone code', usual: true });
 }
 
 export function checkSmsCode(id: string, code: string): 'ok' | 'wrong' | 'expired' | 'locked' {

@@ -23,7 +23,7 @@ export const pendingEmail = (userId: string) => one<{ email: string }>(`SELECT j
 
 const sendLink = async (to: string, url: string) => {
   if (!config.AGENTMAIL_API_KEY || !config.AGENTMAIL_OUTBOUND_INBOX_ID) throw new Error('email is not set up');
-  await agentmail().inboxes.messages.send(config.AGENTMAIL_OUTBOUND_INBOX_ID, { to: [to], subject: 'Confirm your email for kerr', text: `Open this link to use this address with your kerr account:\n${url}\n\nIt works for 24 hours. If you didn't ask for this, ignore this email.\n\n--\nkerr, your AI assistant` });
+  await agentmail().inboxes.messages.send(config.AGENTMAIL_OUTBOUND_INBOX_ID, { to: [to], subject: 'Confirm your email for Agent-O-Phone', text: `Open this link to use this address with your Agent-O-Phone account:\n${url}\n\nIt works for 24 hours. If you didn't ask for this, ignore this email.\n\n--\nAgent-O-Phone, your AI assistant` });
 };
 
 export async function changeEmail(userId: string, email: string, send = sendLink) {
@@ -41,14 +41,14 @@ export async function emailRoutes(app: FastifyInstance) {
   const gone = () => page('This link has expired', 'Add your email again in your dashboard to get a new one.');
   // Mail programs open links by themselves, so confirming takes a press of the button.
   app.get<{ Params: { token: string } }>('/e/:token', async (req, reply) => reply.type('text/html').send(pending(req.params.token)
-    ? page('Use this email with kerr?', 'Reports go here, and mail from this address counts as yours.', '<form method="post"><button style="margin-top:12px;padding:12px 20px;border:0;border-radius:999px;background:#24222c;color:#fff;font:inherit;cursor:pointer">Yes, use it</button></form>')
+    ? page('Use this email with Agent-O-Phone?', 'Reports go here, and mail from this address counts as yours.', '<form method="post"><button style="margin-top:12px;padding:12px 20px;border:0;border-radius:999px;background:#24222c;color:#fff;font:inherit;cursor:pointer">Yes, use it</button></form>')
     : gone()));
   app.post<{ Params: { token: string } }>('/e/:token', async (req, reply) => {
     reply.type('text/html');
     const p = pending(req.params.token);
     if (!p) return reply.code(410).send(gone());
     const other = userByEmail(p.email);
-    if (other && other.id !== p.userId) return reply.code(409).send(page('This email is in use', 'It belongs to another kerr account. Remove it there first.'));
+    if (other && other.id !== p.userId) return reply.code(409).send(page('This email is in use', 'It belongs to another Agent-O-Phone account. Remove it there first.'));
     run('DELETE FROM kv WHERE key = ?', key(req.params.token));
     run('UPDATE users SET email = ? WHERE id = ?', p.email, p.userId);
     audit({ userId: p.userId, event: 'email.confirmed', actor: 'user', channel: 'email' });

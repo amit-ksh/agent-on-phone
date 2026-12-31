@@ -10,7 +10,7 @@ import { clip, describeAction, emailTo, hasTemplate, messageText } from '../voic
 /**
  * Says what an action does in a sentence, for calls and messages alike. The user never hears or reads raw fields.
  *
- * Who and what (recipient, amount, app) comes from fixed templates. The rest is one sentence kerr writes from the
+ * Who and what (recipient, amount, app) comes from fixed templates. The rest is one sentence Agent-O-Phone writes from the
  * exact action. The requesting agent's own summary is never used: it could describe an action as something it isn't.
  */
 const cache = new Map<string, Promise<string | null>>();

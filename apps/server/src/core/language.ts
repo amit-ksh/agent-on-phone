@@ -6,7 +6,7 @@ import type { User } from './users.ts';
 /**
  * The user's own language, in messages and on calls.
  *
- * kerr thinks and writes in English; everything the user reads or hears is translated on the way out, in one place each
+ * Agent-O-Phone thinks and writes in English; everything the user reads or hears is translated on the way out, in one place each
  * (`messageUser` and the voice relay). Facts can't be changed by that: names in quotes, addresses, links, amounts and
  * the words to answer with are taken out first and put back exactly. If any go missing, the English text is used.
  */
@@ -57,14 +57,14 @@ export function noteLanguage(user: Pick<User, 'id' | 'language' | 'language_auto
 export const EXACT = '\u2063';
 
 /** Kept as they are: links, addresses, quoted text, file names, numbers and the words the user answers with. */
-const FIXED = /⟦\d+⟧|(?<=\bwith )[^\n"]{1,120}?(?= attached)|https?:\/\/\S+|[\w.+-]+@[\w-]+(?:\.[\w-]+)+|"[^"\n]{1,400}"|“[^”\n]{1,400}”|\b[\w()-]+\.(?:pdf|docx?|xlsx?|pptx?|txt|rtf|png|jpe?g|webp)\b|\bkerr\b|\b(?:YES|NO|SHOW|CHANGE|CALL ME|STOP|PAUSE|RESUME|STATUS|LATER)\b(?: \d+)?|\+?\d[\d ,.:/-]*\d|\d/g;
+const FIXED = /⟦\d+⟧|(?<=\bwith )[^\n"]{1,120}?(?= attached)|https?:\/\/\S+|[\w.+-]+@[\w-]+(?:\.[\w-]+)+|"[^"\n]{1,400}"|“[^”\n]{1,400}”|\b[\w()-]+\.(?:pdf|docx?|xlsx?|pptx?|txt|rtf|png|jpe?g|webp)\b|\bAgent-O-Phone\b|\b(?:YES|NO|SHOW|CHANGE|CALL ME|STOP|PAUSE|RESUME|STATUS|LATER)\b(?: \d+)?|\+?\d[\d ,.:/-]*\d|\d/g;
 
 /** On calls the user is told to say these exact words, and they are recognised without AI. */
 const SPOKEN_FIXED = new RegExp(`\\b(?:approve|edit|cancel)\\b|${FIXED.source}`, 'g');
 
 /**
  * The question a YES answers. A translation such as "Any problem with this?" would turn a yes into its opposite, so
- * these are written by hand where kerr is used most, and never left to the model there.
+ * these are written by hand where Agent-O-Phone is used most, and never left to the model there.
  */
 export const ASK_ONE = 'Should I do this?';
 const BY_HAND: Record<string, Record<string, string>> = {

@@ -25,7 +25,7 @@ setAppsProvider({
   connections: async () => [{ id: 'ca_gmail', toolkit: 'gmail', status: 'ACTIVE', created_at: null }], disconnect: async () => {},
 });
 
-/** A stand-in model: answers each kind of prompt kerr sends with a fixed, realistic reply. */
+/** A stand-in model: answers each kind of prompt Agent-O-Phone sends with a fixed, realistic reply. */
 let emailsDrafted = 0;
 const json = (o: unknown) => ({ text: JSON.stringify(o), toolCalls: [], stop: 'end' as const, provider: 'script', model: 'any', message: { role: 'assistant' as const, content: JSON.stringify(o) } });
 registerProvider({
@@ -34,7 +34,7 @@ registerProvider({
     const system = messages.find((m) => m.role === 'system')?.content ?? '';
     const user = [...messages].reverse().find((m) => m.role === 'user')?.content ?? '';
     if (system.startsWith('You route requests')) return json({ ongoing: /job/i.test(user) });
-    if (system.startsWith('You plan work for kerr')) return json({
+    if (system.startsWith('You plan work for Agent-O-Phone')) return json({
       is_goal: true, title: 'Find a backend job', cadence: 'daily',
       needs: [{ key: 'resume', question: 'Please send your resume.', file: true }, { key: 'roles', question: 'Which roles and locations?' }],
       apps: ['gmail'], each_run: 'Search new backend openings that match, draft a short tailored email to the hiring contact for each.', max_actions_per_run: 2,

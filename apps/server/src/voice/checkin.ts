@@ -28,7 +28,7 @@ const PATIENCE_MS = 14_000;
 
 const nameOf = (userId: string) => { const n = getUser(userId)?.name.trim(); return n && n !== 'there' ? n : 'someone you know'; };
 
-/** Everything kerr says that isn't written during the call. */
+/** Everything Agent-O-Phone says that isn't written during the call. */
 export function linesFor(p: CheckIn, caller: string, me: string) {
   const times = sayTimes({ at: p.at, days: p.days }); // on their own clock, so no zone
   const all = p.say.every((s) => s.trim().endsWith('?')) ? 'to ask' : 'to tell you';
@@ -92,7 +92,7 @@ const NO_CALLS = new RegExp([
 export const wantsNoCalls = (text: string) => NO_CALLS.test(text.replace(/[’]/g, "'").trim());
 const plainly = (text: string) => { const r = parseReply(plainNo(text, 1), 1); return r?.kind === 'decide' ? (r.no.length ? 'no' : 'yes') : null; };
 
-/** How kerr talks to someone it calls for the user. The demo uses the same (voice/demo.ts). */
+/** How Agent-O-Phone talks to someone it calls for the user. The demo uses the same (voice/demo.ts). */
 export const chatRules = (p: Pick<CheckIn, 'name' | 'say'>, caller: string, lang: string) => `You are an AI assistant on a phone call with "${p.name}", someone ${caller} cares about. ${caller} asked you to phone them. You already said that you are an AI and who you call for.
 This is a friendly little chat, not a form. You just asked how they are. What you still have to ask or tell them, in this order, is only this:
 ${p.say.map((s, i) => `${i + 1}. ${s}`).join('\n')}

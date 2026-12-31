@@ -10,13 +10,15 @@
 .ring-pulse { position: relative; display: inline-grid; border-radius: 50%; }
 .ring-pulse::after { animation-delay: 1.2s; }
 
-.logo { --logo-size: 28px; display: inline-flex; align-items: center; gap: calc(var(--logo-size) * 0.26); color: var(--ink); font-weight: 520; font-stretch: var(--wide); letter-spacing: -0.045em; font-size: calc(var(--logo-size) * 0.88); line-height: 1; white-space: nowrap; }
+.logo { --logo-size: 28px; display: inline-flex; white-space: nowrap; align-items: center; gap: calc(var(--logo-size) * 0.26); color: var(--ink); font-weight: 520; font-stretch: var(--wide); letter-spacing: -0.045em; font-size: calc(var(--logo-size) * 0.88); line-height: 1; white-space: nowrap; }
 .logo.on-brand { color: var(--on-brand); }
 .logo.stacked { flex-direction: column; gap: calc(var(--logo-size) * 0.1); font-size: calc(var(--logo-size) * 0.8); }
 .logo .logomark { margin: calc(var(--logo-size) * -0.08) 0; }
 .logo .logomark { flex: none; }
+/* The name is long, so the logo steps down on narrow phones. */
+@media (max-width: 380px) { .topnav .logo { zoom: 0.8; } }
 
-/* Logo mark: a Kerr black hole. Loading: light streaks orbit (frame dragging) and the lensed arc breathes. */
+/* Logo mark: a spinning black hole. Loading: light streaks orbit (frame dragging) and the lensed arc breathes. */
 .logomark { display: block; overflow: visible; }
 .logomark .lm-core, .logomark .lm-lens { transform-box: view-box; transform-origin: 32px 32px; }
 .logomark .lm-streak { stroke-dasharray: 2.5 9; opacity: 0; transition: opacity var(--t-base); }

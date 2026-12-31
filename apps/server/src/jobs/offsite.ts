@@ -15,11 +15,11 @@ import { config } from '../config.ts';
 export const offsiteOn = () => !!(config.BACKUP_S3_URL && config.BACKUP_S3_KEY && config.BACKUP_S3_SECRET && config.BACKUP_PASSWORD);
 
 const DAYS = ['sunday', 'monday', 'tuesday', 'wednesday', 'thursday', 'friday', 'saturday'];
-export const offsiteName = (d = new Date()) => `kerr-${DAYS[d.getUTCDay()]}.db.gz.enc`;
+export const offsiteName = (d = new Date()) => `agent-o-phone-${DAYS[d.getUTCDay()]}.db.gz.enc`;
 const at = (name: string) => `${config.BACKUP_S3_URL!.replace(/\/+$/, '')}/${name}`;
 const s3 = () => new AwsClient({ accessKeyId: config.BACKUP_S3_KEY!, secretAccessKey: config.BACKUP_S3_SECRET!, region: config.BACKUP_S3_REGION, service: 's3', retries: 3 });
 
-const MAGIC = Buffer.from('KERRBAK1'), SALT = 16, IV = 12, TAG = 16, HEAD = MAGIC.length + SALT + IV;
+const MAGIC = Buffer.from('AOPBACK1'), SALT = 16, IV = 12, TAG = 16, HEAD = MAGIC.length + SALT + IV;
 const lockKey = (password: string, salt: Buffer) => scryptSync(password, salt, 32);
 
 export async function lock(from: string, to: string, password: string) {
@@ -34,7 +34,7 @@ export async function unlockCopy(from: string, to: string, password: string) {
   const size = statSync(from).size, head = Buffer.alloc(HEAD), tag = Buffer.alloc(TAG);
   const f = await openFile(from);
   try { await f.read(head, 0, HEAD, 0); if (size > HEAD + TAG) await f.read(tag, 0, TAG, size - TAG); } finally { await f.close(); }
-  if (size <= HEAD + TAG || !head.subarray(0, MAGIC.length).equals(MAGIC)) throw new Error('This is not a kerr backup.');
+  if (size <= HEAD + TAG || !head.subarray(0, MAGIC.length).equals(MAGIC)) throw new Error('This is not an Agent-O-Phone backup.');
   const key = lockKey(password, head.subarray(MAGIC.length, MAGIC.length + SALT));
   const decipher = createDecipheriv('aes-256-gcm', key, head.subarray(MAGIC.length + SALT)).setAuthTag(tag);
   try { await pipeline(createReadStream(from, { start: HEAD, end: size - TAG - 1 }), decipher, createGunzip(), createWriteStream(to, { flags: 'wx' })); }
@@ -58,7 +58,7 @@ export async function sendOffsite(file: string) {
 /** The copies that are there, newest first. */
 export async function listOffsite(): Promise<Array<{ name: string; at: Date }>> {
   const found = await Promise.all(DAYS.map(async (d) => {
-    const name = `kerr-${d}.db.gz.enc`, res = await s3().fetch(at(name), { method: 'HEAD' });
+    const name = `agent-o-phone-${d}.db.gz.enc`, res = await s3().fetch(at(name), { method: 'HEAD' });
     if (!res.ok && res.status !== 404 && res.status !== 403) throw new Error(`The storage answered ${res.status}.`);
     return res.ok ? { name, at: new Date(res.headers.get('last-modified') ?? 0) } : res.status;
   }));

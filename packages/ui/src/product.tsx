@@ -51,7 +51,7 @@ const DEFAULT_SCRIPT: CallLine[] = [
   { who: 'me', text: 'Change 18 to 17, then send.' },
   { who: 'ai', text: 'Changed to 17%. Sending now. I\'ll text you the receipt.' },
 ];
-export function CallScene({ script = DEFAULT_SCRIPT, caller = 'kerr', loop = true, className, tone = 'dark' }: { script?: CallLine[]; caller?: string; loop?: boolean; className?: string; tone?: 'dark' | 'light' }) {
+export function CallScene({ script = DEFAULT_SCRIPT, caller = 'Agent-O-Phone', loop = true, className, tone = 'dark' }: { script?: CallLine[]; caller?: string; loop?: boolean; className?: string; tone?: 'dark' | 'light' }) {
   const ref = useRef<HTMLDivElement>(null);
   const inView = useInView(ref, { margin: '-80px' });
   const reduce = useReducedMotion();

@@ -10,7 +10,7 @@ import { messageUser } from '../notify/index.ts';
 import { bookReplyCheck, type GoalPlan, type GoalRow } from './index.ts';
 
 /**
- * "Sam hasn't answered in three days. Follow up?" After an email the user asked for, kerr books one look for an answer.
+ * "Sam hasn't answered in three days. Follow up?" After an email the user asked for, Agent-O-Phone books one look for an answer.
  * It is a job like any other, so the user is told about it, sees it and can stop it. It only checks whether something
  * came from that address; it doesn't read the mail.
  */
@@ -44,7 +44,7 @@ export async function checkReply(g: GoalRow, reply: NonNullable<GoalPlan['reply'
   const when = sayDay(today(zoneOf(getUser(g.user_id)!), new Date(sent))).replace(/ \d{4}$/, '');
   const text = `${to} hasn't answered your email "${subject}" from ${when}. Want me to write a short follow-up?`;
   logRun(g, text);
-  await messageUser(g.user_id, `kerr: ${text}`, { subject: `No answer yet: ${subject}`, buttons: [
+  await messageUser(g.user_id, `Agent-O-Phone: ${text}`, { subject: `No answer yet: ${subject}`, buttons: [
     { title: 'Write a follow-up', id: `say:Write a short, friendly follow-up to ${to} about "${subject.slice(0, 60)}". They haven't answered my email from ${when}.` },
     { title: 'No need', id: 'ok' },
   ] });

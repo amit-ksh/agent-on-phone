@@ -147,7 +147,7 @@
 .job-details p { white-space: pre-line; overflow-wrap: anywhere; }
 .job-answer-full { color: var(--ink); overflow-wrap: anywhere; }
 
-/* What kerr knows, and rules */
+/* What Agent-O-Phone knows, and rules */
 .know-grid { columns: 2 380px; column-gap: var(--s-4); }
 .know-grid > * { break-inside: avoid; margin-bottom: var(--s-4); }
 .know-head { display: flex; align-items: center; gap: var(--s-2); }

@@ -37,7 +37,7 @@ export function authenticateKey(header: string | undefined): AgentAuth | null {
 /** Pauses or resumes one agent. Its other limits stay as they are. */
 export const setAgentPaused = (userId: string, agentId: string, paused: boolean) =>
   run("UPDATE agents SET policy_json = json_set(policy_json, '$.paused', json(?)) WHERE id = ? AND user_id = ? AND status = 'active'", paused ? 'true' : 'false', agentId, userId).changes === 1;
-export const PAUSED = 'The user paused this agent. Stop, and tell them they can resume it in their kerr dashboard.';
+export const PAUSED = 'The user paused this agent. Stop, and tell them they can resume it in their Agent-O-Phone dashboard.';
 
 export function revokeAgent(userId: string, agentId: string): boolean {
   const t = new Date().toISOString();

@@ -21,18 +21,18 @@ export async function deliverResult(userId: string, taskId: string, deliver: str
   if (tellOnCall(userId, taskId, spoken)) return void taskEvent(taskId, 'note', 'Told you on the call');
   // Asked by email: the whole answer goes in the reply.
   if (deliver !== 'call' && whereAsked(taskId)?.by === 'email') {
-    const how = await messageUser(userId, `kerr: ${spoken}${details.trim() && details.trim() !== spoken.trim() ? `\n\n${details.trim()}` : ''}`.slice(0, 20_000), { taskId, subject: 'Your task is done' }).catch(() => 'none' as const);
+    const how = await messageUser(userId, `Agent-O-Phone: ${spoken}${details.trim() && details.trim() !== spoken.trim() ? `\n\n${details.trim()}` : ''}`.slice(0, 20_000), { taskId, subject: 'Your task is done' }).catch(() => 'none' as const);
     return void taskEvent(taskId, 'note', how === 'none' ? 'Result saved here' : `Result sent by ${how}`);
   }
-  const emailed = details.trim().length >= REPORT_MIN && await emailUser(userId, `kerr report: ${spoken.slice(0, 80)}`, `${spoken}\n\n${details}`).catch(() => false);
+  const emailed = details.trim().length >= REPORT_MIN && await emailUser(userId, `Agent-O-Phone report: ${spoken.slice(0, 80)}`, `${spoken}\n\n${details}`).catch(() => false);
   let how = '';
   if (deliver === 'call' && callMode(user) !== 'never' && user.phone_verified_at) {
     await placeCall({ userId, purpose: 'report', taskId }).then(() => { how = 'call'; }, (e) => taskEvent(taskId, 'note', `Couldn't call you: ${(e as Error).message}`));
   }
   if (!how) {
-    const sent = await messageUser(userId, `kerr: ${spoken}${emailed ? ' The full report is in your email.' : ''}`.slice(0, 600), { taskId, subject: 'Your task is done' }).catch(() => 'none' as const);
+    const sent = await messageUser(userId, `Agent-O-Phone: ${spoken}${emailed ? ' The full report is in your email.' : ''}`.slice(0, 600), { taskId, subject: 'Your task is done' }).catch(() => 'none' as const);
     if (sent !== 'none') how = sent;
-    // Asked in the chat a moment ago, and now they are on the phone with kerr.
+    // Asked in the chat a moment ago, and now they are on the phone with Agent-O-Phone.
     if (Date.parse(getTask(taskId)?.created_at ?? '') > Date.now() - 20 * 60_000) mentionOnCall(userId, spoken);
   }
   const used = [how, emailed && how !== 'email' ? 'email' : ''].filter(Boolean);
@@ -56,7 +56,7 @@ async function taskBroke(taskId: string, why: string) {
   const short = asked.length > 80 ? `${asked.slice(0, 80)}…` : asked;
   // The button sends the same words again. Its id has a limit, and a file or a longer text wouldn't fit in it.
   const again = !attached && asked.length <= 190 && FROM_A_PERSON.includes(t.source) ? [{ title: 'Try again', id: `say:${asked}` }] : [];
-  await messageUser(t.user_id, `kerr: Something went wrong on my side with "${short}", so I stopped. Please send it again in a few minutes.`, { taskId, subject: "I couldn't finish that", buttons: again }).catch(() => {});
+  await messageUser(t.user_id, `Agent-O-Phone: Something went wrong on my side with "${short}", so I stopped. Please send it again in a few minutes.`, { taskId, subject: "I couldn't finish that", buttons: again }).catch(() => {});
 }
 
 export function registerJobHandlers() {
@@ -74,10 +74,10 @@ export function registerJobHandlers() {
   /** Still working after a few seconds: say so once. Anything quicker already sent its result or its question. */
   registerJob('task.ack', async ({ taskId }) => {
     const t = getTask(taskId);
-    if (t && ['queued', 'running'].includes(t.status)) await messageUser(t.user_id, whereAsked(taskId)?.by === 'email' ? "kerr: I'm on it. I'll reply here when it's done." : "kerr: I'm on it. I'll message you when it's done.", { taskId, subject: "I'm on it" });
+    if (t && ['queued', 'running'].includes(t.status)) await messageUser(t.user_id, whereAsked(taskId)?.by === 'email' ? "Agent-O-Phone: I'm on it. I'll reply here when it's done." : "Agent-O-Phone: I'm on it. I'll message you when it's done.", { taskId, subject: "I'm on it" });
   });
 
-  /** "Call me back": from a call kerr placed, the user's own things can be said aloud, and what waits for a yes can get one. */
+  /** "Call me back": from a call Agent-O-Phone placed, the user's own things can be said aloud, and what waits for a yes can get one. */
   registerJob('call.back', async ({ userId, waiting }) => { if (!(waiting && await ring(userId, true))) await placeCall({ userId, purpose: 'intake' }); });
 
   registerJob('task.resume', async ({ taskId, approvalId }) => {
@@ -105,7 +105,7 @@ export function registerJobHandlers() {
   registerJob('report.message', async ({ taskId }) => {
     const t = getTask(taskId);
     const spoken = t?.result_json ? (JSON.parse(t.result_json) as { spoken?: string }).spoken : undefined;
-    if (t && spoken) await messageUser(t.user_id, `kerr: ${spoken}`.slice(0, 600), { subject: 'Your task is done' });
+    if (t && spoken) await messageUser(t.user_id, `Agent-O-Phone: ${spoken}`.slice(0, 600), { subject: 'Your task is done' });
   });
 
   registerJob('approval.expire', async ({ approvalId }) => expireIfDue(approvalId));

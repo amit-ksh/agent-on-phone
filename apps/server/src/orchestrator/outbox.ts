@@ -25,6 +25,6 @@ export function registerOutboxJobs() {
     // Marked first: a repeated result is worse than one that's only in the dashboard.
     for (const r of rows) run('UPDATE outbox SET sent_at = ? WHERE id = ?', now(), r.id);
     if (rows.length === 12) enqueueOnce('reach.tell', { userId }, { delaySeconds: 5 });
-    await messageUser(userId, `kerr:${rows.length > 1 ? '\n' : ' '}${rows.map((r) => r.text).join('\n')}`.slice(0, 1500), { subject: rows.length > 1 ? 'What I did' : rows[0]!.text.slice(0, 80) });
+    await messageUser(userId, `Agent-O-Phone:${rows.length > 1 ? '\n' : ' '}${rows.map((r) => r.text).join('\n')}`.slice(0, 1500), { subject: rows.length > 1 ? 'What I did' : rows[0]!.text.slice(0, 80) });
   });
 }

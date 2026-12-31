@@ -47,7 +47,7 @@ export const SubmitFormPayload = z.strictObject({
   fields: z.array(FormField).min(1).max(80),
 });
 
-/** kerr phones a business for the user, and may only say what is written here. */
+/** Agent-O-Phone phones a business for the user, and may only say what is written here. */
 export const PhoneCallPayload = z.strictObject({
   to: z.string().regex(/^\+[1-9]\d{6,14}$/, 'a phone number like +14155550123'),
   name: z.string().min(1).max(120),
@@ -56,7 +56,7 @@ export const PhoneCallPayload = z.strictObject({
 });
 
 /**
- * kerr phones someone the user cares about again and again, to ask or tell them a few exact things. One yes covers this
+ * Agent-O-Phone phones someone the user cares about again and again, to ask or tell them a few exact things. One yes covers this
  * person, these times and these words until the last day, and nothing else.
  */
 export const CheckInPayload = z.strictObject({

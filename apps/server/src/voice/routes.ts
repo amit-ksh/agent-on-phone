@@ -26,7 +26,7 @@ function verified(req: TwilioReq) {
   return validTwilioSignature(req.headers['x-twilio-signature'] as string | undefined, req.url, req.body ?? {});
 }
 
-/** An unanswered call becomes a message; kerr doesn't keep ringing. */
+/** An unanswered call becomes a message; Agent-O-Phone doesn't keep ringing. */
 function missed(call: CallRow, why: string) {
   if (call.purpose === 'business') return void finishBusinessCall(call.id, why);
   if (call.purpose === 'check_in') return void finishCheckIn(call.id, why);
@@ -57,18 +57,18 @@ const inTheirs = (user: User, text: string) => localize(text, callLanguage(user)
 
 /** Someone without an account called: they can get one on this call (voice/signup.ts). */
 async function strangerCalls(phone: string, callSid?: string): Promise<string> {
-  if (signupOf(phone)?.step === 'blocked') return sayTwiml("Hi, it's kerr, the AI assistant. This number asked me not to contact it. If you've changed your mind, send me START on WhatsApp. Goodbye!");
+  if (signupOf(phone)?.step === 'blocked') return sayTwiml("Hi, it's Agent-O-Phone, the AI assistant. This number asked me not to contact it. If you've changed your mind, send me START on WhatsApp. Goodbye!");
   const back = returnCall(phone);
   if (back) return sayTwiml(await localize(back.text, callLanguage(back), { spoken: true, timeoutMs: 4000 }), callCode({ ...back, phone }));
   if (!beginSignup(phone, 'voice')) {
-    // No account for this number, but anyone may hear what kerr does (voice/demo.ts).
+    // No account for this number, but anyone may hear what Agent-O-Phone does (voice/demo.ts).
     if (!demoLeft(phone)) return sayTwiml(greeting.stranger);
     const only = recordCall({ direction: 'inbound', purpose: 'signup', callSid });
-    return conversationRelayTwiml({ greeting: demoGreeting, assistant: 'kerr', code: callCode({ language: 'en', phone }), params: { pass: issueRelayPass(only) } });
+    return conversationRelayTwiml({ greeting: demoGreeting, assistant: 'Agent-O-Phone', code: callCode({ language: 'en', phone }), params: { pass: issueRelayPass(only) } });
   }
   const callId = recordCall({ direction: 'inbound', purpose: 'signup', callSid });
   saveSignup(phone, { call_id: callId });
-  return conversationRelayTwiml({ greeting: signupGreeting, assistant: 'kerr', code: callCode({ language: 'en', phone }), params: { pass: issueRelayPass(callId) } });
+  return conversationRelayTwiml({ greeting: signupGreeting, assistant: 'Agent-O-Phone', code: callCode({ language: 'en', phone }), params: { pass: issueRelayPass(callId) } });
 }
 
 export async function voiceRoutes(app: FastifyInstance) {
@@ -100,10 +100,10 @@ export async function voiceRoutes(app: FastifyInstance) {
       missed(call, 'voicemail');
       return xml(reply, ['business', 'check_in'].includes(call.purpose) ? '<?xml version="1.0" encoding="UTF-8"?><Response><Hangup/></Response>' : sayTwiml(greeting.voicemail));
     }
-    if (call.purpose === 'business') return xml(reply, conversationRelayTwiml({ greeting: greetingFor(call), assistant: 'kerr', params: { pass: issueRelayPass(call.id) } }));
+    if (call.purpose === 'business') return xml(reply, conversationRelayTwiml({ greeting: greetingFor(call), assistant: 'Agent-O-Phone', params: { pass: issueRelayPass(call.id) } }));
     if (call.purpose === 'check_in') {
       const hello = await checkInGreeting(call);
-      return xml(reply, hello ? conversationRelayTwiml({ ...hello, assistant: 'kerr', params: { pass: issueRelayPass(call.id) } }) : sayTwiml('Goodbye.'));
+      return xml(reply, hello ? conversationRelayTwiml({ ...hello, assistant: 'Agent-O-Phone', params: { pass: issueRelayPass(call.id) } }) : sayTwiml('Goodbye.'));
     }
     const user = getUser(call.user_id!)!, first = greetingFor(call);
     appendTranscript(call.id, 'assistant', first);
@@ -116,7 +116,7 @@ export async function voiceRoutes(app: FastifyInstance) {
     const call = getCall(req.query.call ?? '');
     if (!call || signupOnCall(call.id)?.step !== 'verify') return xml(reply, sayTwiml('Goodbye.'));
     updateCall(call.id, { status: 'answered' });
-    return xml(reply, askKeyTwiml('Hi, it\'s kerr, the AI assistant. Someone just asked me to set up an account for this number. If that was you, press 1. If not, press 2, and I won\'t bother you again.', `/voice/signup/key?call=${call.id}`, 'Nothing was set up. Goodbye.'));
+    return xml(reply, askKeyTwiml('Hi, it\'s Agent-O-Phone, the AI assistant. Someone just asked me to set up an account for this number. If that was you, press 1. If not, press 2, and I won\'t bother you again.', `/voice/signup/key?call=${call.id}`, 'Nothing was set up. Goodbye.'));
   });
   app.post('/voice/signup/key', async (req: TwilioReq, reply) => {
     if (!verified(req)) return reply.code(403).send('bad signature');
@@ -156,12 +156,12 @@ export async function voiceRoutes(app: FastifyInstance) {
       console.error(`[voice] relay failed (${req.body.ErrorCode ?? 'no code'})${first ? '; continuing in English' : ''}`);
       if (first) return xml(reply, conversationRelayTwiml({ plain: true, greeting: (call.purpose === 'check_in' && (await checkInGreeting(call, true))?.greeting) || greetingFor(call), assistant: getUser(call.user_id!)!.assistant_name, params: { pass: issueRelayPass(call.id) } }));
     }
-    // The call ends here. Twilio's own report may come later or never, and until then kerr would think they are still talking and not ring.
+    // The call ends here. Twilio's own report may come later or never, and until then Agent-O-Phone would think they are still talking and not ring.
     if (call && !over.includes(call.status)) updateCall(call.id, { status: 'completed' });
     return xml(reply, '<?xml version="1.0" encoding="UTF-8"?><Response><Hangup/></Response>');
   });
 
-  /** Delivery reports for messages kerr sent. Twilio accepts a message first and may only fail it a moment later. */
+  /** Delivery reports for messages Agent-O-Phone sent. Twilio accepts a message first and may only fail it a moment later. */
   app.post('/sms/status', async (req: TwilioReq, reply) => {
     if (!verified(req)) return reply.code(403).send('bad signature');
     if (['failed', 'undelivered'].includes(req.body.MessageStatus ?? '')) await messageFailed(req.query.user ?? '', req.body.MessageSid ?? '');

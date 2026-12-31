@@ -1,6 +1,6 @@
 /**
- * Which app to ask someone to connect. Nobody should have to collect accounts, or pay for one, to use kerr. In order:
- * what kerr does itself (lists, notes, reminders), an app that is already connected and does the same job, the app they
+ * Which app to ask someone to connect. Nobody should have to collect accounts, or pay for one, to use Agent-O-Phone. In order:
+ * what Agent-O-Phone does itself (lists, notes, reminders), an app that is already connected and does the same job, the app they
  * named, and else a free one they most likely have. If that can't be told, they get both and tap the one they use.
  */
 import type { User } from '../core/users.ts';
@@ -15,8 +15,8 @@ const INSTEAD: Record<string, string[]> = {
 };
 /** A video call or a booking only needs a calendar: its events come with a meeting link. */
 const NEEDS_ONLY: Record<string, string> = { zoom: 'googlecalendar', calendly: 'googlecalendar' };
-/** kerr keeps these itself, so an app is only for someone who says they use it. */
-const KERR_DOES = ['todoist', 'trello', 'notion'];
+/** Agent-O-Phone keeps these itself, so an app is only for someone who says they use it. */
+const BUILT_IN = ['todoist', 'trello', 'notion'];
 const ABOUT_TIME = /\b(calendar|meeting|event|appointment|schedule|free (slot|time)|busy)\b/i;
 
 /** What each is for, as said in the message with the link. All of these are free. */
@@ -34,7 +34,7 @@ export const isNamed = (app: string, text: string) => (WORDS[app] ?? new RegExp(
 export const appsNamed = (text: string) => APP_CATALOGUE.filter((a) => isNamed(a.toolkit, text)).map((a) => a.toolkit);
 
 const isGoogle = (app: string) => app === 'gmail' || app.startsWith('google');
-/** Whose account they most likely have, from what they connected, their address, or what they told kerr. */
+/** Whose account they most likely have, from what they connected, their address, or what they told Agent-O-Phone. */
 function accountOf(user: User, connected: string[]): 'google' | 'microsoft' | undefined {
   const pick = (google: boolean, microsoft: boolean) => (google === microsoft ? undefined : google ? 'google' as const : 'microsoft' as const);
   const domain = user.email?.split('@')[1]?.toLowerCase() ?? '';
@@ -53,7 +53,7 @@ export function chooseApp(user: User, app: string, o: { connected: string[]; sai
   const need = NEEDS_ONLY[app] ?? (app === 'outlook' ? (ABOUT_TIME.test(said) ? 'googlecalendar' : 'gmail') : app);
   const has = [need, ...(INSTEAD[need] ?? [])].find((a) => connected.includes(a));
   if (has) return { use: has };
-  if (KERR_DOES.includes(app)) return { own: true };
+  if (BUILT_IN.includes(app)) return { own: true };
   if (need !== 'gmail' && need !== 'googlecalendar') return { ask: [need] };
   const account = accountOf(user, connected);
   return { ask: account === 'google' ? [need] : account === 'microsoft' ? ['outlook'] : [need, 'outlook'] };
@@ -65,7 +65,7 @@ export const appNames = (apps: string[]) => apps.map(appName).join(' or ');
 /** The other app that would do as well, for "Use Outlook instead? Just tell me." */
 export const otherFor = (app: string) => (app === 'gmail' || app === 'googlecalendar' ? 'outlook' : app === 'outlook' ? 'gmail' : undefined);
 
-/** At most two worth connecting, for the dashboard. Nothing once email and calendar work: more is never needed to use kerr. */
+/** At most two worth connecting, for the dashboard. Nothing once email and calendar work: more is never needed to use Agent-O-Phone. */
 export function suggestApps(user: User, connected: string[]): { toolkit: string; why: string }[] {
   const mail = chooseApp(user, 'gmail', { connected }).ask, calendar = chooseApp(user, 'googlecalendar', { connected }).ask;
   if (mail && mail.length > 1) return mail.map((toolkit) => ({ toolkit, why: `If you use ${appName(toolkit)}. Free` }));

@@ -8,7 +8,7 @@ import { billingOn, isPro, PLANS, planOf, upgradeHint } from '../billing/plan.ts
 const dayAgo = () => new Date(Date.now() - 24 * 3600_000).toISOString();
 const count = (sql: string, ...p: unknown[]) => one<{ n: number }>(sql, ...p)!.n;
 
-/** Throws when a user has given kerr as many tasks as fit in a day. Runs of their own planned jobs don't count. */
+/** Throws when a user has given Agent-O-Phone as many tasks as fit in a day. Runs of their own planned jobs don't count. */
 export function checkTasks(userId: string) {
   if (userId === OWNER_ID) return;
   const most = config.USER_DAILY_TASKS * planOf(userId).more;
@@ -16,7 +16,7 @@ export function checkTasks(userId: string) {
     throw new ApiError(429, 'daily_limit', `That's ${most} things in one day, which is the most I can do for you now. Ask me again tomorrow.${upgradeHint(userId)}`);
   }
 }
-/** Calls kerr makes to someone else for the user. They have limits of their own and aren't calls to the user. */
+/** Calls Agent-O-Phone makes to someone else for the user. They have limits of their own and aren't calls to the user. */
 export const TO_OTHERS = "purpose IN ('business','check_in')";
 const CALLS = `SELECT COUNT(*) n FROM calls WHERE user_id = ? AND direction = 'outbound' AND NOT ${TO_OTHERS} AND created_at > ?`;
 const MONTH_MS = 30 * 24 * 3600_000;
@@ -24,7 +24,7 @@ const MONTH_MS = 30 * 24 * 3600_000;
 export const callsLeft = (userId: string) => userId === OWNER_ID || (count(CALLS, userId, dayAgo()) < config.USER_DAILY_CALLS * (isPro(userId) ? 2 : 1)
   && (!billingOn() || count(CALLS, userId, new Date(Date.now() - MONTH_MS).toISOString()) < planOf(userId).calls));
 
-/** How many people kerr phones regularly for one user (goals/checkins.ts). */
+/** How many people Agent-O-Phone phones regularly for one user (goals/checkins.ts). */
 export const peopleToCall = (userId: string) => (userId === OWNER_ID || !billingOn() ? PLANS.pro.people : planOf(userId).people);
 
 /** Gmail, Calendar, Drive and the rest of Google are one account to people, so they count as one app. */

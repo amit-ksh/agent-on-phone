@@ -146,7 +146,7 @@
 .footer-links a { opacity: 0.86; transition: opacity var(--t-base); }
 .footer-links a:hover { opacity: 1; text-decoration: underline; text-underline-offset: 3px; }
 .footer-base { display: flex; justify-content: space-between; align-items: center; gap: var(--s-4); margin-top: clamp(120px, 16vw, 220px); padding-top: var(--s-5); border-top: 1px solid var(--glass-line); font-size: 12px; flex-wrap: wrap; }
-.footer-word { position: absolute; left: -1vw; bottom: -0.22em; z-index: -1; font-size: clamp(140px, 24vw, 380px); line-height: 1; font-stretch: var(--wide); font-weight: 300; letter-spacing: -0.06em; color: var(--glass); pointer-events: none; user-select: none; }
+.footer-word { position: absolute; left: -1vw; bottom: -0.22em; z-index: -1; font-size: clamp(40px, 12vw, 216px); line-height: 1; white-space: nowrap; font-stretch: var(--wide); font-weight: 300; letter-spacing: -0.06em; color: var(--glass); pointer-events: none; user-select: none; }
 
 /* ── Responsive ───────────────────────────────────── */
 @media (max-width: 1024px) {

@@ -37,7 +37,7 @@ test('only the checked lookups can run; treg tools that act on websites are refu
   assert.ok(Object.keys(LOOKUPS).every((id) => !/agent|people|linkedin\.user|email|phone/.test(id)));
 });
 
-test('kerr fixes the engine, drops undeclared inputs and asks for what is missing', async () => {
+test('Agent-O-Phone fixes the engine, drops undeclared inputs and asks for what is missing', async () => {
   const r = await flight({ engine: 'google_ads', api_key: 'x' });
   assert.deepEqual(r.result, { best_flights: [{ price: 210 }] });
   const { url, init } = calls[0]!;

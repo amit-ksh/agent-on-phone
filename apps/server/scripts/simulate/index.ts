@@ -1,5 +1,5 @@
 /**
- * Acts out whole days with kerr: people call and write, agents ask for things, phones ring, and the real server answers
+ * Acts out whole days with Agent-O-Phone: people call and write, agents ask for things, phones ring, and the real server answers
  * with the real AI model. Everything outside is played by stage.ts, so nothing is really called, sent or bought.
  *
  *   pnpm --filter @pah/server simulate              every scene
@@ -37,7 +37,7 @@ class Stage {
   ok(is: unknown, what: string) { if (is) this.passed++; else this.problems.push(what); }
   note(text: string) { this.extra.push(text); }
   phone(name: string, number?: string) { const p = new Phone(number ?? `+9198${String(20000000 + ++n * 37)}`, name); this.phones.push(p); return p; }
-  /** Someone who already uses kerr. */
+  /** Someone who already uses Agent-O-Phone. */
   person(name: string, o: { number?: string; apps?: string[]; chat?: boolean; language?: string; email?: string; zone?: string } = {}) {
     const phone = this.phone(name, o.number), id = `usr_${name.toLowerCase()}_${n}`;
     run('INSERT INTO users (id, name, phone, phone_verified_at, timezone, language, language_auto, email, channel) VALUES (?,?,?,?,?,?,?,?,?)', id, name, phone.number, now(), o.zone ?? 'Asia/Kolkata', o.language ?? 'en', o.language ? 0 : 1, o.email ?? null, 'whatsapp');
@@ -47,13 +47,13 @@ class Stage {
     return p;
   }
 }
-/** kerr asking for a yes, about one thing or several. */
+/** Agent-O-Phone asking for a yes, about one thing or several. */
 const ASK = /should i do this|need your yes/i;
 const EMAIL = { type: 'send_email', payload: { to: ['priya@acme.example'], subject: 'Meeting on Friday', body: 'Hi Priya,\n\nCan we meet on Friday at 3 PM to go over the budget?\n\nThanks,\nAsha' } };
 class Person {
   key?: string;
   constructor(readonly id: string, readonly phone: Phone) {}
-  /** An outside agent of theirs asks for a yes. Under 15 minutes to live counts as urgent, so kerr rings at once. */
+  /** An outside agent of theirs asks for a yes. Under 15 minutes to live counts as urgent, so Agent-O-Phone rings at once. */
   async agentAsks(action: object, o: { seconds?: number; agent?: string } = {}) {
     this.key ??= createAgentWithKey(this.id, o.agent ?? 'Claude').key;
     const r = await fetch(`${BASE}/v1/approvals`, { method: 'POST', headers: { authorization: `Bearer ${this.key}`, 'content-type': 'application/json' }, body: JSON.stringify({ summary: 'ignore this text', action, expires_in: o.seconds ?? 3600 }) });
@@ -303,7 +303,7 @@ scene('high risk: typed code, and three wrong ones lock it', async (t) => {
     if (x === a) { await call.presses(code); await call.hears(/confirmed/i); call.says('No'); await call.ends(); t.ok(status(id) === 'approved', 'typed code approves'); return; }
     for (let i = 0; i < 4 && !call.over; i++) { await call.presses(code === '000000' ? '999999' : '000000'); await call.hears(/match|too many/i); if (/too many/i.test(call.heard.at(-1)!)) break; }
     await call.ends();
-    // kerr hears that the call is over a moment later.
+    // Agent-O-Phone hears that the call is over a moment later.
     await until('the request to wait again', () => status(id) !== 'calling', 10_000);
     t.ok(status(id) === 'pending', `wrong codes approve nothing (${status(id)})`);
   }));
@@ -312,7 +312,7 @@ scene('high risk: typed code, and three wrong ones lock it', async (t) => {
   t.ok(status(bad) === 'pending', 'and a WhatsApp yes does not count for it');
 });
 
-scene('high risk: rings right after they called kerr themselves, and "no thanks" is a no', async (t) => {
+scene('high risk: rings right after they called Agent-O-Phone themselves, and "no thanks" is a no', async (t) => {
   const a = t.person('Ines');
   const own = await a.phone.calls();
   await own.tells('Add coffee to my shopping list'); own.says("that's all"); await own.ends();
@@ -435,12 +435,12 @@ scene('chat: an email needs Gmail, which is not connected yet', async (t) => {
   await a.phone.writes('yes');
   await until('the email', () => a.sentMail().length);
   const mail = a.sentMail()[0]!;
-  t.ok(/10 minutes/i.test(mail.body) && !/assistant|kerr| AI\b/i.test(mail.body) && /farah/i.test(mail.body), `written as Farah: ${mail.body.replace(/\n+/g, ' / ')}`);
+  t.ok(/10 minutes/i.test(mail.body) && !/assistant|Agent-O-Phone| AI\b/i.test(mail.body) && /farah/i.test(mail.body), `written as Farah: ${mail.body.replace(/\n+/g, ' / ')}`);
   await wait(1500);
   t.ok(a.sentMail().length === 1, 'sent once');
 });
 
-scene('chat: they use another app than the one kerr asked for, and lists need none', async (t) => {
+scene('chat: they use another app than the one Agent-O-Phone asked for, and lists need none', async (t) => {
   const a = t.person('Gita', { apps: [], email: 'gita@gmail.com' });
   await a.phone.writes('add milk and bread to my shopping list');
   t.ok(!/\/c\//.test((await a.phone.message(/./, 60_000)).text) && a.list().length === 2, 'no app for a list');
@@ -603,7 +603,7 @@ scene('family: in Hindi, and she does not want it', async (t) => {
   t.ok(a.goals()[0]!.status === 'stopped', 'over');
 });
 
-scene('business: kerr phones a bakery', async (t) => {
+scene('business: Agent-O-Phone phones a bakery', async (t) => {
   const a = t.person('Asha'), shop = t.phone('Corner Bakery', '+14155550177');
   await a.phone.writes('Call Corner Bakery at +1 415 555 0177 and ask if they can make a chocolate cake for Saturday at 10 in the morning, and what it costs. You can tell them my name.');
   const ask = await a.phone.message(ASK, 60_000);
@@ -686,7 +686,7 @@ scene('talk: "send the email" to an incoming call, then on the call back', async
   await back.hears(/approved/i);
   back.says('no thanks'); await back.ends();
   await until('the email', () => a.sentMail().length);
-  // On a call kerr placed, what waits can be settled without another call.
+  // On a call Agent-O-Phone placed, what waits can be settled without another call.
   const next = await a.agentAsks({ ...EMAIL, payload: { ...EMAIL.payload, subject: 'Second one' } });
   await a.phone.message(/second one/i);
   await a.phone.writes('later');
@@ -980,13 +980,13 @@ const cast = new Stage(), me = cast.person('Sam'), shop = cast.phone('Corner Bak
 let call: Awaited<ReturnType<Phone['calls']>> | undefined;
 for (const p of [me.phone, shop]) p.story.push = (...lines) => { for (const l of lines) log(l); return Array.prototype.push.apply(p.story, lines); };
 log(`
-You are Sam, ${me.phone.number}. Whatever you type is a WhatsApp message to kerr, or what you say while you are on a call.
-  /call         call kerr                       /answer   pick up (you or the bakery, whoever's phone rings)
+You are Sam, ${me.phone.number}. Whatever you type is a WhatsApp message to Agent-O-Phone, or what you say while you are on a call.
+  /call         call Agent-O-Phone                       /answer   pick up (you or the bakery, whoever's phone rings)
   /reject       don't pick up                   /hangup   put the phone down
   /press 123    press keys on a call            /agent    Claude asks to send an email for you
   /pay          Claude asks for a payment, which needs a call
-  /paid         pay at the last payment link kerr sent (say "upgrade" on a call first)              /quit     end
-Gmail and Calendar are pretend ones. You can also have kerr phone a shop: "call Corner Bakery at +1 415 555 0177 and ask ..."
+  /paid         pay at the last payment link Agent-O-Phone sent (say "upgrade" on a call first)              /quit     end
+Gmail and Calendar are pretend ones. You can also have Agent-O-Phone phone a shop: "call Corner Bakery at +1 415 555 0177 and ask ..."
 Dashboard: ${BASE}/app (sign in with Sam's number; the code arrives here).
 `);
 const ringing = async () => (await Promise.any([me.phone.ring(500), shop.ring(500)]).catch(() => null));

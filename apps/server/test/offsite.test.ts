@@ -36,7 +36,7 @@ const { config } = await import('../src/config.ts');
 const { buildApp } = await import('../src/index.ts');
 ensureOwner();
 
-const dir = mkdtempSync(join(tmpdir(), 'kerr-offsite-')), at = (f: string) => join(dir, f);
+const dir = mkdtempSync(join(tmpdir(), 'agent-o-phone-offsite-')), at = (f: string) => join(dir, f);
 after(() => { s3.close(); rmSync(dir, { recursive: true, force: true }); });
 beforeEach(() => { kept.clear(); down = 0; missing = 404; lengths = []; });
 const owner = (file: string) => { const db = new DatabaseSync(file, { readOnly: true }); try { return (db.prepare('SELECT name FROM users').get() as { name: string }).name; } finally { db.close(); } };
@@ -65,7 +65,7 @@ test('a key that may not list the bucket still finds the copies', async () => {
 test('there are never more than seven copies away', () => {
   const names = Array.from({ length: 30 }, (_, i) => offsiteName(new Date(Date.UTC(2026, 11, 1 + i))));
   assert.equal(new Set(names).size, 7);
-  assert.equal(offsiteName(new Date('2026-12-26T23:59:00Z')), 'kerr-saturday.db.gz.enc');
+  assert.equal(offsiteName(new Date('2026-12-26T23:59:00Z')), 'agent-o-phone-saturday.db.gz.enc');
 });
 
 test('a wrong password, a changed byte or a cut file gives nothing, and no file is overwritten', async () => {
@@ -80,7 +80,7 @@ test('a wrong password, a changed byte or a cut file gives nothing, and no file 
   writeFileSync(at('cut'), readFileSync(at('sealed')).subarray(0, 100));
   await assert.rejects(unlockCopy(at('cut'), at('no'), 'right password'), /damaged/);
   writeFileSync(at('else'), 'just some text that is long enough to be read as a file of ours, but is not');
-  await assert.rejects(unlockCopy(at('else'), at('no'), 'right password'), /not a kerr backup/);
+  await assert.rejects(unlockCopy(at('else'), at('no'), 'right password'), /not an Agent-O-Phone backup/);
   assert.ok(!existsSync(at('no')));
 });
 
@@ -93,7 +93,7 @@ test('a refused upload is an error, not a silent success', async () => {
 
 test('the restore command writes a checked copy and leaves everything else alone', async () => {
   await sendOffsite(await backUp(dir));
-  const cwd = mkdtempSync(join(tmpdir(), 'kerr-restore-'));
+  const cwd = mkdtempSync(join(tmpdir(), 'agent-o-phone-restore-'));
   const restore = (...args: string[]) => new Promise<{ code: number | null; out: string }>((done) => {
     const p = spawn(process.execPath, ['--import', import.meta.resolve('tsx'), fileURLToPath(new URL('../scripts/restore-backup.ts', import.meta.url)), ...args], { cwd, env: { ...process.env, ...SETTINGS } });
     let out = ''; p.stdout.on('data', (d) => { out += d; }); p.stderr.on('data', (d) => { out += d; }); p.on('close', (code) => done({ code, out }));
@@ -102,7 +102,7 @@ test('the restore command writes a checked copy and leaves everything else alone
     const r = await restore();
     assert.equal(r.code, 0, r.out); assert.match(r.out, /undamaged, 1 people/);
     const files = readdirSync(cwd);
-    assert.equal(files.length, 1, files.join()); assert.match(files[0]!, /^kerr-restored-\d{4}-\d\d-\d\d\.db$/);
+    assert.equal(files.length, 1, files.join()); assert.match(files[0]!, /^agent-o-phone-restored-\d{4}-\d\d-\d\d\.db$/);
     assert.equal(owner(join(cwd, files[0]!)), 'Zebra Owner');
     const twice = await restore();
     assert.equal(twice.code, 1); assert.match(twice.out, /already exists/);

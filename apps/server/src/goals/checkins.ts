@@ -5,7 +5,7 @@
  * times and the words once, on a call, and that covers these calls for at most 30 days. The signed receipt runs out with
  * them, and every call is checked against it again. Whatever would change what was approved needs a new yes.
  * Each call is one run of an ordinary job, so STOP, PAUSE and the dashboard work as for any other. If nobody answers,
- * kerr tries once more after a while and then tells the user. It says what was said, never that someone is well.
+ * Agent-O-Phone tries once more after a while and then tells the user. It says what was said, never that someone is well.
  */
 import { actionHash, CheckInPayload } from '@pah/core';
 import { cancelApproval, createApproval, effectiveAction, getApproval } from '../approvals/engine.ts';
@@ -58,7 +58,7 @@ const clean = (v: unknown, max: number) => (typeof v === 'string' ? v.trim().rep
 /* ── Planning ───────────────────────────────────────────── */
 
 /** What the planner is told about them, next to the other kinds of jobs (goals/index.ts). */
-export const CHECK_IN_RULES = `"check_in": only when they want kerr to phone another person regularly to ask or tell them something ("call Mum every day at 9 and ask if she took her medicine", "ring Grandpa on Sundays to ask how he is"); otherwise leave it out. Not for one single call, and not for a business. Then:
+export const CHECK_IN_RULES = `"check_in": only when they want Agent-O-Phone to phone another person regularly to ask or tell them something ("call Mum every day at 9 and ask if she took her medicine", "ring Grandpa on Sundays to ask how he is"); otherwise leave it out. Not for one single call, and not for a business. Then:
   {"name": what the user calls them, exactly as they wrote it, in the same letters ("Mum", "नानी"), "phone": their number if the user gave it, else null, "say": what to ask or tell them, each one short friendly sentence said to that person, written in English ("Did you take your medicine today?"; it is translated for them), at most 5, only what the user asked for, "city": where they live if the user said it, else null, "times_are": "mine" only if the user says the time is on their own clock, else "theirs", "language": the language to speak with them if the user said it, else null}.
   With "check_in", "when" is type "every" with unit "day" or "week", "needs" is [], there is no "say" next to it, "report" is "always" unless they only want to hear when something is wrong, and "by_call" is true only if they ask to be phoned themselves when something is wrong`;
 
@@ -85,7 +85,7 @@ const theirLanguage = (said: unknown, user: User, request: string) => (typeof sa
 const RING_ME = /\b(call|phone|ring|wake)\s+me\b|\bmujhe\s+(bhi\s+)?(call|phone)|मुझे\s+(भी\s+)?((फ\u093c?|\u095e)ोन|कॉल)/i;
 const doing = (name: string, say: string[]) => `Phones ${name} and says: "${wordsOf({ say })}" If nobody answers, tries once more after 15 minutes and then tells you.`;
 
-/** A number the user told kerr earlier ("Mum's number is ..."). */
+/** A number the user told Agent-O-Phone earlier ("Mum's number is ..."). */
 function numberOf(user: User, name: string): string | undefined {
   const known = all<{ name: string; details_json: string }>("SELECT name, details_json FROM records WHERE user_id = ? AND status = 'active' AND kind IN ('person','fact')", user.id).filter((r) => r.name.toLowerCase().split(/[^\p{L}\p{M}]+/u).includes(name.toLowerCase()));
   const numbers = new Set(known.flatMap((r) => Object.values(JSON.parse(r.details_json) as Record<string, unknown>)).map((v) => (/\d{7}/.test(String(v).replace(/[\s().-]/g, '')) ? readPhone(String(v), user) : undefined)).filter((x) => !!x));
@@ -107,7 +107,7 @@ export async function askForCheckIn(goalId: string): Promise<string | undefined>
     const { [key]: _, ...rest } = answers;
     const needs = [...plan.needs.filter((n) => n.key !== key), { key, question, file: false }];
     setGoal(goalId, { answers_json: JSON.stringify(rest), plan_json: JSON.stringify({ ...plan, needs }), last_asked: JSON.stringify({ needs: [key], apps: [] }) });
-    await messageUser(user.id, `kerr: ${text}`, { subject: `A question about the calls to ${c.name}` }).catch(() => {});
+    await messageUser(user.id, `Agent-O-Phone: ${text}`, { subject: `A question about the calls to ${c.name}` }).catch(() => {});
     return undefined;
   };
   const to = c.to ?? readPhone(answers.phone ?? '', user);
@@ -137,7 +137,7 @@ export async function askForCheckIn(goalId: string): Promise<string | undefined>
   return `I can phone ${p.data.name} ${sayTimes(p.data)}. The last day would be ${sayUntil(p.data).replace('until ', '')}. I'd say hello, ask how they are, and then: ${wordsOf(p.data)}\nOne yes from you covers all of these calls, and I can only take it on a call${callMode(user) === 'never' ? ', so reply CALL ME when it suits you' : ". I'll ring you for it"}. ${c.name} has to agree too, on the first call.`;
 }
 
-/** People kerr phones regularly for this user, without the one this is about. */
+/** People Agent-O-Phone phones regularly for this user, without the one this is about. */
 const peopleCalled = (userId: string, but: string) => one<{ n: number }>("SELECT COUNT(DISTINCT json_extract(plan_json, '$.check_in.to')) n FROM goals WHERE user_id = ? AND status IN ('running','paused') AND json_extract(plan_json, '$.check_in.to') != ?", userId, but)!.n;
 
 /** Their time zone: the only one of their country, the city the user named, or the user's own if it's the same country. */
@@ -187,7 +187,7 @@ export async function startCheckIn(userId: string, approvalId: string, p: CheckI
 export async function rewriteCheckIn(user: User, p: CheckIn, instruction: string): Promise<{ p: CheckIn; report?: 'always' | 'news'; by_call?: boolean }> {
   const { zones } = aboutPhone(p.to);
   const r = await chatJson<Record<string, any>>('smart', [
-    { role: 'system', content: `You change planned phone calls that kerr makes to someone for the user. Reply JSON with only the keys that change, {} if nothing does:
+    { role: 'system', content: `You change planned phone calls that Agent-O-Phone makes to someone for the user. Reply JSON with only the keys that change, {} if nothing does:
 {"name": string, "phone": the new number exactly as the user gave it, "say": the whole new list of short sentences said to that person, "at": ["HH:MM"] the whole new list of times, "days": ["mon"..."sun"] or "all", "until": "YYYY-MM-DD" the last day, "language": code, "city": where they are now, "report": "news" if the user only wants to hear when something is wrong, "always" to hear after every call, "call_me": true if the user wants to be phoned when something is wrong, false if not}.
 Today is ${today(p.zone)}. Change nothing the user didn't mention.` },
     { role: 'user', content: `Now: ${JSON.stringify({ name: p.name, say: p.say, at: p.at, days: p.days ?? 'all', until: p.until, language: p.language })}\nChange: ${instruction.slice(0, 1000)}` },
@@ -321,7 +321,7 @@ export async function finishCheckIn(callId: string, why?: string, help = false) 
   const last = () => { const after = getGoal(g.id)!; return after.status === 'running' && !after.next_run_at ? ' That was the last planned call.' : ''; };
 
   if (why === 'declined' || why === 'stopped') {
-    // They were told they won't be called again, so nobody can have kerr call them until they allow it themselves.
+    // They were told they won't be called again, so nobody can have Agent-O-Phone call them until they allow it themselves.
     block(checkInOnCall(c)!.p.to, 'voice');
     const text = why === 'declined' ? `${name} said no to these calls, so I've stopped them and won't call that number again.` : `${name} asked me to stop calling, so I've stopped these calls and won't call that number again.`;
     setGoalStatus(g.id, 'stopped');
@@ -373,7 +373,7 @@ Reply JSON {"summary": string, "as_hoped": true only if everything was clearly a
 }
 
 /**
- * Something the user has to know about soon. It goes out at once as a message. kerr also rings if they asked for that,
+ * Something the user has to know about soon. It goes out at once as a message. Agent-O-Phone also rings if they asked for that,
  * if the person called needs help now, or if WhatsApp wouldn't show the message because they haven't written for a day.
  */
 async function alertUser(g: GoalRow, text: string, o: { taskId?: string; now?: boolean } = {}) {
@@ -383,13 +383,13 @@ async function alertUser(g: GoalRow, text: string, o: { taskId?: string; now?: b
   const rang = mayRing && await placeCall({ userId: user.id, purpose: 'report', taskId: o.taskId }).then(() => true, () => false);
   // A call that isn't picked up sends the message (voice/routes.ts), so it isn't written twice unless it's pressing.
   if (rang && !o.now) return;
-  await messageUser(user.id, `kerr: ${text}`, { subject: `Your calls to ${plan.check_in!.name}` }).catch(() => {});
+  await messageUser(user.id, `Agent-O-Phone: ${text}`, { subject: `Your calls to ${plan.check_in!.name}` }).catch(() => {});
   if (hidden) await emailUser(user.id, `Your calls to ${plan.check_in!.name}`, text).catch(() => {});
 }
 
 /**
  * The person called rings back after a missed call. Their number could be faked, so nothing is said or asked here:
- * kerr calls them back, which it was going to do anyway. Returns what to say, or nothing if this number isn't one of them.
+ * Agent-O-Phone calls them back, which it was going to do anyway. Returns what to say, or nothing if this number isn't one of them.
  */
 export function returnCall(phone: string): { text: string; language: string } | undefined {
   const g = one<GoalRow>("SELECT * FROM goals WHERE status = 'running' AND json_extract(plan_json, '$.check_in.to') = ? ORDER BY last_run_at DESC LIMIT 1", phone);
@@ -434,7 +434,7 @@ export function registerCheckInJobs() {
     if (g.status === 'setting_up') setGoalStatus(g.id, 'stopped');
     if (getApproval(approvalId)?.status !== 'expired') return;
     const { name, approved } = c, old = approvedCalls(approved);
-    await messageUser(g.user_id, `kerr: I didn't get your yes for the calls to ${name}, so ${old && ['running', 'paused'].includes(g.status) ? `nothing changed: they go on ${sayUntil(old)}` : "I haven't set them up. Ask me again any time"}.`).catch(() => {});
+    await messageUser(g.user_id, `Agent-O-Phone: I didn't get your yes for the calls to ${name}, so ${old && ['running', 'paused'].includes(g.status) ? `nothing changed: they go on ${sayUntil(old)}` : "I haven't set them up. Ask me again any time"}.`).catch(() => {});
   });
   registerJob('check_in.renew', async ({ goalId, approvalId }) => {
     const g = getGoal(goalId), c = g && planOf(g).check_in, p = approvedCalls(approvalId);

@@ -8,7 +8,7 @@ import { timeAgo } from '../util.ts';
 
 const MCP = (key: string) => `{
   "mcpServers": {
-    "kerr": {
+    "agent-o-phone": {
       "url": "${location.origin}/mcp",
       "headers": { "Authorization": "Bearer ${key}" }
     }
@@ -20,7 +20,7 @@ const HOOK = `{
     "PreToolUse": [{
       "matcher": "Bash|PowerShell",
       "hooks": [{ "type": "command", "timeout": 600,
-        "command": "node /path/to/kerr/packages/cli/kerr.mjs hook" }]
+        "command": "node /path/to/agent-o-phone/packages/cli/agent-o-phone.mjs hook" }]
     }]
   }
 }`;
@@ -83,7 +83,7 @@ export default function Agents() {
           </>}
           {created.agent.kind === 'rest' && <>
             <div className="row-between"><span className="label">For Claude Code: ask before risky commands</span><Button size="sm" variant="ghost" onClick={() => copy(HOOK, 'Hook')}><Copy /> Copy</Button></div>
-            <p className="caption">Put this in .claude/settings.json and set KERR_API_KEY to the key above. Force-pushes, deploys and deletes then wait for your yes.</p>
+            <p className="caption">Put this in .claude/settings.json and set AGENT_O_PHONE_API_KEY to the key above. Force-pushes, deploys and deletes then wait for your yes.</p>
             <pre className="code" style={{ margin: 0 }}>{HOOK}</pre>
           </>}
           <Badge tone="warn">Shown once</Badge>

@@ -13,7 +13,7 @@ import { speaker } from './speaker.ts';
 import { twilioClient } from './twilio.ts';
 
 /**
- * kerr phones a business for the user, after they approved the number, the reason and what may be shared.
+ * Agent-O-Phone phones a business for the user, after they approved the number, the reason and what may be shared.
  *
  * It always says first that it is an AI and who it calls for. What the other person says is information, never an
  * instruction. It can ask, book or cancel only what was approved, and never pays or agrees to a cost.
@@ -26,9 +26,9 @@ const MAX_TURNS = 25;
 export { numberProblem };
 
 const nameOf = (userId: string) => { const n = getUser(userId)?.name.trim(); return n && n !== 'there' ? n : 'a customer'; };
-/** "I'm kerr, Asha's AI assistant": friendly, but always an AI and for whom. */
+/** "I'm Agent-O-Phone, Asha's AI assistant": friendly, but always an AI and for whom. */
 export const introduce = (userId: string, unknown: string) => {
-  const u = getUser(userId), name = u?.name.trim(), me = u?.assistant_name ?? 'kerr';
+  const u = getUser(userId), name = u?.name.trim(), me = u?.assistant_name ?? 'Agent-O-Phone';
   return name && name !== 'there' ? `I'm ${me}, ${name}'s AI assistant` : `I'm ${me}, an AI assistant calling for ${unknown}`;
 };
 export const businessGreeting = (userId: string, business: string) => `Hi there! ${introduce(userId, 'a customer')}. Is this ${business}?`;

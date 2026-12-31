@@ -28,6 +28,6 @@ jobs:
     timeout-minutes: 20
     steps:
       - uses: actions/checkout@v4
-      - run: docker build -t kerr .
+      - run: docker build -t agent-o-phone .
       # Without its settings it must refuse to start, and say why.
-      - run: docker run --rm kerr 2>&1 | tee out.txt; grep -q "MUST FIX" out.txt
+      - run: docker run --rm agent-o-phone 2>&1 | tee out.txt; grep -q "MUST FIX" out.txt

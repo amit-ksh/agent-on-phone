@@ -6,7 +6,7 @@ import { ApiError } from './errors.ts';
 import { OWNER_ID, userByPhone } from './users.ts';
 
 /**
- * Who is using the dashboard. People sign in with the phone number they use with kerr: a code goes to that phone, and
+ * Who is using the dashboard. People sign in with the phone number they use with Agent-O-Phone: a code goes to that phone, and
  * the browser gets a cookie. Every dashboard request then works for that one user; nothing in a request can name another.
  */
 declare module 'fastify' { interface FastifyRequest { userId: string } }
@@ -18,7 +18,7 @@ const PER_HOUR = 5;
 const GAP_MS = 20_000;
 /** Everyone together, so nobody can use the form to send thousands of messages. */
 const ALL_PER_HOUR = 100;
-const COOKIE = 'kerr_session';
+const COOKIE = 'aop_session';
 
 interface Code { hash: string; expires: number; tries: number; sent: number[] }
 const read = <T>(key: string): T | undefined => { const r = one<{ value: string }>('SELECT value FROM kv WHERE key = ?', key); return r && (JSON.parse(r.value) as T); };

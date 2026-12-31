@@ -62,8 +62,8 @@ test('the question a YES answers is never left to a translation', async () => {
   translate = (t) => { shape = t; return t; };
   assert.match(await localize(`${ASK_ONE}\nSend it.\n\nReply YES or NO.`, 'hi'), /^क्या मैं यह करूँ\?/);
   assert.ok(!shape.includes('Should I'), shape);
-  assert.match(await localize('Hi, this is your AI assistant from kerr.', 'hi', { spoken: true }), /kerr/);
-  assert.ok(!shape.includes('kerr')); // so it can't be dropped
+  assert.match(await localize('Hi, this is your AI assistant from Agent-O-Phone.', 'hi', { spoken: true }), /Agent-O-Phone/);
+  assert.ok(!shape.includes('Agent-O-Phone')); // so it can't be dropped
 });
 
 test('English costs nothing, and text to approve word for word is never translated', async () => {
@@ -98,7 +98,7 @@ test('a voice message can say no, but can never approve', async () => {
   assert.equal(getApproval(a.id)!.status, 'cancelled');
 });
 
-test('kerr follows the language the user writes in, unless they chose one', () => {
+test('Agent-O-Phone follows the language the user writes in, unless they chose one', () => {
   const me = () => getUser(OWNER_ID)!;
   noteLanguage(me(), 'hi'); assert.equal(me().language, 'hi');
   noteLanguage(me(), 'xx'); assert.equal(me().language, 'hi');
@@ -109,7 +109,7 @@ test('kerr follows the language the user writes in, unless they chose one', () =
 });
 
 test('calls use the right language, and English where a language is not available', () => {
-  const twiml = (language: string, phone = '+15550000001') => conversationRelayTwiml({ greeting: 'Hi', assistant: 'kerr', params: {}, code: callCode({ language, phone }) });
+  const twiml = (language: string, phone = '+15550000001') => conversationRelayTwiml({ greeting: 'Hi', assistant: 'Agent-O-Phone', params: {}, code: callCode({ language, phone }) });
   assert.match(twiml('hi-Latn'), /language="hi-IN" ttsProvider="ElevenLabs" voice="IvLWq57RKibBrqZGpQrC-v4"/);
   assert.match(twiml('te'), /language="te-IN" dtmf/); // Twilio's own native voice
   assert.doesNotMatch(twiml('en-US'), /language=/);
@@ -127,7 +127,7 @@ test('if a voice cannot start, the call goes on in English, once', async () => {
   assert.match(first, /<ConversationRelay/); assert.doesNotMatch(first, /language=/);
   assert.equal(getCall(id)!.status, 'in-progress');
   assert.match(await failed(), /<Hangup/);
-  assert.equal(getCall(id)!.status, 'completed', 'kerr knows the call is over without waiting for another report');
+  assert.equal(getCall(id)!.status, 'completed', 'Agent-O-Phone knows the call is over without waiting for another report');
   await app.close();
 });
 

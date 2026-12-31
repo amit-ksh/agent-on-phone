@@ -60,7 +60,7 @@ async function fill(answers: Record<string, string>, path = '/apply') {
 const GOOD = { 'Full name': 'Sam Rivera', Email: 'sam@acme.example', Country: 'spain', 'Do you': 'no', Why: 'I like\nforms', 'I agree': 'yes' };
 const it = (name: string, fn: () => Promise<void>) => test(name, async (t) => { if (!hasBrowser) return t.skip('no browser on this computer'); posts = []; extra = ''; await fn(); });
 
-test('kerr only opens public web addresses', async () => {
+test('Agent-O-Phone only opens public web addresses', async () => {
   for (const bad of ['http://localhost:8080/api/me', 'http://10.1.2.3/', 'http://169.254.169.254/latest', 'http://[::1]/', 'http://[::ffff:192.168.0.1]/', 'file:///etc/passwd', 'http://user:pw@93.184.216.34/', 'nonsense']) assert.equal(await isPublicUrl(bad), false, bad);
   assert.equal(await isPublicUrl('https://93.184.216.34/'), true);
 });
@@ -119,7 +119,7 @@ it('refuses missing answers, invented choices and forms only the user should fil
   assert.equal(posts.length, 0);
 });
 
-it('a page cannot reach the network kerr runs in', async () => {
+it('a page cannot reach the network Agent-O-Phone runs in', async () => {
   assert.equal(await visit(`${base}/inside`, async (page) => { await page.waitForTimeout(300); return page.title(); }), 'blocked');
 });
 
@@ -138,5 +138,5 @@ it('the user hears about files and terms, and a change can only touch the answer
   assert.equal(classifyRisk(action, { preset: 'balanced' }).tier, 'medium');
   assert.equal(classifyRisk({ ...action, payload: { ...p, button: 'Place order' } }, { preset: 'balanced' }).tier, 'high');
   // Labels must come from the page, so an outside agent can't submit its own description of a form.
-  await assert.rejects(createApproval({ userId: OWNER_ID, summary: 'x', action, expires_in: 3600, options: ['approve'] } as never), /forms are prepared by kerr/);
+  await assert.rejects(createApproval({ userId: OWNER_ID, summary: 'x', action, expires_in: 3600, options: ['approve'] } as never), /forms are prepared by Agent-O-Phone/);
 });

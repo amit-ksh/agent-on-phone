@@ -12,7 +12,7 @@ import { activeConnections, forgetConnections } from './tools.ts';
 import { advanceSetupForUser } from '../goals/index.ts';
 
 /**
- * Connect an app from anywhere: a call, a task, or the dashboard. kerr sends a one-use link to the user's
+ * Connect an app from anywhere: a call, a task, or the dashboard. Agent-O-Phone sends a one-use link to the user's
  * phone; the link opens the app's sign-in (Composio), a watcher notices when the connection is live, and
  * any task waiting for it carries on by itself.
  */
@@ -53,15 +53,15 @@ export async function offerConnect(userId: string, toolkits: string | string[], 
     ? `to ${why}, sign in once to the one you use:\n${wanted.map((t, i) => `${appName(t)}: ${urls[i]}`).join('\n')}\nBoth are free and one is enough. The links work once, ${once}.`
     : why ? `to ${why}, sign in to ${appName(app)} once: ${urls[0]}\nIt's free. The link works once, ${once}.${other ? ` If you use ${appName(other)} instead, just tell me.` : ''}`
       : `tap to sign in to ${appName(app)}: ${urls[0]}\nThe link works once, ${once}.`;
-  const channel = await messageUser(userId, `kerr: ${text}`, { subject: `Connect ${appNames(wanted)}`, usual: true });
+  const channel = await messageUser(userId, `Agent-O-Phone: ${text}`, { subject: `Connect ${appNames(wanted)}`, usual: true });
   return { url: urls[0]!, channel };
 }
 
 /** Words around an app's name that say nothing else: "no, I use Outlook instead". */
 const FILLER = /\b(no|nope|sorry|please|pls|i|we|only|just|use|using|have|got|my|it'?s|is|connect|with|to|on|the|a|an|instead|rather|actually|can|you|send|link|for|app|account|email|mail|calendar|one|mine|google|microsoft)\b/gi;
 /**
- * "I use Outlook": they'd rather sign in to another app than the one kerr just asked for. Read by fixed rules, only
- * right after kerr asked, and only for an app that does the same job. Returns false if the message is about anything else.
+ * "I use Outlook": they'd rather sign in to another app than the one Agent-O-Phone just asked for. Read by fixed rules, only
+ * right after Agent-O-Phone asked, and only for an app that does the same job. Returns false if the message is about anything else.
  */
 export async function switchApp(userId: string, text: string): Promise<boolean> {
   const named = appsNamed(text);
@@ -112,7 +112,7 @@ export function registerConnectJobs() {
     const connected = await activeConnections(link.user_id, true).catch(() => []);
     if (connected.some((c) => c.toolkit === link.toolkit)) {
       run("UPDATE connect_links SET status = 'connected', connected_at = ? WHERE token = ?", now(), token);
-      await messageUser(link.user_id, `kerr: ${appName(link.toolkit)} is connected.`, { subject: `${appName(link.toolkit)} connected` }).catch(() => {});
+      await messageUser(link.user_id, `Agent-O-Phone: ${appName(link.toolkit)} is connected.`, { subject: `${appName(link.toolkit)} connected` }).catch(() => {});
       resumeWaitingTasks(link.user_id, link.toolkit);
       await advanceSetupForUser(link.user_id).catch(() => {});
       return;
@@ -132,7 +132,7 @@ export async function connectRoutes(app: FastifyInstance) {
   app.get<{ Params: { token: string } }>('/c/:token', async (req, reply) => {
     const link = one<Link>('SELECT * FROM connect_links WHERE token = ?', req.params.token);
     if (!link || link.status === 'connected' || link.status === 'expired' || link.expires_at < now()) {
-      return reply.code(410).type('text/html').send(page('This link has expired', 'Ask kerr for a new one, or connect the app from your dashboard.'));
+      return reply.code(410).type('text/html').send(page('This link has expired', 'Ask Agent-O-Phone for a new one, or connect the app from your dashboard.'));
     }
     const url = await open(link);
     return url ? reply.redirect(url) : reply.code(502).type('text/html').send(page('Sign-in is unavailable', 'Please try again in a minute.'));

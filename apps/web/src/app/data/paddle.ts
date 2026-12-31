@@ -1,6 +1,6 @@
 import type { Checkout } from './types.ts';
 
-/** Paddle's own payment window. It is loaded from Paddle only when someone wants to pay; kerr never sees the card. */
+/** Paddle's own payment window. It is loaded from Paddle only when someone wants to pay; Agent-O-Phone never sees the card. */
 interface PaddleJs {
   Environment: { set(e: 'sandbox'): void };
   Initialize(o: { token: string; eventCallback(e: { name?: string }): void }): void;

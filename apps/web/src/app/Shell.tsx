@@ -23,7 +23,7 @@ const ROUTES: Array<{ path: string; label: string; icon: ReactNode; el: ReactNod
   { path: '/app', label: 'Home', icon: <HomeIcon />, el: <Home />, key: 'h', group: 'main' },
   { path: '/app/approvals', label: 'Approvals', icon: <Inbox />, el: <Approvals />, key: 'a', group: 'main' },
   { path: '/app/jobs', label: 'Jobs', icon: <ListChecks />, el: <Jobs />, key: 'j', group: 'main' },
-  { path: '/app/knows', label: 'What kerr knows', icon: <Brain />, el: <Knows />, key: 'w', group: 'main' },
+  { path: '/app/knows', label: 'What it knows', icon: <Brain />, el: <Knows />, key: 'w', group: 'main' },
   { path: '/app/apps', label: 'Apps', icon: <LayoutGrid />, el: <Apps />, key: 'p', group: 'main' },
     { path: '/app/account', label: 'Account & billing', icon: <User />, el: <Account />, key: 'u', group: 'you' },
   { path: '/app/settings', label: 'Safety & settings', icon: <SettingsIcon />, el: <Settings />, key: 's', group: 'you' },
@@ -82,7 +82,7 @@ export function Shell() {
   // Page title; after an in-app navigation the new page's heading takes focus (see PageHeader).
   const prev = useRef(route.path);
   useEffect(() => {
-    document.title = `${route.label} · kerr`;
+    document.title = `${route.label} · Agent-O-Phone`;
     if (prev.current !== route.path) { prev.current = route.path; focusOnMount.next = true; }
   }, [route.path, route.label]);
 
@@ -129,7 +129,7 @@ export function Shell() {
       <a href="#page-title" className="skip-link">Skip to content</a>
       {!mobile && (
         <aside className="side" aria-label="Sidebar">
-          <div className="side-top"><Link to="/app" aria-label="kerr home" className="side-logo"><Logo /></Link></div>
+          <div className="side-top"><Link to="/app" aria-label="Agent-O-Phone home" className="side-logo"><Logo size={21} /></Link></div>
           <Button variant="primary" block onClick={() => setNewTask(true)}><Plus /> New job <Kbd>N</Kbd></Button>
           <nav className="sidebar" aria-label="Main">
             {ROUTES.filter((r) => r.group === 'main').map((r) => <Link key={r.path} to={r.path} className="nav-item">{r.icon}{r.label}{r.path === '/app/approvals' && count > 0 && <span className="count pop" key={count} aria-label={`${count} waiting`}>{count}</span>}</Link>)}
@@ -152,7 +152,7 @@ export function Shell() {
 
       <div className="main">
         <header className="top">
-          {mobile ? <Link to="/app" aria-label="kerr home"><Logo /></Link> : (
+          {mobile ? <Link to="/app" aria-label="Agent-O-Phone home"><Logo size={21} /></Link> : (
             <button className="search" onClick={() => setCmd(true)} aria-label="Search and commands">
               <Search aria-hidden="true" /> <span>Search or jump to…</span> <span className="row" style={{ ['--gap' as string]: '4px', marginLeft: 'auto' }}><Kbd>Ctrl</Kbd><Kbd>K</Kbd></span>
             </button>

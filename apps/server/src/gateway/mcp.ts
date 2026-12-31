@@ -10,7 +10,7 @@ import { appName } from '../integrations/apps.ts';
 import { activeConnections } from '../integrations/tools.ts';
 import { useApp, findTools } from '../integrations/use.ts';
 
-const INSTRUCTIONS = `kerr lets you ask the user for approval by phone, and act in the apps they connected.
+const INSTRUCTIONS = `Agent-O-Phone lets you ask the user for approval by phone, and act in the apps they connected.
 For the user's apps (Gmail, Calendar, GitHub, Slack, Notion, ...): list_apps, then find_app_tools, then use_app. Read-only tools return data at once; anything else phones the user first and returns an approval_id to poll.
 Before sending any email, making any payment, deleting data, or changing an account, call request_approval with a plain-language summary and the exact action.
 Do not proceed until get_approval returns "approved" or "edited" (use the edited payload if present). If it is "cancelled" or "expired", stop and tell the user.
@@ -20,7 +20,7 @@ const text = (v: unknown) => ({ content: [{ type: 'text' as const, text: JSON.st
 const fail = (e: unknown) => ({ isError: true, ...text({ error: e instanceof ApiError ? { code: e.code, message: e.message } : String((e as Error).message ?? e) }) });
 
 function buildServer(agent: AgentAuth) {
-  const server = new McpServer({ name: 'kerr', version: '0.1.0' }, { instructions: INSTRUCTIONS });
+  const server = new McpServer({ name: 'Agent-O-Phone', version: '0.1.0' }, { instructions: INSTRUCTIONS });
 
   server.registerTool('request_approval', {
     title: 'Ask the human by phone',

@@ -20,21 +20,21 @@ import { Webhook } from 'svix';
 const envFile = process.env.ENV_FILE ?? fileURLToPath(new URL('../../../../.env', import.meta.url));
 const real = existsSync(envFile) ? parseEnv(readFileSync(envFile, 'utf8')) : {};
 const AI = /^(LLM_|ANTHROPIC_|OPENAI_|GROQ_)/;
-export const home = mkdtempSync(join(tmpdir(), 'kerr-simulate-'));
+export const home = mkdtempSync(join(tmpdir(), 'agent-o-phone-simulate-'));
 // Windows can't remove a database that is still open, so earlier runs are cleared away by later ones.
-for (const old of readdirSync(tmpdir())) if (old.startsWith('kerr-simulate-')) try { if (Date.now() - statSync(join(tmpdir(), old)).mtimeMs > 3600_000) rmSync(join(tmpdir(), old), { recursive: true, force: true }); } catch { /* still in use, or another run was faster */ }
+for (const old of readdirSync(tmpdir())) if (old.startsWith('agent-o-phone-simulate-')) try { if (Date.now() - statSync(join(tmpdir(), old)).mtimeMs > 3600_000) rmSync(join(tmpdir(), old), { recursive: true, force: true }); } catch { /* still in use, or another run was faster */ }
 export const PORT = Number(process.env.SIMULATE_PORT ?? 8791);
 export const BASE = `http://localhost:${PORT}`;
-const PUBLIC = 'https://kerr.invalid';
+const PUBLIC = 'https://agent-o-phone.invalid';
 const TOKEN = 'simulated-twilio-token', MAIL_SECRET = `whsec_${Buffer.from('simulated-mail-secret-000').toString('base64')}`;
 const secret = () => randomBytes(32).toString('hex');
 for (const [k, v] of Object.entries(real)) if (AI.test(k)) process.env[k] ??= v; else delete process.env[k];
 process.loadEnvFile = () => {}; // src/config.ts would load the rest
 Object.assign(process.env, {
-  NODE_ENV: 'production', PORT: String(PORT), PUBLIC_BASE_URL: PUBLIC, WEB_ORIGIN: BASE, DATABASE_URL: `file:${join(home, 'kerr.db')}`, BACKUP_DIR: join(home, 'backups'),
+  NODE_ENV: 'production', PORT: String(PORT), PUBLIC_BASE_URL: PUBLIC, WEB_ORIGIN: BASE, DATABASE_URL: `file:${join(home, 'agent-o-phone.db')}`, BACKUP_DIR: join(home, 'backups'),
   TWILIO_ACCOUNT_SID: 'ACsimulated', TWILIO_AUTH_TOKEN: TOKEN, TWILIO_PHONE_NUMBER: '+14155550199', TWILIO_WHATSAPP_FROM: '+14155550199', MESSAGE_CHANNEL: 'whatsapp',
   TWILIO_TEMPLATE_ASK: 'HXask', TWILIO_TEMPLATE_UPDATE: 'HXupdate', TWILIO_TEMPLATE_CODE: 'HXcode',
-  AGENTMAIL_API_KEY: 'simulated', AGENTMAIL_OUTBOUND_INBOX_ID: 'kerr@mail.invalid', AGENTMAIL_WEBHOOK_SECRET: MAIL_SECRET, COMPOSIO_API_KEY: '', STT_API_KEY: '', PADDLE_API_KEY: 'simulated', PADDLE_CLIENT_TOKEN: 'simulated', TREG_TOKEN: '', CONTEXT_DEV_API_KEY: '',
+  AGENTMAIL_API_KEY: 'simulated', AGENTMAIL_OUTBOUND_INBOX_ID: 'agent-o-phone@mail.invalid', AGENTMAIL_WEBHOOK_SECRET: MAIL_SECRET, COMPOSIO_API_KEY: '', STT_API_KEY: '', PADDLE_API_KEY: 'simulated', PADDLE_CLIENT_TOKEN: 'simulated', TREG_TOKEN: '', CONTEXT_DEV_API_KEY: '',
   OWNER_PHONE_NUMBER: '+14155550100', OWNER_EMAIL: 'owner@mail.invalid', OWNER_NAME: 'Owner', DASHBOARD_TOKEN: '', BACKUP_S3_URL: '', BACKUP_S3_KEY: '', BACKUP_S3_SECRET: '', BACKUP_PASSWORD: '',
   API_KEY_PEPPER: secret(), WEBHOOK_SIGNING_SECRET: secret(), JWT_SIGNING_KEY: '', ENCRYPTION_KEY: '', SHOPPING: 'off',
   USER_DAILY_CALLS: '100', USER_DAILY_TASKS: '200',
@@ -57,7 +57,7 @@ net.Socket.prototype.connect = function (this: net.Socket, ...args: unknown[]) {
 /* ── The phone network ──────────────────────────────────── */
 
 const twilio = createRequire(import.meta.url)('twilio') as { RequestClient: { prototype: { request: unknown } }; getExpectedTwilioSignature(token: string, url: string, params: object): string };
-export const KERR = '+14155550199';
+export const OUR_NUMBER = '+14155550199';
 const sid = (p: string) => p + randomBytes(16).toString('hex');
 export const wait = (ms: number) => new Promise<void>((r) => setTimeout(r, ms));
 export async function until<T>(what: string, get: () => T | undefined | null | false | Promise<T | undefined | null | false>, ms = 30_000): Promise<T> {
@@ -92,7 +92,7 @@ export class Phone {
   story: string[] = [];
   constructor(readonly number: string, readonly owner: string) { phones.set(number, this); }
   rings(r: Ring) { this.ringing.push(r); this.story.push(`☎ ${this.owner}'s phone rings`); }
-  gets(t: Text) { this.inbox.push(t); this.story.push(`  ${t.template ? `[template ${t.template}] ` : ''}${t.via === 'sms' ? '(sms) ' : ''}kerr writes: ${t.text.replace(/\n+/g, ' / ')}${t.buttons.length ? `  [${t.buttons.map((b) => b.title).join('] [')}]` : ''}`); }
+  gets(t: Text) { this.inbox.push(t); this.story.push(`  ${t.template ? `[template ${t.template}] ` : ''}${t.via === 'sms' ? '(sms) ' : ''}Agent-O-Phone writes: ${t.text.replace(/\n+/g, ' / ')}${t.buttons.length ? `  [${t.buttons.map((b) => b.title).join('] [')}]` : ''}`); }
 
   /** The next call to this phone. */
   async ring(ms = 30_000): Promise<Ring> { return until(`a call to ${this.owner}`, () => this.ringing.shift(), ms); }
@@ -106,23 +106,23 @@ export class Phone {
       return this.inbox[i];
     }, ms).catch((e: Error) => { throw new Error(`${e.message}; got: ${this.inbox.slice(this.read).map((m) => m.text.slice(0, 90)).join(' | ') || 'none'}`); });
   }
-  /** Sends kerr a message. An immediate answer (to someone new) comes back in the same request. */
+  /** Sends Agent-O-Phone a message. An immediate answer (to someone new) comes back in the same request. */
   async writes(text: string, o: { sms?: boolean; button?: { title: string; id: string }; file?: { url: string; type: string }; forwarded?: boolean } = {}) {
     this.story.push(`  ${this.owner} ${o.sms ? 'texts' : 'writes'}: ${o.button ? `[tap ${o.button.title}]` : text}${o.file ? ` (${o.file.type})` : ''}`);
     this.read = this.inbox.length;
     const at = o.sms ? '' : 'whatsapp:';
-    const r = await signed('/sms/inbound', { From: at + this.number, To: at + KERR, Body: o.button?.title ?? text, MessageSid: sid('SM'), ProfileName: this.owner, NumMedia: o.file ? '1' : '0',
+    const r = await signed('/sms/inbound', { From: at + this.number, To: at + OUR_NUMBER, Body: o.button?.title ?? text, MessageSid: sid('SM'), ProfileName: this.owner, NumMedia: o.file ? '1' : '0',
       ...(o.button ? { ButtonPayload: o.button.id, ButtonText: o.button.title } : {}), ...(o.file ? { MediaUrl0: o.file.url, MediaContentType0: o.file.type } : {}), ...(o.forwarded ? { Forwarded: 'true' } : {}) });
     if (r.status !== 200) throw new Error(`/sms/inbound answered ${r.status}`);
     twiml.push(r.body);
     const answer = /<Message>([\s\S]*?)<\/Message>/.exec(r.body)?.[1];
     if (answer) this.gets({ text: unesc(answer), via: o.sms ? 'sms' : 'whatsapp', buttons: [], sid: sid('SM') });
   }
-  /** Calls kerr. `vouched`: the phone network confirms the number (US and Canada). */
+  /** Calls Agent-O-Phone. `vouched`: the phone network confirms the number (US and Canada). */
   async calls(vouched = false): Promise<Line> {
-    this.story.push(`☎ ${this.owner} calls kerr`);
+    this.story.push(`☎ ${this.owner} calls Agent-O-Phone`);
     const callSid = sid('CA');
-    const r = await signed('/voice/inbound', { From: this.number, To: KERR, CallSid: callSid, ...(vouched ? { StirVerstat: 'TN-Validation-Passed-A' } : {}) });
+    const r = await signed('/voice/inbound', { From: this.number, To: OUR_NUMBER, CallSid: callSid, ...(vouched ? { StirVerstat: 'TN-Validation-Passed-A' } : {}) });
     // The number itself is set to report calls as well (scripts/configure-twilio.ts).
     return Line.open(this, r.body, callSid, (s) => void signed('/voice/status', { CallSid: callSid, CallStatus: 'completed', CallDuration: String(s) }));
   }
@@ -139,7 +139,7 @@ export class Ring {
     const r = await signed(pathOf(this.url), { CallSid: this.sid, AnsweredBy: 'human', CallStatus: 'in-progress' });
     void this.report('in-progress');
     if (broken) {
-      // Twilio couldn't start the voice kerr asked for, and asks what to do instead.
+      // Twilio couldn't start the voice Agent-O-Phone asked for, and asks what to do instead.
       this.to.story.push(`  (Twilio couldn't start the voice: ${broken})`);
       r.body = (await signed('/voice/connect-action', { CallSid: this.sid, SessionStatus: 'failed', ErrorCode: broken })).body;
     }
@@ -173,7 +173,7 @@ export class Line {
     await l.take(xml);
     return l;
   }
-  /** Follows what kerr's server told Twilio to do with the call. */
+  /** Follows what Agent-O-Phone's server told Twilio to do with the call. */
   private async take(xml: string): Promise<void> {
     this.xml = xml;
     twiml.push(xml);
@@ -195,15 +195,15 @@ export class Line {
         this.event('agentSpeaking', 'on');
         if (m.last !== false) { this.spoken(); setTimeout(() => this.event('agentSpeaking', 'off'), 150); }
       }
-      if (m.type === 'sendDigits') { this.keys += m.digits; this.phone.story.push(`  kerr presses ${m.digits}`); }
+      if (m.type === 'sendDigits') { this.keys += m.digits; this.phone.story.push(`  Agent-O-Phone presses ${m.digits}`); }
       if (m.type === 'end') { ws.close(); void this.ended(); }
     };
     ws.onclose = () => { if (!this.over && this.ws === ws) void this.ended(); };
     const parameters = Object.fromEntries([...xml.matchAll(/<Parameter name="([^"]*)" value="([^"]*)"\/>/g)].map((m) => [unesc(m[1]!), unesc(m[2]!)]));
-    this.send({ type: 'setup', sessionId: sid('VX'), callSid: this.sid, from: this.phone.number, to: KERR, customParameters: parameters });
+    this.send({ type: 'setup', sessionId: sid('VX'), callSid: this.sid, from: this.phone.number, to: OUR_NUMBER, customParameters: parameters });
   }
   private spoken() { const t = this.part.trim(); this.part = ''; this.hear(t); }
-  private hear(t: string) { if (!t) return; this.heard.push(t); this.phone.story.push(`  kerr: ${t}`); }
+  private hear(t: string) { if (!t) return; this.heard.push(t); this.phone.story.push(`  Agent-O-Phone: ${t}`); }
   private send(m: object) { if (this.ws?.readyState === WebSocket.OPEN) this.ws.send(JSON.stringify(m)); }
   private event(name: string, value: string) { this.send({ type: 'info', name, value }); }
   private async ended() {
@@ -217,7 +217,7 @@ export class Line {
   }
   private close() { this.over = true; this.phone.story.push('  (call ends)'); this.done?.(5); }
 
-  /** Waits until kerr has said something that fits. */
+  /** Waits until Agent-O-Phone has said something that fits. */
   async hears(like: RegExp, ms = 30_000): Promise<string> {
     const from = this.seen;
     return until(`"${like}" on ${this.phone.owner}'s call`, () => {
@@ -236,7 +236,7 @@ export class Line {
     this.send({ type: 'prompt', voicePrompt: text, lang: 'en-US', last: true });
     this.event('clientSpeaking', 'off');
   }
-  /** Says something and waits for whatever kerr answers. */
+  /** Says something and waits for whatever Agent-O-Phone answers. */
   async tells(text: string, ms = 30_000) { this.says(text); return this.hears(/./, ms); }
   async presses(digits: string) {
     this.seen = this.heard.length;
@@ -255,7 +255,7 @@ twilio.RequestClient.prototype.request = async (o: { method: string; uri: string
   const u = new URL(o.uri), d = o.data ?? {}, path = u.pathname;
   if (u.hostname === 'content.twilio.com') {
     if (o.method === 'get' || o.method === 'GET') return { statusCode: 200, body: { contents: [], meta: { key: 'contents', page: 0, page_size: 200, next_page_url: null, first_page_url: o.uri, url: o.uri } } };
-    return { statusCode: 201, body: { sid: 'HXbuttons', friendly_name: 'kerr_buttons' } };
+    return { statusCode: 201, body: { sid: 'HXbuttons', friendly_name: 'aop_buttons' } };
   }
   if (/\/Calls\.json$/.test(path)) {
     const to = phones.get(d.To!);
@@ -290,7 +290,7 @@ export const undelivered = (t: Text) => signed(pathOf(t.report!), { MessageSid: 
 /* ── Files, mail and apps ───────────────────────────────── */
 
 export const media = new Map<string, { bytes: Uint8Array; type: string; name?: string }>();
-/** A file someone sends in a chat: Twilio keeps it at an address only kerr can open. */
+/** A file someone sends in a chat: Twilio keeps it at an address only Agent-O-Phone can open. */
 export function upload(bytes: Uint8Array, type: string, name?: string) {
   const url = `https://api.twilio.com/2010-04-01/Accounts/ACsimulated/Messages/MM/Media/${sid('ME')}`;
   media.set(url, { bytes, type, name });
@@ -313,9 +313,9 @@ globalThis.fetch = async (input, init) => {
   }
   return webFetch(input, init);
 };
-/** An email arriving in kerr's inbox, signed like AgentMail's. */
+/** An email arriving in Agent-O-Phone's inbox, signed like AgentMail's. */
 export async function emailIn(m: { from: string; subject: string; text: string; proven: boolean }) {
-  const body = JSON.stringify({ event_type: 'message.received', message: { message_id: sid('in'), thread_id: sid('th'), inbox_id: 'kerr@mail.invalid', from: m.from, subject: m.subject, text: m.text, extracted_text: m.text, labels: [], authentication_results: { dmarc: m.proven ? 'pass' : 'fail' } } });
+  const body = JSON.stringify({ event_type: 'message.received', message: { message_id: sid('in'), thread_id: sid('th'), inbox_id: 'agent-o-phone@mail.invalid', from: m.from, subject: m.subject, text: m.text, extracted_text: m.text, labels: [], authentication_results: { dmarc: m.proven ? 'pass' : 'fail' } } });
   const id = sid('ev'), at = new Date();
   const r = await fetch(`${BASE}/webhooks/agentmail`, { method: 'POST', headers: { 'content-type': 'application/json', 'svix-id': id, 'svix-timestamp': String(Math.floor(at.getTime() / 1000)), 'svix-signature': new Webhook(MAIL_SECRET).sign(id, at, body) }, body });
   return r.status;
@@ -351,10 +351,10 @@ const pretendApps = {
 /* ── Paddle ─────────────────────────────────────────────── */
 
 const id = (p: string) => `${p}_${randomBytes(13).toString('hex')}`;
-const checkouts = new Map<string, { id: string; subscription_id: string | null; custom_data: { kerr_user: string }; [k: string]: unknown }>();
+const checkouts = new Map<string, { id: string; subscription_id: string | null; custom_data: { aop_user: string }; [k: string]: unknown }>();
 const subscriptions = new Map<string, object>();
 const pretendPaddle = {
-  createTransaction: async (o: { userId: string }) => { const t = { id: id('txn'), status: 'draft', subscription_id: null, customer_id: null, custom_data: { kerr_user: o.userId }, billed_at: null, created_at: new Date().toISOString(), currency_code: 'USD' }; checkouts.set(t.id, t); return t; },
+  createTransaction: async (o: { userId: string }) => { const t = { id: id('txn'), status: 'draft', subscription_id: null, customer_id: null, custom_data: { aop_user: o.userId }, billed_at: null, created_at: new Date().toISOString(), currency_code: 'USD' }; checkouts.set(t.id, t); return t; },
   transaction: async (x: string) => checkouts.get(x), subscription: async (x: string) => subscriptions.get(x), payments: async () => [], invoice: async () => 'https://paddle.invalid', portal: async () => 'https://paddle.invalid', cancel: async () => {},
 };
 /** Opens the payment link from a message, as a phone would. `pays` goes on to fill in a card on Paddle's page. */
@@ -370,7 +370,7 @@ export async function opensPayment(text: string, pays = true): Promise<string> {
 
 export async function open() {
   const { config } = await import('../../src/config.ts');
-  if (config.TWILIO_AUTH_TOKEN !== TOKEN || !config.DATABASE_URL.includes('kerr-simulate-') || config.COMPOSIO_API_KEY || config.PADDLE_API_KEY !== 'simulated' || config.CONTEXT_DEV_API_KEY || config.AGENTMAIL_API_KEY !== 'simulated') throw new Error('not sealed: a real setting was loaded');
+  if (config.TWILIO_AUTH_TOKEN !== TOKEN || !config.DATABASE_URL.includes('agent-o-phone-simulate-') || config.COMPOSIO_API_KEY || config.PADDLE_API_KEY !== 'simulated' || config.CONTEXT_DEV_API_KEY || config.AGENTMAIL_API_KEY !== 'simulated') throw new Error('not sealed: a real setting was loaded');
   const { setAppsProvider } = await import('../../src/integrations/apps.ts');
   setAppsProvider(pretendApps as never);
   const { setPaddle } = await import('../../src/billing/paddle.ts');

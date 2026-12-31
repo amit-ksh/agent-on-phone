@@ -8,7 +8,7 @@ const ASKED_FOR = /^\s*(?:(?:hey|hi|please|pls|kindly|can you|could you|i want t
 const approvalsOf = (taskId: string) => all<{ id: string }>("SELECT id FROM approvals WHERE task_id = ? AND tier != 'low'", taskId).map((a) => a.id);
 
 const KIND_LIST = [...KINDS];
-/** What kerr knows about the user's daily life. Kept by kerr itself, so nothing here needs a yes. */
+/** What Agent-O-Phone knows about the user's daily life. Kept by Agent-O-Phone itself, so nothing here needs a yes. */
 export const memory: Ability[] = [
   {
     tool: {

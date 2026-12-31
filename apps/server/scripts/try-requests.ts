@@ -1,6 +1,6 @@
 /**
  * Tries everyday requests on the real model, with everything that could leave this computer switched off: an empty
- * database in memory, pretend apps, and no Twilio, email or store keys. Shows whether kerr finishes, asks one sensible
+ * database in memory, pretend apps, and no Twilio, email or store keys. Shows whether Agent-O-Phone finishes, asks one sensible
  * question, or says what is missing.
  *
  *   pnpm --filter @pah/server try:requests [from] [to], or 7,27,31     (needs the model and web keys in .env, or ENV_FILE)
