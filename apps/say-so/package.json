@@ -1,0 +1,13 @@
+{
+  "name": "@pah/say-so",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "description": "A personal agent that takes voice notes. It does the work, and asks for your say-so by phone. Runs on a Fly Sprite, without a single key.",
+  "scripts": {
+    "start": "node --experimental-strip-types --disable-warning=ExperimentalWarning src/server.ts",
+    "test": "node --test --experimental-strip-types --disable-warning=ExperimentalWarning test/*.test.ts",
+    "typecheck": "tsc --noEmit"
+  },
+  "devDependencies": { "typescript": "^5.9.0", "@types/node": "^24.0.0" }
+}
