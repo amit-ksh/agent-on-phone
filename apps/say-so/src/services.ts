@@ -100,13 +100,16 @@ export async function toBox(name: string, bytes: Uint8Array | string, mime: stri
   const form = new FormData();
   form.set('attributes', JSON.stringify({ name, parent: { id: await folder() } }));
   form.set('file', new Blob([typeof bytes === 'string' ? bytes : new Uint8Array(bytes)], { type: mime }), name);
-  await ask('box', '/2.0/files/content', { method: 'POST', body: form, okay: [409] });
+  await ask('box', '/upload/files/content', { method: 'POST', body: form, okay: [409] });
 }
 
 /* ── Tigris: the recordings ─────────────────────────────── */
 
+let made: Promise<unknown> | undefined;
+/** The bucket, made at its first use. One that is already ours answers the same. */
+const bucket = () => (made ??= ask('tigris', `/${config.bucket}`, { method: 'PUT', okay: [409] }).catch((e) => { made = undefined; throw e; }));
 export const store = {
-  put: (key: string, bytes: Uint8Array, mime: string) => ask('tigris', `/${config.bucket}/${key}`, { method: 'PUT', headers: { 'content-type': mime }, body: new Uint8Array(bytes) }),
+  put: async (key: string, bytes: Uint8Array, mime: string) => (await bucket(), ask('tigris', `/${config.bucket}/${key}`, { method: 'PUT', headers: { 'content-type': mime }, body: new Uint8Array(bytes) })),
   get: async (key: string) => new Uint8Array(await (await ask('tigris', `/${config.bucket}/${key}`)).arrayBuffer()),
 };
 
@@ -116,12 +119,15 @@ export interface Mail { message_id: string; from?: string; subject?: string; tex
 const at = (id: string) => encodeURIComponent(id);
 export const mail = {
   async inbox(): Promise<string> {
-    const known = kv.get('inbox');
-    if (known) return known;
-    const b = await (await ask('agentmail', '/v0/inboxes', { json: { display_name: 'Say-So', client_id: 'say-so' } })).json() as { inbox_id: string };
-    kv.set('inbox', b.inbox_id);
-    if (config.publicUrl) await ask('agentmail', '/v0/webhooks', { json: { url: `${config.publicUrl}/hooks/mail`, event_types: ['message.received'], inbox_ids: [b.inbox_id], client_id: 'say-so' } }).catch((e: Error) => console.error(`[mail] ${e.message}`));
-    return b.inbox_id;
+    let id = kv.get('inbox');
+    if (!id) {
+      id = (await (await ask('agentmail', '/v0/inboxes', { json: { display_name: 'Say-So', client_id: 'say-so' } })).json() as { inbox_id: string }).inbox_id;
+      kv.set('inbox', id);
+    }
+    // Told at once when something arrives, which also wakes a sleeping Sprite.
+    const hook = `${config.publicUrl}/webhook/agentmail`;
+    if (config.publicUrl && kv.get('mail-hook') !== hook) await ask('agentmail', `/v0/inboxes/${at(id)}/webhooks`, { json: { url: hook, event_types: ['message.received'] }, okay: [409] }).then(() => kv.set('mail-hook', hook), (e: Error) => console.error(`[mail] ${e.message}`));
+    return id;
   },
   async newest(): Promise<Mail[]> { return ((await (await ask('agentmail', `/v0/inboxes/${at(await mail.inbox())}/messages?limit=20`)).json()) as { messages?: Mail[] }).messages ?? []; },
   async open(id: string): Promise<Mail> { return await (await ask('agentmail', `/v0/inboxes/${at(await mail.inbox())}/messages/${at(id)}`)).json() as Mail; },

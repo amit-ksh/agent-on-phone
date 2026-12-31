@@ -1,3 +1,4 @@
+import { createHash } from 'node:crypto';
 import { mkdirSync } from 'node:fs';
 
 const env = process.env;
@@ -17,7 +18,8 @@ export const config = {
   /** Fly's connector gateway. It answers for the Sprite that asks, so there is no key here or anywhere in this code. */
   gateway: (env.GATEWAY ?? 'http://sprite.internal/v1/gateway').replace(/\/$/, ''),
   models: { openrouter: env.OPENROUTER_MODEL ?? 'moonshotai/kimi-k3', fireworks: env.FIREWORKS_MODEL ?? 'accounts/fireworks/models/kimi-k3' } as Record<string, string>,
-  bucket: env.TIGRIS_BUCKET ?? 'say-so',
+  /** Names of buckets are shared by everybody at Tigris, so this one ends in something of this Sprite's own. */
+  bucket: env.TIGRIS_BUCKET ?? `say-so-${createHash('sha256').update(env.PUBLIC_URL ?? 'here').digest('hex').slice(0, 12)}`,
   index: env.PINECONE_INDEX ?? 'say-so',
 };
 mkdirSync(`${config.dataDir}/voice`, { recursive: true });

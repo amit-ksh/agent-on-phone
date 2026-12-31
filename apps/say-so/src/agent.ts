@@ -215,7 +215,7 @@ async function fileAway(n: Note) {
     if (n.audio) await toBox(`${name}.${n.audio.split('.').at(-1)}`, readFileSync(fileOf(n)), 'application/octet-stream');
     return true;
   });
-  if (filed) step(n, 'Filed the note, the recording and the receipts', 'box');
+  if (filed) step(n, `Filed the note${n.audio ? ', the recording' : ''}${n.asked.some((a) => a.receipt) ? ' and the receipt' : ''} in Box`.replace(', the recording in', ' and the recording in'), 'box');
   if (n.mail && config.ownerEmail) { if (await ifThere('agentmail', async () => { await mail.answer(n.mail!, `${n.answer}${n.asked.length ? `\n\n${n.asked.map((a) => `- ${a.what}: ${a.state}`).join('\n')}` : ''}`); return true; })) step(n, 'Answered your email', 'agentmail'); }
 }
 

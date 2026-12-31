@@ -30,12 +30,12 @@ const gate = createServer(async (req, res) => {
   if (path === '/custom_api/health' || path === '/custom_api/api/signin') return json({ ok: true });
   if (path === '/custom_api/api/signin/confirm') return JSON.parse(body).code === rightCode ? json({ ok: true }) : json({ error: "That code doesn't match." }, 400);
   if (path === '/box/2.0/folders') return json({ id: 'f1' }, 201);
-  if (path === '/box/2.0/files/content') return boxFails ? json({}, 500) : json({}, 201);
+  if (path === '/box/upload/files/content') return boxFails ? json({}, 500) : json({}, 201);
   if (path === '/pinecone/indexes/say-so') return json({ status: { ready: true } });
   if (path.endsWith('/documents/search')) return json({ matches: [...remembered].map((_id) => ({ _id })) });
   if (path.endsWith('/documents/upsert')) { JSON.parse(body).documents.forEach((d: { _id: string }) => remembered.add(d._id)); return json({}); }
   if (path === '/agentmail/v0/inboxes') return json({ inbox_id: 'say-so@agentmail.to' });
-  if (path === '/agentmail/v0/webhooks') return json({});
+  if (path === '/agentmail/v0/inboxes/say-so%40agentmail.to/webhooks') return json({});
   if (/\/messages\?/.test(path)) return json({ messages: mails.map((m) => ({ message_id: m.message_id })) });
   const m = /\/messages\/([^/]+)(\/.*)?$/.exec(path);
   if (m) return m[2]?.startsWith('/attachments') ? void res.writeHead(200, { 'content-type': 'audio/mpeg' }).end('x'.repeat(600)) : m[2] === '/reply' ? json({}) : json(mails.find((x) => x.message_id === decodeURIComponent(m[1]!)));
@@ -80,9 +80,9 @@ test('a voice note becomes a request for a yes, and nothing is sent by this agen
   assert.deepEqual(asked.action, { type: 'send_email', payload: { to: ['priya@acme.example'], subject: 'Kitchen', body: 'Hi Priya, the kitchen is ready.' } });
   assert.match(asked.callback_url, new RegExp(`^https://say-so\\.example/hooks/elio/${n.id}/[\\w-]{20,}$`));
   await quiet();
-  assert.equal(to('/box/2.0/files/content').length, 0, 'filed when it is over, not before');
+  assert.equal(to('/box/upload/files/content').length, 0, 'filed when it is over, not before');
   assert.equal(seen.filter((s) => /reply/.test(s.path)).length, 0);
-  assert.equal(to(`/tigris/say-so/voice/${n.audio}`).length, 1);
+  assert.equal(seen.filter((s) => s.method === 'PUT' && s.path.startsWith('/tigris/say-so-') && s.path.endsWith(`/voice/${n.audio}`)).length, 1);
 });
 
 test('no request ever carries a key', async () => {
@@ -105,7 +105,7 @@ test('the yes comes from Agent-O-Phone only: the callback just says "look now"',
   const done = get(n.id)!;
   assert.deepEqual([done.status, done.asked[0]!.state, done.asked[0]!.receipt], ['done', 'yes', 'real.receipt']);
   await quiet();
-  assert.match(to('/box/2.0/files/content')[0]!.body, /real\.receipt/, 'the receipt is filed');
+  assert.match(to('/box/upload/files/content')[0]!.body, /real\.receipt/, 'the receipt is filed');
   assert.match(report(done), /\*\*yes\*\*/);
 });
 

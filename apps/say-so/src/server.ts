@@ -48,7 +48,7 @@ async function route(req: IncomingMessage, res: ServerResponse) {
   // Both only say "look now". Nothing in them is read.
   const hook = /^\/hooks\/elio\/([\w-]+)\/([\w-]+)$/.exec(path);
   if (how === 'POST' && hook) { slowDown(req, 60); req.resume(); const n = isCallback(hook[1]!, hook[2]!) ? get(hook[1]!) : undefined; if (!n) throw new Refused(404, 'Not found'); await lookAt(n); return json(res, { ok: true }); }
-  if (how === 'POST' && path === '/hooks/mail') { slowDown(req, 60); req.resume(); void readMail(); return json(res, { ok: true }); }
+  if (how === 'POST' && path === '/webhook/agentmail') { slowDown(req, 60); req.resume(); void readMail(); return json(res, { ok: true }); }
 
   if (!path.startsWith('/api/')) throw new Refused(404, 'Not found');
   if (!signedIn(req.headers.cookie)) throw new Refused(401, 'Sign in first.');

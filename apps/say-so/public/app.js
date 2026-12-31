@@ -15,10 +15,13 @@ const FOR = { deepgram: 'hears and speaks', openrouter: 'thinks', fireworks: 'th
 const badge = (s, words) => el('span', { className: `badge ${{ yes: 'done', changed: 'done', no: 'failed', expired: 'failed' }[s] ?? s}` }, words);
 
 let playing;
+const hearIt = (id) => { playing?.pause(); playing = new Audio(`/api/notes/${id}/answer`); return playing.play().catch(() => {}); };
+/** Notes that were spoken on this page: the answer is spoken too, once. */
+const spoken = new Set();
 function card(n, mine) {
   const open = document.querySelector(`#n-${n.id} details`)?.open, tools = el('div', { className: 'tools' });
   if (mine && n.source === 'voice' && n.status !== 'hearing') tools.append(el('audio', { controls: true, preload: 'none', src: `/api/notes/${n.id}/voice`, 'aria-label': 'Your recording' }));
-  if (mine && n.answer && n.canSay) tools.append(el('button', { className: 'quiet', onclick: () => { playing?.pause(); playing = new Audio(`/api/notes/${n.id}/answer`); void playing.play(); } }, 'Hear the answer'));
+  if (mine && n.answer && n.canSay) tools.append(el('button', { className: 'quiet', onclick: () => hearIt(n.id) }, 'Hear the answer'));
   if (mine && n.asked.some((a) => a.hasReceipt)) tools.append(el('button', { className: 'quiet', onclick: async (e) => { const b = e.currentTarget, { receipts } = await api(`/api/notes/${n.id}/receipt`); b.replaceWith(el('pre', { tabIndex: 0 }, receipts.map((r) => `${r.what}\n${r.hash}\n\n${r.receipt}`).join('\n\n'))); } }, 'Signed receipt'));
   if (mine && n.status === 'done') tools.append(el('button', { className: 'quiet', onclick: () => api(`/api/notes/${n.id}/show`, { method: 'POST' }) }, n.shown ? 'Take off the front page' : 'Show on the front page'));
   return el('article', { className: 'note', id: `n-${n.id}` },
@@ -30,6 +33,7 @@ function card(n, mine) {
     tools.children.length > 0 && tools);
 }
 function put(n, mine = true) {
+  if (spoken.has(n.id) && n.answer && n.canSay && ['done', 'waiting'].includes(n.status)) { spoken.delete(n.id); void hearIt(n.id); }
   const old = $(`n-${n.id}`), next = card(n, mine);
   if (!old) return $('notes').prepend(next);
   const sound = old.querySelector('audio'), fresh = next.querySelector('audio'); // a recording that plays goes on
@@ -56,7 +60,7 @@ async function talk() {
   rec = new MediaRecorder(mic, type ? { mimeType: type } : {}); rec.ondataavailable = (e) => parts.push(e.data);
   const sound = new AudioContext(), ear = sound.createAnalyser(), wave = new Uint8Array(256); sound.createMediaStreamSource(mic).connect(ear); from = Date.now();
   const tick = () => { if (!rec) return; ear.getByteTimeDomainData(wave); $('rec').style.setProperty('--loud', Math.min(1, Math.max(...wave.map((v) => Math.abs(v - 128))) / 60)); const s = Math.floor((Date.now() - from) / 1000); $('rec-hint').textContent = `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}. Tap to finish`; if (s >= 600) rec.stop(); else requestAnimationFrame(tick); };
-  rec.onstop = async () => { const kind = rec.mimeType; rec = undefined; mic.getTracks().forEach((t) => t.stop()); void sound.close(); $('rec').setAttribute('aria-pressed', 'false'); $('rec-label').textContent = 'Record a voice note'; $('rec-hint').textContent = 'Sending…'; try { put(await api('/api/notes', { method: 'POST', headers: { 'content-type': kind }, body: new Blob(parts, { type: kind }) })); } catch (e) { say('t-error', e); } $('rec-hint').textContent = 'Tap and talk'; };
+  rec.onstop = async () => { const kind = rec.mimeType; rec = undefined; mic.getTracks().forEach((t) => t.stop()); void sound.close(); $('rec').setAttribute('aria-pressed', 'false'); $('rec-label').textContent = 'Record a voice note'; $('rec-hint').textContent = 'Sending…'; try { const n = await api('/api/notes', { method: 'POST', headers: { 'content-type': kind }, body: new Blob(parts, { type: kind }) }); spoken.add(n.id); put(n); } catch (e) { say('t-error', e); } $('rec-hint').textContent = 'Tap and talk'; };
   rec.start(); $('rec').setAttribute('aria-pressed', 'true'); $('rec-label').textContent = 'Finish the voice note'; tick();
 }
 $('rec').onclick = talk;
