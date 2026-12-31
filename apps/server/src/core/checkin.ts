@@ -33,6 +33,8 @@ export const CheckInPlan = z.object({
   approved: z.string().optional(),
   /** The version that waits for a yes. */
   asked: z.string().optional(),
+  /** Number and times, to notice when the same calls are asked for twice. */
+  slot: z.string().optional(),
   /** When the person called pressed 1. Without it only that question is asked. */
   agreed_at: z.string().optional(),
   /** Times they picked up and didn't press 1. */

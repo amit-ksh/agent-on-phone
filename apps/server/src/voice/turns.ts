@@ -1,4 +1,4 @@
-import { APP_HEARD } from '@pah/core';
+import { US_HEARD } from '@pah/core';
 import { secretIn } from '../memory/index.ts';
 
 /**
@@ -26,8 +26,20 @@ export function wantsToEnd(t: string, offered: boolean): boolean {
 /** "priya at acme dot com" → "priya@acme.com", so nobody has to guess what was meant. */
 export const writeAddresses = (t: string) => t.replace(/\b([\w-]+(?:(?: dot |\.)[\w-]+)*) at ((?:[\w-]+(?: dot |\.))+[a-z]{2,})\b/gi, (_, name: string, host: string) => `${name}@${host}`.replace(/ dot /gi, '.').toLowerCase());
 
+/**
+ * An address someone gave must reach whoever does the task. The AI sometimes leaves it out or writes "priya at acme", so
+ * one that is in no task is added to the one about writing to someone, or to the only one there is.
+ */
+export function withAddresses<T extends { prompt?: string }>(tasks: T[], heard: string): T[] {
+  const lost = [...new Set(heard.match(/[\w.+-]+@[\w-]+(?:\.[\w-]+)+/g) ?? [])].filter((a) => !tasks.some((t) => t.prompt?.toLowerCase().includes(a.toLowerCase())));
+  if (!lost.length) return tasks;
+  const about = tasks.filter((t) => /\b(e-?mail|send|write|message|tell|invite|let \w+ know)\b/i.test(t.prompt ?? ''));
+  const it = about.length === 1 ? about[0] : tasks.length === 1 ? tasks[0] : about.find((t) => lost.some((a) => t.prompt!.toLowerCase().includes(a.split(/[.@]/)[0]!.toLowerCase())));
+  return tasks.map((t) => (t === it ? { ...t, prompt: `${t.prompt!.trim().replace(/[.!]$/, '')}. The email address is ${lost.join(', ')}.` } : t));
+}
+
 /** Nothing in it to do or answer: "okay, thanks". */
-export const justTalk = (t: string) => new RegExp(String.raw`^\W*(?:(?:ok(?:ay)?|thanks?|thank you|so much|very much|great|perfect|alright|sure|yes|yeah|no|hi|hello|hey|bye|good|nice|cool|${APP_HEARD}|got it|that'?s (?:it|all|great|fine|good)|हाँ|हां|नहीं|ठीक है|धन्यवाद)\W*)*$`, 'iu').test(t);
+export const justTalk = (t: string) => new RegExp(String.raw`^\W*(?:(?:ok(?:ay)?|thanks?|thank you|so much|very much|great|perfect|alright|sure|yes|yeah|no|hi|hello|hey|bye|good|nice|cool|${US_HEARD}|got it|that'?s (?:it|all|great|fine|good)|हाँ|हां|नहीं|ठीक है|धन्यवाद)\W*)*$`, 'iu').test(t);
 /** Agent-O-Phone adds this question itself, once. */
 export const offersMore = (t: string) => /\b(?:anything|something) else\b[^.!]*\?\s*$/i.test(t);
 
@@ -50,6 +62,14 @@ export function covers(all: string, part: string): boolean {
   const have = new Set(list(all)), want = list(part);
   return want.length > 0 && want.every((w) => have.has(w));
 }
+
+const names = (t: string) => t.trim().split(/\s+/).slice(1).filter((w) => /^\p{Lu}\p{Ll}/u.test(w)).map((w) => w.replace(/\W+$/, ''));
+/**
+ * "Repeat the call every evening" next to "Call my dad every evening at 7": the AI sometimes splits one regular thing in
+ * two, and it would be booked twice. Anything about someone or something new stays.
+ */
+export const onlyRepeats = (t: string, other: string) => /^\W*(please )?(repeat|continue|keep (doing|making|on|up)|do (it|this|that|the same) (again|every|each|daily))\b/i.test(t)
+  && !/^\W*(please )?(repeat|continue|keep)\b/i.test(other) && !/\d{5,}|@/.test(t) && names(t).every((n) => /day$/.test(n) || n === 'PM' || n === 'AM' || other.includes(n));
 
 /** How long it takes to say something, roughly. */
 export const speakingMs = (t: string) => Math.max(800, t.length * 72);

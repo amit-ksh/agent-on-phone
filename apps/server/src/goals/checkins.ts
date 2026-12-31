@@ -41,6 +41,7 @@ const LATE_MS = 45 * 60_000;
 /** Lost reports about a call don't leave the user waiting: by then every call is over. */
 const SURELY_OVER_S = 12 * 60;
 const MOST_UNSURE = 3;
+const ONE_BREATH_MS = 60_000;
 const RENEW_DAYS_BEFORE = 3;
 const WEEK = ['mon', 'tue', 'wed', 'thu', 'fri', 'sat', 'sun'] as const;
 
@@ -132,6 +133,16 @@ export async function askForCheckIn(goalId: string): Promise<string | undefined>
   if (!p.success) return give("I didn't understand when to call and what to say");
   const problem = checkInProblem(user, p.data);
   if (problem) return give(problem);
+  // One call per person and time. Noted before anything is awaited, so of two asked for at once the second sees the first.
+  const slot = `${to} ${p.data.at.join(' ')} ${p.data.days?.join(' ') ?? 'daily'}`;
+  saveCheckIn(goalId, { slot });
+  const same = one<GoalRow>("SELECT * FROM goals WHERE user_id = ? AND id != ? AND status IN ('setting_up','running','paused') AND json_extract(plan_json, '$.check_in.slot') = ? LIMIT 1", user.id, goalId, slot);
+  if (same) {
+    setGoalStatus(goalId, 'stopped');
+    // Said in one breath, it is one wish that the AI split in two.
+    if (same.status === 'setting_up' && Date.now() - Date.parse(same.created_at) < ONE_BREATH_MS) return '';
+    return `I already ${same.status === 'setting_up' ? 'have a request for you to phone' : 'phone'} ${planOf(same).check_in!.name} ${sayTimes(p.data)}. Tell me what to change, like "also ask how she slept".`;
+  }
   if (w.until && w.until > last) saveCheckIn(goalId, { ends: false });
   try { await askYes(goalId, p.data); } catch (e) { if (e instanceof ApiError) return give(e.message); throw e; }
   return `I can phone ${p.data.name} ${sayTimes(p.data)}. The last day would be ${sayUntil(p.data).replace('until ', '')}. I'd say hello, ask how they are, and then: ${wordsOf(p.data)}\nOne yes from you covers all of these calls, and I can only take it on a call${callMode(user) === 'never' ? ', so reply CALL ME when it suits you' : ". I'll ring you for it"}. ${c.name} has to agree too, on the first call.`;
@@ -172,7 +183,7 @@ export async function startCheckIn(userId: string, approvalId: string, p: CheckI
   const problem = checkInProblem(user, p);
   if (problem) throw new Error(problem);
   const plan = planOf(g), c = plan.check_in!, before = approvedCalls(c.approved), same = sameCalls(before, p);
-  const check_in: CheckInPlan = { ...c, name: p.name, say: p.say, language: p.language, to: p.to, zone: p.zone, approved: approvalId, asked: undefined, unsure: undefined, agreed_at: same ? c.agreed_at : undefined };
+  const check_in: CheckInPlan = { ...c, slot: `${p.to} ${p.at.join(' ')} ${p.days?.join(' ') ?? 'daily'}`, name: p.name, say: p.say, language: p.language, to: p.to, zone: p.zone, approved: approvalId, asked: undefined, unsure: undefined, agreed_at: same ? c.agreed_at : undefined };
   setGoal(g.id, { plan_json: JSON.stringify({ ...plan, needs: plan.needs.filter((n) => answersOf(g)[n.key]), when: scheduleOf(p), each_run: doing(p.name, p.say), check_in }) });
   start(getGoal(g.id)!);
   const next = getGoal(g.id)!.next_run_at;

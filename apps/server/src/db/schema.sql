@@ -5,7 +5,7 @@ PRAGMA foreign_keys = ON;
 CREATE TABLE IF NOT EXISTS users (
   id TEXT PRIMARY KEY,
   name TEXT NOT NULL,
-  assistant_name TEXT NOT NULL DEFAULT 'Agent-O-Phone', -- what the user calls their assistant; checked by checkAssistantName
+  assistant_name TEXT NOT NULL DEFAULT 'Elio', -- what the user calls their assistant; checked by checkAssistantName
   email TEXT UNIQUE,
   phone TEXT,                       -- verified E.164; the only number approvals go to
   phone_verified_at TEXT,

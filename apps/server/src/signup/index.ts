@@ -67,7 +67,7 @@ export function openAccount(s: Signup, provenBy: 'whatsapp' | 'callback'): User 
 
 /* ── By message ─────────────────────────────────────────── */
 
-const WHAT = "I'm Agent-O-Phone, an AI assistant. I remember things, look things up, email, call and book for you, and I ask before anything that sends, spends or signs up.";
+const WHAT = "I'm Elio, the AI assistant from Agent-O-Phone. I remember things, look things up, email, call and book for you, and I ask before anything that sends, spends or signs up.";
 const terms = (name: string) => `Before I start, ${name}:
 - I'm an AI, so check what matters.
 - I keep what you tell me, to do your jobs. Other people who use Agent-O-Phone never see it.
@@ -97,7 +97,7 @@ export async function handleStranger(m: { phone: string; text: string; channel: 
     // WhatsApp shares the name people chose there, which saves a question.
     const name = cleanName(m.profileName ?? '');
     s = beginSignup(m.phone, m.channel, { language: languageOf(text), request: isRequest(text) ? text : null, ...(name ? { name, step: 'agree' } : {}) });
-    if (!s) return say("Hi, I'm Agent-O-Phone, an AI assistant. Sorry, I can't take new people right now. Please try again another day.");
+    if (!s) return say("Hi, I'm Elio, the AI assistant from Agent-O-Phone. Sorry, I can't take new people right now. Please try again another day.");
     const hi = `Hi! ${WHAT}\n\n${s.request ? "I'll start on that as soon as you have an account. It takes a minute, with no app or password." : "Let's set you up. It takes a minute, with no app or password."}`;
     return say(name ? `${hi}\n\n${terms(name)}\n\nWant another name? Just tell me.` : `${hi}\n\nWhat's your name?`);
   }

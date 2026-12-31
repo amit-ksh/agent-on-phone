@@ -77,22 +77,22 @@ Two minutes for anyone, also without an account: the caller plays Sam's mum on a
 A call uses the user's language with a native voice for it (Hindi `hi-IN`, Tamil `ta-IN`, ...). English follows the country of the user's number: Indian English for +91, British for +44. Lines are written in English and translated as they are spoken; `approve`, `edit` and `cancel` stay as they are and 1, 2 and 3 always work. If a voice can't start, the same call goes on in English.
 
 ## Calls to a business (`voice/business.ts`)
-After a yes to the exact number, reason and shareable facts, Agent-O-Phone dials the business. It opens with "Hi there! I'm Agent-O-Phone, Sam's AI assistant. Is this Luigi's?", keeps to one or two sentences, can press menu keys, repeats the key details, and ends. Voicemail gets no message. The user gets one line back, such as "Luigi's booked your table for 2 on Friday at 7 pm."
+After a yes to the exact number, reason and shareable facts, Agent-O-Phone dials the business. It opens with "Hi there! I'm Elio, Sam's AI assistant. Is this Luigi's?", keeps to one or two sentences, can press menu keys, repeats the key details, and ends. Voicemail gets no message. The user gets one line back, such as "Luigi's booked your table for 2 on Friday at 7 pm."
 
 ## Regular calls to family (`goals/checkins.ts`, `voice/checkin.ts`)
 "Call Mum every day at 9 and ask if she took her medicine" becomes a job that phones her. The user says yes once, on a call and with the code, to the person, number, times and words; that lasts 30 days at most, and Agent-O-Phone asks again three days before it ends.
 
-1. **First call**: "Hello! I'm Agent-O-Phone, Arjun's AI assistant. Arjun asked me to give you a little call every day at 9:00 AM, to ask: ... Would you like that? Press 1 for yes, or 2 for no, and I won't call again." Nothing is asked before the 1.
+1. **First call**: "Hello! I'm Elio, Arjun's AI assistant. Arjun asked me to give you a little call every day at 9:00 AM, to ask: ... Would you like that? Press 1 for yes, or 2 for no, and I won't call again." Nothing is asked before the 1.
 2. **Every call after**: "Hello again! ... How are you today?", a little chat, then the approved questions, in her language and at her local time. She can say "stop calling me" or press 2 whenever she likes.
 3. **Nobody answers**: once more after 15 minutes, then the user is told. If she rings back, Agent-O-Phone hangs up and calls her.
 4. **Afterwards**: one short message, "Mum says she took her medicine". Never "she is fine". If she says she needs help, Agent-O-Phone tells her to call the emergency number, and rings the user at once.
 
 ## Scripts (from structured fields only, `voice/speech.ts`)
-- **Intake**: "Hi Sam, it's Agent-O-Phone, your AI assistant! What can I do for you?"
-- **Callback**: "Hi Sam, it's Agent-O-Phone, your AI assistant. I'm ringing about an email that needs your okay. Have you got half a minute?"
+- **Intake**: "Hi Sam, it's Elio, your AI assistant from Agent-O-Phone! What can I do for you?"
+- **Callback**: "Hi Sam, it's Elio, your AI assistant from Agent-O-Phone. I'm ringing about an email that needs your okay. Have you got half a minute?"
 - **Summary**: "{Agent} wants to send an email to support@acme.com with the subject "Cancel my trial". In short, it asks them to cancel your trial before it renews. It's about 90 words. Say "read it" to hear the whole message. Say approve, edit or cancel, or press 1, 2 or 3." Messages of 40 words or fewer are read in full. Agent-O-Phone writes the summary from the exact text; the agent's own summary is never spoken.
 - **High risk**: "Thanks. I've sent a six-digit code by text. Please read it to me."
-- **Voicemail** (AMD): "Hi, it's Agent-O-Phone, the AI assistant. I've got an update for you, so have a look at your messages when you can." (no details)
+- **Voicemail** (AMD): "Hi, it's Elio, the AI assistant from Agent-O-Phone. I've got an update for you, so have a look at your messages when you can." (no details)
 - **Test call**: "…This is a test call. Say approve, or press 1."
 
 ## Failure paths

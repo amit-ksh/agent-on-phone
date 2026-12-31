@@ -1,4 +1,4 @@
-import { APP_HEARD } from '@pah/core';
+import { US_HEARD } from '@pah/core';
 import { config } from '../config.ts';
 import { one } from '../db/index.ts';
 
@@ -19,6 +19,6 @@ export const isPro = (userId: string) => PAID.includes(subscriptionOf(userId)?.s
 export const planOf = (userId: string) => PLANS[isPro(userId) ? 'pro' : 'free'];
 export const billingOn = () => !!config.PADDLE_API_KEY && !!config.PADDLE_CLIENT_TOKEN;
 /** The whole message asks for the plan: "upgrade", "go pro", "my plan". The same words work in a chat and on a call. */
-export const asksForPlan = (text: string) => new RegExp(String.raw`^\W*((please|i want to|i'd like to|i would like to|can i|could i|let me|can you|yes|okay|ok),? )*(upgrade( me)?( and pay)?( (to|for) ((the|${APP_HEARD}) )*(pro|paid)( plan)?)?|(go|get|buy|take|pay for|subscribe to|switch to) ((the|${APP_HEARD}) )*(pro|paid plan)( plan)?|my plan|billing|manage (my )?plan|cancel pro)( now)?( please)?\W*$`, 'i').test(text);
+export const asksForPlan = (text: string) => new RegExp(String.raw`^\W*((please|i want to|i'd like to|i would like to|can i|could i|let me|can you|yes|okay|ok),? )*(upgrade( me)?( and pay)?( (to|for) ((the|${US_HEARD}) )*(pro|paid)( plan)?)?|(go|get|buy|take|pay for|subscribe to|switch to) ((the|${US_HEARD}) )*(pro|paid plan)( plan)?|my plan|billing|manage (my )?plan|cancel pro)( now)?( please)?\W*$`, 'i').test(text);
 /** Said when a limit of the free plan is reached. */
 export const upgradeHint = (userId: string) => (billingOn() && !isPro(userId) ? ' Reply UPGRADE for more with Pro.' : '');

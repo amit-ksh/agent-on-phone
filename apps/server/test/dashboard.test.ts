@@ -97,7 +97,7 @@ test('the assistant answers to the name the user chose, and unspeakable names ar
   const set = (assistant_name: string) => app.inject({ method: 'PATCH', url: '/api/me', payload: { assistant_name } });
   assert.equal((await set('Xzqt')).statusCode, 400);
   assert.equal((await set('<script>')).statusCode, 400);
-  assert.equal(getUser(OWNER_ID)!.assistant_name, 'Agent-O-Phone');
+  assert.equal(getUser(OWNER_ID)!.assistant_name, 'Elio');
   assert.equal((await set(' aria ')).json().assistant_name, 'Aria');
 
   const id = recordCall({ direction: 'outbound', purpose: 'test', userId: OWNER_ID });

@@ -969,8 +969,8 @@ await Promise.all(Array.from({ length: Number(process.env.AT_ONCE ?? 8) }, async
   }
 }));
 if (process.env.TWIML_LOG) writeFileSync(process.env.TWIML_LOG, JSON.stringify(twiml));
-const slowest = waits.sort((x, y) => x - y);
-if (slowest.length) log(`\nAnswers on calls started after ${slowest[slowest.length >> 1]} ms, 9 in 10 within ${slowest[Math.floor(slowest.length * 0.9)]} ms, the slowest after ${slowest.at(-1)} ms (${slowest.length} answers, many scenes at once).`);
+const slowest = waits.map((w) => w.ms).sort((x, y) => x - y);
+if (slowest.length) log(`\nAnswers on calls started after ${slowest[slowest.length >> 1]} ms, 9 in 10 within ${slowest[Math.floor(slowest.length * 0.9)]} ms, the slowest after ${slowest.at(-1)} ms (${slowest.length} answers, many scenes at once).\n${waits.sort((x, y) => y.ms - x.ms).slice(0, Number(process.env.SLOWEST ?? 5)).map((w) => `  ${w.ms} ms after "${w.after.slice(0, 80)}": "${w.said.slice(0, 60).trim()}"`).join('\n')}`);
 if (chosen.length) log(`\n${chosen.length - failed.length} of ${chosen.length} scenes, ${checks} checks, ${Math.round((Date.now() - began) / 1000)} s.${failed.length ? ` Not right: ${failed.join('; ')}` : ''}${refused.size ? ` Connections refused to: ${[...refused].join(', ')}` : ''}`);
 if (!playing) { strike(); process.exit(failed.length ? 1 : 0); }
 

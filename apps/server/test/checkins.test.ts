@@ -203,7 +203,7 @@ test('the first call only asks for their yes, and only the 1 key gives it', asyn
   await mum.hears('Hello? Yes, yes. Who is this?');
   await mum.hears('Yes');
   assert.equal(planOf(getGoal(g.id)!).check_in!.agreed_at, undefined);
-  assert.match(mum.said[0]!, /I'm Agent-O-Phone, Amit's AI assistant.*press 1/);
+  assert.match(mum.said[0]!, /I'm Elio, Amit's AI assistant.*press 1/);
   assert.match(mum.said.at(-1)!, /press 1 on your phone, so I know it's a real yes/);
   await mum.press('1');
   assert.ok(planOf(getGoal(g.id)!).check_in!.agreed_at);
@@ -220,7 +220,7 @@ test('the first call only asks for their yes, and only the 1 key gives it', asyn
   await theTimeComes(g.id);
   const again = pickUp();
   await wait();
-  assert.match((JSON.parse(getCall(lastCall().id)!.transcript_json) as { text: string }[])[0]!.text, /^Hello again! I'm Agent-O-Phone, Amit's AI assistant\. How are you today\?$/);
+  assert.match((JSON.parse(getCall(lastCall().id)!.transcript_json) as { text: string }[])[0]!.text, /^Hello again! I'm Elio, Amit's AI assistant\. How are you today\?$/);
   await again.hangUp();
 });
 
@@ -409,4 +409,17 @@ test('phone numbers are read the way people write them', () => {
   assert.equal(readPhone('her number is 098200-22222 thanks', user()), MUM);
   assert.equal(readPhone('+44 (0)7400 123456', user()), '+447400123456');
   assert.equal(readPhone('at 9 on 12 March', user()), undefined);
+});
+
+test('the same calls asked for twice are set up once', async () => {
+  const { g, a } = await setUp();
+  const twin = await setUp({ ...ASKED, title: 'Call Mum daily next week' });
+  assert.equal(twin.said, '', 'one wish the AI split in two is not mentioned');
+  assert.equal(getGoal(twin.g.id)!.status, 'stopped');
+  assert.deepEqual(waitingApprovals(OWNER_ID).map((x) => x.id), [a.id], 'one yes is asked for');
+  run("UPDATE goals SET created_at = '2026-01-01T00:00:00.000Z' WHERE id = ?", g.id);
+  assert.match((await setUp()).said, /already have a request for you to phone Mum every day at 9:00 AM/);
+  const later = await setUp({ ...ASKED, when: { type: 'every', unit: 'day', at: ['20:00'] } }, REQUEST.replace('at 9', 'at 8 in the evening'));
+  assert.equal(later.g.status, 'setting_up', 'another time is another job');
+  assert.equal(waitingApprovals(OWNER_ID).length, 2);
 });

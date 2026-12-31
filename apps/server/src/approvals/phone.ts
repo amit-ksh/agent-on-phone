@@ -30,7 +30,7 @@ async function speakCode(to: string, code: string) {
   const digits = [...code].join(', ');
   await twilioClient().calls.create({
     to, from: config.TWILIO_PHONE_NUMBER!, timeout: 25,
-    twiml: `<Response><Pause length="1"/><Say>Hi, this is Agent-O-Phone. Your code is ${digits}. Again, ${digits}. Enter it in your dashboard. If you didn't ask for this, ignore this call. Goodbye.</Say></Response>`,
+    twiml: `<Response><Pause length="1"/><Say>Hi, this is Elio from Agent-O-Phone. Your code is ${digits}. Again, ${digits}. Enter it in your dashboard. If you didn't ask for this, ignore this call. Goodbye.</Say></Response>`,
   });
 }
 export const io = { message: codeToPhone, call: speakCode, notice: (to: string, text: string) => sendMessage(to, text, config.MESSAGE_CHANNEL) };

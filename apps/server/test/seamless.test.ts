@@ -240,7 +240,7 @@ test('the greeting carries on from the chat, and what was said is known on the c
   assert.match(facts, /User: Neha's flight is AI 302/);
   await c.hangUp();
   assert.match(asLines(recentChat(OWNER_ID)), /User \(by phone\): Which flight was that\?/, 'and the chat knows what was said on the phone');
-  for (const g of [greeting.carryOn('Asha', 'Agent-O-Phone'), greeting.returned('Asha', 'Agent-O-Phone'), greeting.carryOn('Asha', 'Max')]) assert.match(g, /AI assistant/);
+  for (const g of [greeting.carryOn('Asha', 'Elio'), greeting.returned('Asha', 'Elio'), greeting.carryOn('Asha', 'Max')]) assert.match(g, /AI assistant/);
 });
 
 test('calling back after a missed call goes straight to what it was about', async () => {
@@ -296,7 +296,7 @@ test('answers go back to where they wrote, and only there', async () => {
   mails.length = 0;
   await deliverResult(OWNER_ID, tasks().at(-1)!.id, 'message', 'You have two things.', 'Monday: dentist at 4.\nTuesday: lunch.');
   assert.deepEqual([mails.length, mails[0]!.answers, mails[0]!.to], [1, 'm1', ['owner@mail.invalid']], 'one reply, in the same conversation, to their own address');
-  assert.match(mails[0]!.text, /^You have two things\.\n\nMonday: dentist at 4\.\nTuesday: lunch\.\n\n--\nAgent-O-Phone, your AI assistant$/);
+  assert.match(mails[0]!.text, /^You have two things\.\n\nMonday: dentist at 4\.\nTuesday: lunch\.\n\n--\nElio, your AI assistant$/);
 });
 
 test('"call me" means now only when it says so', () => {
@@ -318,7 +318,7 @@ test('a stranger plays the demo, says yes in it, and nothing real happens', asyn
   answer = PLAY;
   const users = one<{ n: number }>('SELECT COUNT(*) n FROM users')!.n;
   const hidden = await phone({ purpose: 'signup' });
-  assert.match(await hidden.say('Yes please'), /all pretend.*Good morning! I'm Agent-O-Phone, Sam's AI assistant/);
+  assert.match(await hidden.say('Yes please'), /all pretend.*Good morning! I'm Elio, Sam's AI assistant/);
   assert.match(await hidden.say("I'm fine, thank you"), /Did you take your medicine/);
   assert.match(await hidden.say('Yes, with breakfast'), /Mum says she took her medicine.*Hi Priya.*Say approve/);
   assert.match(await hidden.say('Make it two instead'), /to two\?.*new yes/);

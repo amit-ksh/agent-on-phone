@@ -55,5 +55,6 @@ Twilio handles STT/TTS/barge-in/DTMF and gives us a text WebSocket, which keeps 
 
 ### ADR-015 · Name: Agent-O-Phone (Dec 31)
 - **Decision:** the app is called **Agent-O-Phone** on the web, in messages, on calls, in the command line tool (`agent-o-phone`, `AGENT_O_PHONE_API_KEY`) and in the docs. The mark from ADR-012 stays.
+- **The AI is called Elio**. The app is Agent-O-Phone, the one who talks is Elio, and each user can still pick another name.
 - **On calls:** speech-to-text may write it as "agent o phone", "agentophone" or "agent on phone"; `APP_HEARD` in `@pah/core/names` accepts all of them.
 - **Kept on purpose:** `@pah/*` package names, `pah_live_` keys and `pah.db` (nobody sees them), and the WhatsApp templates `kerr_needs_answer` and `kerr_update_ready`, which are approved under those names and don't show them.

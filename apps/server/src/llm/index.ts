@@ -108,13 +108,41 @@ export async function chat(tier: Tier, messages: Msg[], opts: Omit<ChatOptions, 
   return withFallback(tier, (p, model) => p.chat(model, messages, { ...tierDefaults(tier), ...opts }));
 }
 
+/**
+ * Someone is waiting on the phone. Now and then a provider takes seconds to begin, so the same request is sent once more
+ * after `afterMs` without a word, and whichever begins first is used; the other is stopped.
+ */
+async function* firstToStart(open: (signal: AbortSignal) => AsyncIterable<string>, afterMs: number, signal?: AbortSignal): AsyncGenerator<string> {
+  const runs = [] as { it: AsyncIterator<string>; stop: AbortController; first: Promise<{ run: number; r: IteratorResult<string> } | { run: number; e: unknown }> }[];
+  const go = () => {
+    const stop = new AbortController(), run = runs.length;
+    const it = open(signal ? AbortSignal.any([signal, stop.signal]) : stop.signal)[Symbol.asyncIterator]();
+    runs.push({ it, stop, first: it.next().then((r) => ({ run, r }), (e: unknown) => ({ run, e })) });
+  };
+  go();
+  let timer: NodeJS.Timeout | undefined;
+  const slow = new Promise<null>((r) => { timer = setTimeout(() => r(null), afterMs); });
+  let won = await Promise.race([runs[0]!.first, slow]);
+  clearTimeout(timer);
+  if (!won) {
+    go();
+    won = await Promise.race(runs.map((x) => x.first));
+    if ('e' in won) won = await runs[1 - won.run]!.first; // one failed: the other may still answer
+  }
+  runs.forEach((x, i) => { if (i !== won.run) x.stop.abort(); });
+  if ('e' in won) throw won.e;
+  const { it, stop } = runs[won.run]!;
+  try { for (let r = won.r; !r.done; r = await it.next()) yield r.value; } finally { stop.abort(); }
+}
+
 /** Streams text. Falls back only if the primary fails before the first token. */
-export async function* streamText(tier: Tier, messages: Msg[], maxTokens = 300, more: Pick<ChatOptions, 'json' | 'temperature' | 'signal'> = {}): AsyncGenerator<string> {
+export async function* streamText(tier: Tier, messages: Msg[], maxTokens = 300, { secondTryMs, ...more }: Pick<ChatOptions, 'json' | 'temperature' | 'signal'> & { secondTryMs?: number } = {}): AsyncGenerator<string> {
   const r = routes();
   const opts = { ...tierDefaults(tier), maxTokens, ...more };
   let started = false;
   try {
-    for await (const t of provider(r[tier].provider).stream(r[tier].model, messages, opts)) { started = true; yield t; }
+    const ask = (signal = more.signal) => provider(r[tier].provider).stream(r[tier].model, messages, { ...opts, signal });
+    for await (const t of secondTryMs ? firstToStart(ask, secondTryMs, more.signal) : ask()) { started = true; yield t; }
   } catch (e) {
     if (started || !r.fallback || (e instanceof LlmError && !e.retryable)) throw e;
     for await (const t of provider(r.fallback.provider).stream(r.fallback.model, messages, opts)) yield t;
@@ -128,6 +156,8 @@ export async function chatJson<T>(tier: Tier, messages: Msg[], maxTokens = 800, 
   return parseJsonObject<T>(res.text);
 }
 
+/** A usual first word comes within half a second. */
+const SECOND_TRY_MS = 900;
 /**
  * One JSON object, like `chatJson`, but the sentences of its "say" are handed over as soon as each is written. `may` is
  * asked once, with the fields written before it, whether they can be said yet; otherwise nothing is handed over.
@@ -136,7 +166,7 @@ export async function chatJsonSaying<T>(tier: Tier, messages: Msg[], maxTokens: 
   const s = new Saying('say');
   let may: boolean | undefined, told = false;
   try {
-    for await (const t of streamText(tier, messages, maxTokens, { json: true, temperature: 0.1, signal: o.signal })) {
+    for await (const t of streamText(tier, messages, maxTokens, { json: true, temperature: 0.1, signal: o.signal, secondTryMs: SECOND_TRY_MS })) {
       const parts = s.push(t);
       if (s.started) may ??= o.may(s.before());
       if (may && !o.signal?.aborted) for (const p of parts) { told = true; o.say(p); }

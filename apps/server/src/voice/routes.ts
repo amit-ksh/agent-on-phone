@@ -1,3 +1,4 @@
+import { DEFAULT_ASSISTANT_NAME } from '@pah/core';
 import type { FastifyInstance, FastifyRequest } from 'fastify';
 import { effectiveAction, getApproval } from '../approvals/engine.ts';
 import { callCode, callLanguage, localize } from '../core/language.ts';
@@ -57,18 +58,18 @@ const inTheirs = (user: User, text: string) => localize(text, callLanguage(user)
 
 /** Someone without an account called: they can get one on this call (voice/signup.ts). */
 async function strangerCalls(phone: string, callSid?: string): Promise<string> {
-  if (signupOf(phone)?.step === 'blocked') return sayTwiml("Hi, it's Agent-O-Phone, the AI assistant. This number asked me not to contact it. If you've changed your mind, send me START on WhatsApp. Goodbye!");
+  if (signupOf(phone)?.step === 'blocked') return sayTwiml("Hi, it's Elio, the AI assistant from Agent-O-Phone. This number asked me not to contact it. If you've changed your mind, send me START on WhatsApp. Goodbye!");
   const back = returnCall(phone);
   if (back) return sayTwiml(await localize(back.text, callLanguage(back), { spoken: true, timeoutMs: 4000 }), callCode({ ...back, phone }));
   if (!beginSignup(phone, 'voice')) {
     // No account for this number, but anyone may hear what Agent-O-Phone does (voice/demo.ts).
     if (!demoLeft(phone)) return sayTwiml(greeting.stranger);
     const only = recordCall({ direction: 'inbound', purpose: 'signup', callSid });
-    return conversationRelayTwiml({ greeting: demoGreeting, assistant: 'Agent-O-Phone', code: callCode({ language: 'en', phone }), params: { pass: issueRelayPass(only) } });
+    return conversationRelayTwiml({ greeting: demoGreeting, assistant: DEFAULT_ASSISTANT_NAME, code: callCode({ language: 'en', phone }), params: { pass: issueRelayPass(only) } });
   }
   const callId = recordCall({ direction: 'inbound', purpose: 'signup', callSid });
   saveSignup(phone, { call_id: callId });
-  return conversationRelayTwiml({ greeting: signupGreeting, assistant: 'Agent-O-Phone', code: callCode({ language: 'en', phone }), params: { pass: issueRelayPass(callId) } });
+  return conversationRelayTwiml({ greeting: signupGreeting, assistant: DEFAULT_ASSISTANT_NAME, code: callCode({ language: 'en', phone }), params: { pass: issueRelayPass(callId) } });
 }
 
 export async function voiceRoutes(app: FastifyInstance) {
@@ -100,10 +101,10 @@ export async function voiceRoutes(app: FastifyInstance) {
       missed(call, 'voicemail');
       return xml(reply, ['business', 'check_in'].includes(call.purpose) ? '<?xml version="1.0" encoding="UTF-8"?><Response><Hangup/></Response>' : sayTwiml(greeting.voicemail));
     }
-    if (call.purpose === 'business') return xml(reply, conversationRelayTwiml({ greeting: greetingFor(call), assistant: 'Agent-O-Phone', params: { pass: issueRelayPass(call.id) } }));
+    if (call.purpose === 'business') return xml(reply, conversationRelayTwiml({ greeting: greetingFor(call), assistant: DEFAULT_ASSISTANT_NAME, params: { pass: issueRelayPass(call.id) } }));
     if (call.purpose === 'check_in') {
       const hello = await checkInGreeting(call);
-      return xml(reply, hello ? conversationRelayTwiml({ ...hello, assistant: 'Agent-O-Phone', params: { pass: issueRelayPass(call.id) } }) : sayTwiml('Goodbye.'));
+      return xml(reply, hello ? conversationRelayTwiml({ ...hello, assistant: DEFAULT_ASSISTANT_NAME, params: { pass: issueRelayPass(call.id) } }) : sayTwiml('Goodbye.'));
     }
     const user = getUser(call.user_id!)!, first = greetingFor(call);
     appendTranscript(call.id, 'assistant', first);
@@ -116,7 +117,7 @@ export async function voiceRoutes(app: FastifyInstance) {
     const call = getCall(req.query.call ?? '');
     if (!call || signupOnCall(call.id)?.step !== 'verify') return xml(reply, sayTwiml('Goodbye.'));
     updateCall(call.id, { status: 'answered' });
-    return xml(reply, askKeyTwiml('Hi, it\'s Agent-O-Phone, the AI assistant. Someone just asked me to set up an account for this number. If that was you, press 1. If not, press 2, and I won\'t bother you again.', `/voice/signup/key?call=${call.id}`, 'Nothing was set up. Goodbye.'));
+    return xml(reply, askKeyTwiml('Hi, it\'s Elio, the AI assistant from Agent-O-Phone. Someone just asked me to set up an account for this number. If that was you, press 1. If not, press 2, and I won\'t bother you again.', `/voice/signup/key?call=${call.id}`, 'Nothing was set up. Goodbye.'));
   });
   app.post('/voice/signup/key', async (req: TwilioReq, reply) => {
     if (!verified(req)) return reply.code(403).send('bad signature');

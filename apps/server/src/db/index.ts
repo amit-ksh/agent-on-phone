@@ -29,15 +29,15 @@ function migrate(db: DatabaseSync) {
   if (!taskColumns.includes('urgent')) db.exec('ALTER TABLE tasks ADD COLUMN urgent INTEGER NOT NULL DEFAULT 0');
   if (!userColumns.includes('always_call')) db.exec('ALTER TABLE users ADD COLUMN always_call INTEGER NOT NULL DEFAULT 0');
   if (!userColumns.includes('language_auto')) db.exec('ALTER TABLE users ADD COLUMN language_auto INTEGER NOT NULL DEFAULT 1');
-  if (!userColumns.includes('assistant_name')) db.exec("ALTER TABLE users ADD COLUMN assistant_name TEXT NOT NULL DEFAULT 'Agent-O-Phone'");
+  if (!userColumns.includes('assistant_name')) db.exec("ALTER TABLE users ADD COLUMN assistant_name TEXT NOT NULL DEFAULT 'Elio'");
   if (!userColumns.includes('rules_json')) db.exec("ALTER TABLE users ADD COLUMN rules_json TEXT NOT NULL DEFAULT '{}'");
   if (!taskColumns.includes('state_json')) db.exec('ALTER TABLE tasks ADD COLUMN state_json TEXT');
   if (!userColumns.includes('channel')) db.exec("ALTER TABLE users ADD COLUMN channel TEXT CHECK (channel IN ('whatsapp','sms'))");
   if (!(db.prepare('PRAGMA table_info(jobs)').all() as { name: string }[]).some((c) => c.name === 'user_id')) db.exec('ALTER TABLE jobs ADD COLUMN user_id TEXT');
   rebuildUnless(db, 'tasks', "'goal'");
   rebuildUnless(db, 'goals', "'done'");
-  // The app was called kerr before. People who never chose a name for their assistant get the new one.
-  rebuildUnless(db, 'users', "DEFAULT 'Agent-O-Phone'", { assistant_name: "CASE assistant_name WHEN 'kerr' THEN 'Agent-O-Phone' ELSE assistant_name END" });
+  // The app and its AI were both called kerr before. People who never chose a name for their assistant get Elio.
+  rebuildUnless(db, 'users', "DEFAULT 'Elio'", { assistant_name: "CASE WHEN assistant_name IN ('kerr','Agent-O-Phone') THEN 'Elio' ELSE assistant_name END" });
   rebuildUnless(db, 'chat', "'assistant'", { role: "CASE role WHEN 'kerr' THEN 'assistant' ELSE role END" });
   db.exec(readFileSync(new URL('./schema.sql', import.meta.url), 'utf8')); // a rebuilt table loses its indexes
 }

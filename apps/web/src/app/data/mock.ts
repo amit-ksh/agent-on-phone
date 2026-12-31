@@ -23,9 +23,9 @@ const CATALOGUE: Array<[string, string, string]> = [
 ];
 
 const state = {
-  me: { name: 'Sam Rivera', assistantName: 'Agent-O-Phone', email: 'sam@example.com', phone: '+1 415 555 0134', phoneVerified: true, assistantNumber: '+1 740 555 0199', reachVia: 'sms', preset: 'balanced', calls: 'smart', language: 'auto', languageNow: 'en', languages: [{ code: 'en', name: 'English', calls: true }, { code: 'hi', name: 'Hindi', calls: true }, { code: 'ta', name: 'Tamil', calls: true }, { code: 'bn', name: 'Bengali', calls: false }, { code: 'es', name: 'Spanish', calls: true }], receipts: true, quietHours: { from: '22:00', to: '07:30' } } as Me,
+  me: { name: 'Sam Rivera', assistantName: 'Elio', email: 'sam@example.com', phone: '+1 415 555 0134', phoneVerified: true, assistantNumber: '+1 740 555 0199', reachVia: 'sms', preset: 'balanced', calls: 'smart', language: 'auto', languageNow: 'en', languages: [{ code: 'en', name: 'English', calls: true }, { code: 'hi', name: 'Hindi', calls: true }, { code: 'ta', name: 'Tamil', calls: true }, { code: 'bn', name: 'Bengali', calls: false }, { code: 'es', name: 'Spanish', calls: true }], receipts: true, quietHours: { from: '22:00', to: '07:30' } } as Me,
   approvals: [
-    { id: 'ap_0', summary: 'Email Lee to move Friday\'s meeting', tier: 'medium', status: 'pending', agent: 'Agent-O-Phone', app: { slug: 'gmail', name: 'Email' }, tool: 'send_email',
+    { id: 'ap_0', summary: 'Email Lee to move Friday\'s meeting', tier: 'medium', status: 'pending', agent: 'Elio', app: { slug: 'gmail', name: 'Email' }, tool: 'send_email',
       fields: [['To', 'lee@northwind.co'], ['Subject', 'Friday\'s meeting']], body: 'Hi Lee,\n\nCould we move Friday\'s meeting to Tuesday at 3 PM? I\'m travelling on Friday.\n\nBest,\nSam', hash: hash(), reasons: ['sends an email'], via: [], createdAt: ago(2), expiresAt: ahead(240) },
     { id: 'ap_1', summary: 'Email Priya the Q3 report', tier: 'medium', status: 'calling', agent: 'Research agent', app: { slug: 'gmail', name: 'Gmail' }, tool: 'GMAIL_SEND_EMAIL',
       fields: [['To', 'priya@northwind.co'], ['Subject', 'Q3 report']], body: 'Hi Priya,\n\nAttached is the Q3 report. Revenue is up 18% on last quarter.\n\nBest,\nSam', hash: hash(), reasons: ['sends email outside your account'], via: [], createdAt: ago(1), expiresAt: ahead(9) },

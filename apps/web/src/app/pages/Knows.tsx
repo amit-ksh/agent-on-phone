@@ -3,7 +3,7 @@ import { Badge, Button, Card, Composer, Dialog, Empty, Field, Input, Skeleton, S
 import { Brain, CalendarClock, ChevronRight, Plus, ShoppingBasket, Trash2 } from 'lucide-react';
 import { PageHeader } from '../Shell.tsx';
 import { Load } from '../components.tsx';
-import { data, keys, useAction, useKnows, type Known } from '../data/index.ts';
+import { data, keys, useAction, useKnows, useMe, type Known } from '../data/index.ts';
 
 const KIND: Record<Known['kind'], string> = { item: 'At home', bill: 'Bills', subscription: 'Subscriptions', purchase: 'Purchases', person: 'People', date: 'Dates', document: 'Documents', parcel: 'Parcels', place: 'Places', fact: 'Other things' };
 const DATE_LABEL: Record<Known['kind'], string> = { item: 'Needed on', bill: 'Due on', subscription: 'Renews on', purchase: 'Warranty ends', person: 'Birthday', date: 'On', document: 'Expires on', parcel: 'Arrives on', place: 'On', fact: 'On' };
@@ -55,10 +55,11 @@ export default function Knows() {
   const tell = useAction((t: string) => data.createTask(t), [keys.knows, keys.tasks], () => "Got it. It'll show up here in a few seconds.");
   const dropRecipe = useAction((id: string) => data.forget(id), [keys.knows], () => 'Forgotten');
   const open = q.data?.records.find((r) => r.id === openId);
+  const ai = useMe().data?.assistantName ?? 'your assistant';
   return (
     <div className="page">
-      <PageHeader title="What it knows" lead="Things you told Agent-O-Phone, or that it found while working for you. Correct or delete anything. Card numbers, passwords and identity numbers are never saved."
-        actions={<Button variant="primary" onClick={() => setAdding(true)}><Plus /> Tell Agent-O-Phone something</Button>} />
+      <PageHeader title={`What ${ai} knows`} lead={`Things you told ${ai}, or that it found while working for you. Correct or delete anything. Card numbers, passwords and identity numbers are never saved.`}
+        actions={<Button variant="primary" onClick={() => setAdding(true)}><Plus /> Tell {ai} something</Button>} />
       <Load q={q} what="what Agent-O-Phone knows" skeleton={<><Skeleton h={140} /><Skeleton h={200} /></>}>{(d) => {
         const active = d.records.filter((r) => r.active), past = d.records.filter((r) => !r.active);
         const soon = active.filter((r) => r.days !== undefined && r.days <= SOON_DAYS && r.kind !== 'item');
@@ -66,7 +67,7 @@ export default function Knows() {
         const rest = active.filter((r) => !soon.includes(r) && r.kind !== 'item');
         const row = (k: Known) => <Row key={k.id} k={k} onOpen={(x) => setOpenId(x.id)} />;
         if (!d.records.length && !d.recipes.length && !d.gaps.length) return (
-          <Empty icon={<Brain size={26} aria-hidden="true" />} title="Nothing yet" action={<Button size="sm" variant="primary" onClick={() => setAdding(true)}><Plus /> Tell Agent-O-Phone something</Button>}>
+          <Empty icon={<Brain size={26} aria-hidden="true" />} title="Nothing yet" action={<Button size="sm" variant="primary" onClick={() => setAdding(true)}><Plus /> Tell {ai} something</Button>}>
             Say things like “we're out of milk”, “my electricity bill of 1240 is due on the 5th” or “Mom's birthday is 14 March”.
           </Empty>
         );
@@ -97,7 +98,7 @@ export default function Knows() {
         );
       }}</Load>
       {open && <EditDialog key={open.id} k={open} onClose={() => setOpenId(null)} />}
-      <Dialog open={adding} onOpenChange={setAdding} title="Tell Agent-O-Phone something" description="In your own words. It works out the dates and amounts.">
+      <Dialog open={adding} onOpenChange={setAdding} title={`Tell ${ai} something`} description="In your own words. It works out the dates and amounts.">
         <Composer autoFocus busy={tell.isPending} onSubmit={async (t: string) => { if (await tell.mutateAsync([t]).then(() => true, () => false)) setAdding(false); }} suggestions={["We're out of milk", "Mom's birthday is 14 March", 'My electricity bill of 1240 is due on the 5th every month']} />
       </Dialog>
     </div>

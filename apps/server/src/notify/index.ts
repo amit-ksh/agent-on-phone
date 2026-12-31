@@ -123,7 +123,7 @@ export async function emailUser(userId: string, subject: string, text: string): 
   const inbox = user?.inbox_id ?? config.AGENTMAIL_OUTBOUND_INBOX_ID;
   if (!to || !inbox || !config.AGENTMAIL_API_KEY) return false;
   try {
-    await agentmail().inboxes.messages.send(inbox, { to: [to], subject, text: `${text}\n\n--\nAgent-O-Phone, your AI assistant` });
+    await agentmail().inboxes.messages.send(inbox, { to: [to], subject, text: `${text}\n\n--\n${user!.assistant_name}, your AI assistant` });
     return true;
   } catch (e) {
     console.warn(`[notify] email to user ${userId} failed: ${(e as Error).message}`);

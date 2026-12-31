@@ -8,7 +8,7 @@ import { rulesOf } from '../core/rules.ts';
 import { getUser } from '../core/users.ts';
 import { all, run } from '../db/index.ts';
 import { listFiles } from '../files/store.ts';
-import { afterGoalRun, answersOf, createGoal, goalForTask, linkApproval, memoryOf, planGoal, planOf, type GoalRow } from '../goals/index.ts';
+import { afterGoalRun, answersOf, createGoal, getGoal, goalForTask, linkApproval, memoryOf, planGoal, planOf, type GoalRow } from '../goals/index.ts';
 import { activeConnections } from '../integrations/tools.ts';
 import { enqueue } from '../jobs/queue.ts';
 import { channelName, messageUser, whereAsked } from '../notify/index.ts';
@@ -145,6 +145,7 @@ export async function runTask(taskId: string, quick = false) {
       let next = '';
       const g = await createGoal(user.id, request, plan, plan.check_in ? (text) => { next = text; } : undefined);
       if (plan.check_in) {
+        if (!next && getGoal(g.id)!.status === 'stopped') { setTaskStatus(taskId, 'done', { spoken: `The calls to ${plan.check_in.name} are already being set up.` }); return; }
         // What happens now is said where they asked: on the call they are on, or in the chat.
         const spoken = next || `To phone ${plan.check_in.name} I still need something from you. I've sent you a message about it.`;
         taskEvent(taskId, 'result', spoken, { goal_id: g.id });

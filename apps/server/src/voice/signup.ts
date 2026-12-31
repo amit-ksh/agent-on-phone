@@ -8,9 +8,9 @@ import { speaker } from './speaker.ts';
 import { speakingMs } from './turns.ts';
 
 /** Someone without an account called. Asks their name and for a yes, then hangs up and calls back to prove the number. */
-export const signupGreeting = "Hi, I'm Agent-O-Phone, an AI assistant. I don't think we've met yet! What's your name? Or just say \"show me\", and I'll show you what I can do first.";
+export const signupGreeting = "Hi, I'm Elio, the AI assistant from Agent-O-Phone. I don't think we've met yet! What's your name? Or just say \"show me\", and I'll show you what I can do first.";
 /** For someone who can't get an account now, such as a hidden number. */
-export const demoGreeting = "Hi, I'm Agent-O-Phone, an AI assistant. I can't open an account for this number right now, but I can show you what I do. It takes two minutes. Shall I?";
+export const demoGreeting = "Hi, I'm Elio, the AI assistant from Agent-O-Phone. I can't open an account for this number right now, but I can show you what I do. It takes two minutes. Shall I?";
 
 const offer = (name: string, met = false) => `${met ? `Nice to meet you, ${name}!` : `Got it, ${name}.`} I remember what you tell me so I can do your jobs, other people who use Agent-O-Phone never see it, and I'll call and message you on this number. Shall I create your account? Say yes or no.`;
 const MAX_MISSES = 3;

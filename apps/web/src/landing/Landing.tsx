@@ -18,7 +18,7 @@ const WORKS_WITH: Array<[string, string]> = [['gmail', 'Gmail'], ['googlecalenda
 
 /** An everyday call: it says what it will do, takes a change, and asks again before doing it. */
 const CALL: CallLine[] = [
-  { who: 'ai', text: "Hi Sam, it's Agent-O-Phone, your AI assistant. I'd like to email the clinic to move your Friday visit to Monday at 10. Okay?" },
+  { who: 'ai', text: "Hi Sam, it's Elio, your AI assistant. I'd like to email the clinic to move your Friday visit to Monday at 10. Okay?" },
   { who: 'me', text: 'Make it 11.' },
   { who: 'ai', text: 'Changed to Monday at 11. Shall I send it?' },
   { who: 'me', text: 'Yes, approve.' },
@@ -54,7 +54,7 @@ function Hero({ onDemo, start }: { onDemo: () => void; start: Start }) {
             </motion.div>
             <h1 className="display hero-title"><SplitWords text="The assistant that asks before it acts." /></h1>
             <motion.p className="hero-sub" initial={{ opacity: 0, y: 8 }} animate={{ opacity: 1, y: 0 }} transition={{ delay: 0.35, duration: 0.6, ease }}>
-              Tell Agent-O-Phone what you need, in a message or on a call. It writes the email, remembers the bill and rings the restaurant. Nothing is sent, booked or paid until you say yes.
+              Meet Elio, your AI assistant. Say what you need, in a message or on a call. It writes the email, remembers the bill and rings the restaurant. Nothing is sent, booked or paid until you say yes.
             </motion.p>
             <motion.div className="row hero-ctas" initial={{ opacity: 0, y: 8 }} animate={{ opacity: 1, y: 0 }} transition={{ delay: 0.45, duration: 0.6, ease }}>
               <Button variant="secondary" size="lg" arrow asChild><a {...to(start)}>{start.label}</a></Button>
@@ -214,9 +214,9 @@ function How() {
             <Reveal className="how-art" delay={0.15}>
               {s.art === 'ask' && (
                 <div className="art-panel art-sky">
-                  <div className="sms" role="img" aria-label="You write: Can you move my dentist visit to Monday? Agent-O-Phone answers: On it. I'll check with you before I send anything.">
+                  <div className="sms" role="img" aria-label="You write: Can you move my dentist visit to Monday? Elio answers: On it. I'll check with you before I send anything.">
                     <p className="me">Can you move my dentist visit to Monday?</p>
-                    <span className="sms-from">Agent-O-Phone</span>
+                    <span className="sms-from">Elio</span>
                     <p>On it. I'll check with you before I send anything.</p>
                   </div>
                 </div>
@@ -232,8 +232,8 @@ function How() {
               )}
               {s.art === 'done' && (
                 <div className="art-panel art-sun">
-                  <div className="sms" role="img" aria-label="Agent-O-Phone writes: Sent to City Dental. I'll tell you when they answer. Later: They said yes. Monday at 11 is in your calendar.">
-                    <span className="sms-from">Agent-O-Phone</span>
+                  <div className="sms" role="img" aria-label="Elio writes: Sent to City Dental. I'll tell you when they answer. Later: They said yes. Monday at 11 is in your calendar.">
+                    <span className="sms-from">Elio</span>
                     <p>✓ Sent to City Dental. I'll tell you when they answer.</p>
                     <p>They said yes. Shall I put Monday at 11 in your calendar?</p>
                   </div>

@@ -1,5 +1,5 @@
 import type { z } from 'zod';
-import type { PhoneCallPayload } from '@pah/core';
+import { DEFAULT_ASSISTANT_NAME, type PhoneCallPayload } from '@pah/core';
 import type { WebSocket } from 'ws';
 import { config, publicUrl } from '../config.ts';
 import { effectiveAction, getApproval } from '../approvals/engine.ts';
@@ -26,9 +26,9 @@ const MAX_TURNS = 25;
 export { numberProblem };
 
 const nameOf = (userId: string) => { const n = getUser(userId)?.name.trim(); return n && n !== 'there' ? n : 'a customer'; };
-/** "I'm Agent-O-Phone, Asha's AI assistant": friendly, but always an AI and for whom. */
+/** "I'm Elio, Asha's AI assistant": friendly, but always an AI and for whom. */
 export const introduce = (userId: string, unknown: string) => {
-  const u = getUser(userId), name = u?.name.trim(), me = u?.assistant_name ?? 'Agent-O-Phone';
+  const u = getUser(userId), name = u?.name.trim(), me = u?.assistant_name ?? DEFAULT_ASSISTANT_NAME;
   return name && name !== 'there' ? `I'm ${me}, ${name}'s AI assistant` : `I'm ${me}, an AI assistant calling for ${unknown}`;
 };
 export const businessGreeting = (userId: string, business: string) => `Hi there! ${introduce(userId, 'a customer')}. Is this ${business}?`;

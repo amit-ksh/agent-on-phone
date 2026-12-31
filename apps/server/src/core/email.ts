@@ -23,7 +23,7 @@ export const pendingEmail = (userId: string) => one<{ email: string }>(`SELECT j
 
 const sendLink = async (to: string, url: string) => {
   if (!config.AGENTMAIL_API_KEY || !config.AGENTMAIL_OUTBOUND_INBOX_ID) throw new Error('email is not set up');
-  await agentmail().inboxes.messages.send(config.AGENTMAIL_OUTBOUND_INBOX_ID, { to: [to], subject: 'Confirm your email for Agent-O-Phone', text: `Open this link to use this address with your Agent-O-Phone account:\n${url}\n\nIt works for 24 hours. If you didn't ask for this, ignore this email.\n\n--\nAgent-O-Phone, your AI assistant` });
+  await agentmail().inboxes.messages.send(config.AGENTMAIL_OUTBOUND_INBOX_ID, { to: [to], subject: 'Confirm your email for Agent-O-Phone', text: `Open this link to use this address with your Agent-O-Phone account:\n${url}\n\nIt works for 24 hours. If you didn't ask for this, ignore this email.\n\n--\nElio, your AI assistant` });
 };
 
 export async function changeEmail(userId: string, email: string, send = sendLink) {

@@ -1,4 +1,4 @@
-import { APP_HEARD, DEFAULT_ASSISTANT_NAME, withoutName } from '@pah/core';
+import { US_HEARD, DEFAULT_ASSISTANT_NAME, withoutName } from '@pah/core';
 import { config, publicUrl } from '../config.ts';
 import { one } from '../db/index.ts';
 import { fileKind, MAX_FILE_BYTES, readFileText, type InboundFile } from '../agent/files.ts';
@@ -102,13 +102,13 @@ export const answerMessage = (where: Where | undefined, ...a: Parameters<typeof 
  * They want to talk now. "Call me when it's done" and "call me tomorrow at nine" are something else: those are work to do,
  * not a call at once.
  */
-const CALL_ME = new RegExp(String.raw`^\W*(?:(?:hey|hi|${APP_HEARD}|please|can you|could you|just|ok|okay|yes)\W+)*(?:call|phone|ring) me(?: back| up)?(?:\W+(?:now|please|right now|right away|asap|instead|then|quickly|thanks|(?:about|for|regarding) (?<about>.{2,80})))*\W*$`, 'i');
+const CALL_ME = new RegExp(String.raw`^\W*(?:(?:hey|hi|${US_HEARD}|please|can you|could you|just|ok|okay|yes)\W+)*(?:call|phone|ring) me(?: back| up)?(?:\W+(?:now|please|right now|right away|asap|instead|then|quickly|thanks|(?:about|for|regarding) (?<about>.{2,80})))*\W*$`, 'i');
 const NOT_NOW = /\b(tomorrow|tonight|later|when|once|after|before|every|if|until|at \d|in (?:\d|an?|half)|on (?:mon|tues|wednes|thurs|fri|satur|sun)day|(?:mon|tues|wednes|thurs|fri|satur|sun)day|morning|evening|noon|midnight)\b/i;
 export const wantsACall = (t: string) => CALL_ME.test(t) && !NOT_NOW.test(t);
 
 export interface HowSent { /** Written down from a voice message by AI. */ spoken?: boolean; /** The id of the button they tapped. */ button?: string; /** Someone else's words, passed on. */ forwarded?: boolean }
 
-const HELLO = new RegExp(String.raw`^\W*(hi|hey|hello|hii+|help|menu|namaste|start|what can you do|how does (this|it) work)\W*(there|${APP_HEARD})?\W*$`, 'i');
+const HELLO = new RegExp(String.raw`^\W*(hi|hey|hello|hii+|help|menu|namaste|start|what can you do|how does (this|it) work)\W*(there|${US_HEARD})?\W*$`, 'i');
 /** Things to try, for someone who doesn't know where to start. Tapping one asks for it. */
 const hello = (userId: string, name: string) => messageUser(userId,
   `Agent-O-Phone: Hi${name === 'there' ? '' : ` ${name}`}! Tell me what you need, by text or voice message. For example:\n- remind me at 6 PM to call Mom\n- we're out of milk\n- email Priya that I'm running late\n\nYou can also forward me a bill or an invite. Reply CALL ME to talk.`,
@@ -152,7 +152,7 @@ async function answer(userId: string, text: string, files: InboundFile[], source
   if (asksForPlan(text)) return (await sendPlanLink(userId)) ? null : "Paid plans aren't available right now.";
 
   // Deleting takes a code on a page that says what will go; a message alone could be a slip.
-  if (new RegExp(String.raw`^\W*(please )?(delete|close|remove|erase) (my |the )?(${APP_HEARD} )?(account|data)( please)?\W*$`, 'i').test(text)) {
+  if (new RegExp(String.raw`^\W*(please )?(delete|close|remove|erase) (my |the )?(${US_HEARD} )?(account|data)( please)?\W*$`, 'i').test(text)) {
     return `You can delete your account and everything I know about you${config.PUBLIC_BASE_URL ? ` here: ${publicUrl('/app/account?tab=data')}` : ' in your dashboard, under Account, "Your data"'}\nSign in with this number. You can also download a copy there first.`;
   }
 

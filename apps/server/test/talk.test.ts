@@ -20,7 +20,7 @@ const { note, recentChat } = await import('../src/core/chat.ts');
 const { issueRelayPass, recordCall, getCall } = await import('../src/voice/calls.ts');
 const { handleRelaySocket } = await import('../src/voice/relay.ts');
 const { tellOnCall, askOnCall } = await import('../src/voice/live.ts');
-const { covers, unfinished, wantsToEnd, wantsAMoment, writeAddresses } = await import('../src/voice/turns.ts');
+const { covers, onlyRepeats, unfinished, wantsToEnd, wantsAMoment, withAddresses, writeAddresses } = await import('../src/voice/turns.ts');
 const { conversationRelayTwiml } = await import('../src/voice/twilio.ts');
 const { answerByButton, answerByMessage, heardOnWhatsApp, reachOut } = await import('../src/orchestrator/index.ts');
 const { handleUserMessage } = await import('../src/goals/inbound.ts');
@@ -347,4 +347,20 @@ test('an email that asks something books one look for an answer, on a working da
   inbox = [];
   await checkReply(g, planOf(g).reply!);
   assert.match(runs().at(-1), /hasn't answered your email "Friday" from .*Want me to write a short follow-up\?/);
+});
+
+test('one regular thing is booked once, even when the AI splits it in two', () => {
+  const dad = 'Call my dad at 9820000074 every evening at 7 PM and ask him how his day was';
+  for (const s of ['Repeat the call every evening at 7 PM for the next week', 'Keep doing this every day', 'Do the same every evening', 'Continue the calls to dad on Monday']) assert.ok(onlyRepeats(s, dad), s);
+  for (const s of ['Repeat the call for Priya every evening', 'Call mum every evening at 8', 'Repeat it to 9820001111', 'Do the same for Priya', 'Remind me every Monday to water the plants']) assert.ok(!onlyRepeats(s, dad), s);
+  assert.ok(!onlyRepeats(dad, 'Repeat the call every evening'), 'the real one stays');
+});
+
+test('an address they gave always reaches the task', () => {
+  const add = (heard: string, ...prompts: string[]) => withAddresses(prompts.map((prompt) => ({ prompt })), heard).map((x) => x.prompt);
+  assert.deepEqual(add('priya@acme.example', "Email Priya at Acme that I'm late."), ["Email Priya at Acme that I'm late. The email address is priya@acme.example."]);
+  assert.deepEqual(add('priya@acme.example', 'Email priya@acme.example that I am late'), ['Email priya@acme.example that I am late']);
+  assert.deepEqual(add('sam@b.example', 'Add milk to my shopping list', 'Send Sam the notes'), ['Add milk to my shopping list', 'Send Sam the notes. The email address is sam@b.example.']);
+  assert.deepEqual(add('sam@b.example', 'Email Priya the plan', 'Email Sam the notes'), ['Email Priya the plan', 'Email Sam the notes. The email address is sam@b.example.']);
+  assert.deepEqual(add('add milk', 'Add milk to my list'), ['Add milk to my list']);
 });

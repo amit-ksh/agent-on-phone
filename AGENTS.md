@@ -17,8 +17,8 @@
 - The voice relay only accepts a call's one-use pass (`issueRelayPass`), which is handed out only in reply to a signed Twilio request. Never accept a call id there.
 - High-risk actions need voice approval plus the SMS code.
 - An approval is bound to the action hash; any edit makes a new hash. Executors re-verify the receipt against the hash.
-- The user names their assistant (`assistant_name`). Every name goes through `checkAssistantName` (`@pah/core/names`), which only accepts names that can be said and heard on a call; greetings always still say it's an AI.
-- Agent-O-Phone talks like a friendly person, not a notice: it introduces itself ("I'm Agent-O-Phone, Asha's AI assistant"), reacts to what people say and uses everyday words. Friendly never means pretending: the first line of every call says it's an AI, and it never claims to be a person.
+- The app is Agent-O-Phone; the AI in it is Elio (`DEFAULT_ASSISTANT_NAME`) until the user picks another `assistant_name`. When it speaks for itself it uses that name, and says it is "from Agent-O-Phone" to people it hasn't met. Every name goes through `checkAssistantName` (`@pah/core/names`), which only accepts names that can be said and heard on a call; greetings always still say it's an AI.
+- Agent-O-Phone talks like a friendly person, not a notice: it introduces itself ("I'm Elio, Asha's AI assistant"), reacts to what people say and uses everyday words. Friendly never means pretending: the first line of every call says it's an AI, and it never claims to be a person.
 - Risk tiers are computed by the server, never accepted from an agent.
 - Don't burden the user. Anything that needs them goes through `orchestrator/`: one grouped message first, a call only when `chooseRoute` says so, no repeat calls. Never call `placeCall` or message about an approval from anywhere else.
 - Requests from a person go through `orchestrator/triage.ts` first, which handles instructions about Agent-O-Phone itself (stop a goal, don't call, hold, cancel). It may only do harmless things there, never approve.

@@ -7,7 +7,7 @@ process.env.LLM_SMART = 'flaky:model-a';
 process.env.LLM_FAST = 'mock:any';
 process.env.LLM_FALLBACK = 'steady:model-b';
 
-const { chat, chatJson, parseRoute, parseJsonObject, registerProvider, describeLlm, streamText } = await import('../src/llm/index.ts');
+const { chat, chatJson, chatJsonSaying, parseRoute, parseJsonObject, registerProvider, describeLlm, streamText } = await import('../src/llm/index.ts');
 const { toAnthropic } = await import('../src/llm/providers/anthropic.ts');
 const { toOpenAi } = await import('../src/llm/providers/openai-compatible.ts');
 const { LlmError } = await import('../src/llm/types.ts');
@@ -93,4 +93,26 @@ test('the mock provider finishes agent loops offline', async () => {
   const r = await chat('fast', [{ role: 'user', content: 'do it' }], { tools: [{ name: 'finish', description: 'done', parameters: { type: 'object', properties: {} } }] });
   assert.equal(r.toolCalls[0]?.name, 'finish');
   assert.equal(r.stop, 'tool_use');
+});
+
+test('on a call a slow start is asked a second time, and only the first to begin is heard', async () => {
+  let asked = 0, stopped = 0;
+  const plan: Array<{ after: number; say: string; fails?: boolean }> = [];
+  registerProvider({
+    name: 'waits', async chat() { throw new Error('not used'); },
+    async *stream(_m: string, _x: unknown, o: { signal?: AbortSignal }) {
+      const p = plan[asked++]!;
+      await new Promise<void>((ok, no) => { const t = setTimeout(() => (p.fails ? no(new Error('down')) : ok()), p.after); o.signal?.addEventListener('abort', () => { stopped++; clearTimeout(t); no(new Error('stopped')); }); });
+      yield `{"say": "${p.say} it is.`; yield '"}';
+    },
+  } as never);
+  const { config } = await import('../src/config.ts');
+  const c = config as { LLM_FAST?: string }, was = c.LLM_FAST; c.LLM_FAST = 'waits:any';
+  const run = async (...p: typeof plan) => { asked = stopped = 0; plan.splice(0, plan.length, ...p); const said: string[] = []; await chatJsonSaying('fast', [{ role: 'user', content: 'x' }], 50, { may: () => true, say: (s) => said.push(s) }); return said.join(); };
+  try {
+    assert.deepEqual([await run({ after: 5, say: 'Quick' }), asked], ['Quick it is.', 1], 'usually asked once');
+    assert.deepEqual([await run({ after: 5000, say: 'Slow' }, { after: 20, say: 'Second' }), asked], ['Second it is.', 2]);
+    assert.ok(stopped >= 1, 'the slow one is stopped');
+    assert.equal(await run({ after: 1100, say: 'First' }, { after: 20, say: 'x', fails: true }), 'First it is.', 'a second that fails does no harm');
+  } finally { c.LLM_FAST = was; }
 });

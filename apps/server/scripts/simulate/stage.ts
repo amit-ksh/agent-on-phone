@@ -78,7 +78,7 @@ const attr = (xml: string, name: string) => { const m = new RegExp(`\\b${name}="
 export interface Text { text: string; via: 'whatsapp' | 'sms'; buttons: { title: string; id: string }[]; template?: string; sid: string; report?: string }
 export const twiml: string[] = [];
 /** How long people waited for the first word of each answer on a call. */
-export const waits: number[] = [];
+export const waits: { ms: number; after: string; said: string }[] = [];
 const sent = new Map<string, string>();
 const phones = new Map<string, Phone>();
 export const phoneAt = (n: string) => phones.get(n);
@@ -190,7 +190,7 @@ export class Line {
       const m = JSON.parse(String(e.data)) as { type: string; token?: string; last?: boolean; digits?: string };
       if (m.type === 'text') {
         // An answer comes in parts, spoken as they arrive; here it is read as one.
-        if (this.asked && m.token) { waits.push(Date.now() - this.asked); this.asked = 0; }
+        if (this.asked && m.token) { waits.push({ ms: Date.now() - this.asked, after: this.lastSaid, said: m.token }); this.asked = 0; }
         this.part += m.token ?? '';
         this.event('agentSpeaking', 'on');
         if (m.last !== false) { this.spoken(); setTimeout(() => this.event('agentSpeaking', 'off'), 150); }
@@ -203,6 +203,7 @@ export class Line {
     this.send({ type: 'setup', sessionId: sid('VX'), callSid: this.sid, from: this.phone.number, to: OUR_NUMBER, customParameters: parameters });
   }
   private spoken() { const t = this.part.trim(); this.part = ''; this.hear(t); }
+  private lastSaid = '';
   private hear(t: string) { if (!t) return; this.heard.push(t); this.phone.story.push(`  Agent-O-Phone: ${t}`); }
   private send(m: object) { if (this.ws?.readyState === WebSocket.OPEN) this.ws.send(JSON.stringify(m)); }
   private event(name: string, value: string) { this.send({ type: 'info', name, value }); }
@@ -231,6 +232,7 @@ export class Line {
     if (this.part) this.spoken();
     this.seen = this.heard.length;
     this.asked = Date.now();
+    this.lastSaid = text;
     this.phone.story.push(`  ${this.phone.owner}: ${text}`);
     this.event('clientSpeaking', 'on');
     this.send({ type: 'prompt', voicePrompt: text, lang: 'en-US', last: true });

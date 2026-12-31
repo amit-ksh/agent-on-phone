@@ -17,8 +17,8 @@ async function api(path: string, body?: unknown) {
 const reply = (body: string, title: string) => ({ 'twilio/quick-reply': { body, actions: [{ type: 'QUICK_REPLY', title, id: 'show' }] } });
 /** They say that something is waiting, never what: the details follow once the user replies. */
 const TEMPLATES = [
-  { env: 'TWILIO_TEMPLATE_ASK', name: 'kerr_needs_answer', category: 'UTILITY', variables: { 1: 'Sam', 2: 'Agent-O-Phone' }, types: reply('Hi {{1}}, your assistant {{2}} has a request that needs your answer before it can go ahead. Reply here to see it.', 'Show me') },
-  { env: 'TWILIO_TEMPLATE_UPDATE', name: 'kerr_update_ready', category: 'UTILITY', variables: { 1: 'Sam', 2: 'Agent-O-Phone' }, types: reply('Hi {{1}}, your assistant {{2}} finished something you asked for. Reply here to see the update.', 'Show me') },
+  { env: 'TWILIO_TEMPLATE_ASK', name: 'kerr_needs_answer', category: 'UTILITY', variables: { 1: 'Sam', 2: 'Elio' }, types: reply('Hi {{1}}, your assistant {{2}} has a request that needs your answer before it can go ahead. Reply here to see it.', 'Show me') },
+  { env: 'TWILIO_TEMPLATE_UPDATE', name: 'kerr_update_ready', category: 'UTILITY', variables: { 1: 'Sam', 2: 'Elio' }, types: reply('Hi {{1}}, your assistant {{2}} finished something you asked for. Reply here to see the update.', 'Show me') },
   { env: 'TWILIO_TEMPLATE_CODE', name: 'kerr_code', category: 'AUTHENTICATION', variables: { 1: '123456' }, types: { 'whatsapp/authentication': { add_security_recommendation: true, code_expiration_minutes: 5, actions: [{ type: 'COPY_CODE', copy_code_text: 'Copy code' }] } } },
 ];
 

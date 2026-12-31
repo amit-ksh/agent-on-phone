@@ -1,4 +1,4 @@
-import { DEFAULT_ASSISTANT_NAME, type Action, type Attachment } from '@pah/core';
+import { APP_NAME, type Action, type Attachment } from '@pah/core';
 import { describeCheckIn, wordsOf } from '../core/checkin.ts';
 import { clock, isDay, sayDay } from '../core/clock.ts';
 import { money as priced } from '../core/rules.ts';
@@ -133,7 +133,7 @@ export function callTopic(action: Action): string {
 }
 
 /** Friendly, but "your AI assistant" always stays in: the caller must know it's an AI and who is calling. */
-const me = (assistant: string, again = false) => `it's ${assistant}${again ? ' again' : ''}, your AI assistant${assistant === DEFAULT_ASSISTANT_NAME ? '' : ' from Agent-O-Phone'}`;
+const me = (assistant: string, again = false) => `it's ${assistant}${again ? ' again' : ''}, your AI assistant${assistant === APP_NAME ? '' : ` from ${APP_NAME}`}`;
 
 export const greeting = {
   intake: (name: string, assistant: string) => `Hi ${name}, ${me(assistant)}! What can I do for you?`,
@@ -145,6 +145,6 @@ export const greeting = {
   test: (name: string, assistant: string) => `Hi ${name}, ${me(assistant)}. This is just a test call to see that we can hear each other. Say approve, or press 1.`,
   report: (name: string, assistant: string, topic: string) => `Hi ${name}, ${me(assistant)}. I've got news about ${topic}. Is now a good time?`,
   review: (name: string, assistant: string, n: number) => `Hi ${name}, ${me(assistant)}. I've got ${n === 1 ? 'one thing that needs' : `${n} things that need`} your yes. Is now a good time?`,
-  stranger: "Hi, it's Agent-O-Phone, the AI assistant. Sorry, I can't take new people from this number right now. Goodbye!",
-  voicemail: "Hi, it's Agent-O-Phone, the AI assistant. I've got an update for you, so have a look at your messages when you can. Goodbye!",
+  stranger: "Hi, it's Elio, the AI assistant from Agent-O-Phone. Sorry, I can't take new people from this number right now. Goodbye!",
+  voicemail: "Hi, it's Elio, the AI assistant from Agent-O-Phone. I've got an update for you, so have a look at your messages when you can. Goodbye!",
 };
