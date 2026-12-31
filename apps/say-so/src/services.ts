@@ -21,6 +21,18 @@ export async function say(text: string, language: string): Promise<Uint8Array> {
   return new Uint8Array(await r.arrayBuffer());
 }
 
+const spoken = new Map<string, Promise<Uint8Array>>();
+/** The answer to a note, spoken once. Asked for as soon as it is written, it is ready when the page wants to play it. */
+export function sayAnswer(id: string, text: string, language: string): Promise<Uint8Array> {
+  const key = `${id} ${text}`, known = spoken.get(key);
+  if (known) return known;
+  const made = say(text, language);
+  if (spoken.size > 60) spoken.delete(spoken.keys().next().value!);
+  spoken.set(key, made);
+  made.catch(() => spoken.delete(key));
+  return made;
+}
+
 /* ── OpenRouter or Fireworks: the AI ────────────────────── */
 
 export interface ToolCall { id: string; function: { name: string; arguments: string } }

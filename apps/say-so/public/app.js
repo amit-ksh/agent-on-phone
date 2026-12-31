@@ -53,14 +53,14 @@ const empty = (name, title, words) => el('div', { className: 'empty' }, icon(nam
 /* ── Talking ── */
 async function talk() {
   if (S.rec) return S.rec.stop();
-  if (S.page !== 'home') { location.hash = '#/home'; await new Promise((r) => setTimeout(r, 60)); }
+  if (hello.signedIn && S.page !== 'home') { location.hash = '#/home'; await new Promise((r) => setTimeout(r, 60)); }
   let mic; try { mic = await navigator.mediaDevices.getUserMedia({ audio: true }); } catch { return toast("I can't use the microphone. Allow it for this page, or type your note."); }
   const type = ['audio/webm;codecs=opus', 'audio/mp4', 'audio/ogg;codecs=opus'].find((t) => MediaRecorder.isTypeSupported(t)), parts = [], from = Date.now();
   const rec = S.rec = new MediaRecorder(mic, type ? { mimeType: type } : {}), sound = new AudioContext(), ear = sound.createAnalyser(), wave = new Uint8Array(256);
   sound.createMediaStreamSource(mic).connect(ear);
   rec.ondataavailable = (e) => parts.push(e.data);
-  const look = () => { if (S.rec !== rec) return; ear.getByteTimeDomainData(wave); const b = document.getElementById('rec'), t = document.getElementById('rec-title'), s = Math.floor((Date.now() - from) / 1000); b?.setAttribute('aria-pressed', 'true'); b?.style.setProperty('--loud', Math.min(1, Math.max(...wave.map((v) => Math.abs(v - 128))) / 60)); if (t) t.textContent = `Listening… ${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}`; const h = document.getElementById('rec-hint'); if (h) h.textContent = 'Tap again when you are done.'; if (s >= 600) rec.stop(); else requestAnimationFrame(look); };
-  rec.onstop = async () => { const kind = rec.mimeType; S.rec = null; mic.getTracks().forEach((t) => t.stop()); void sound.close(); draw(); try { const n = await api('/api/notes', { method: 'POST', headers: { 'content-type': kind }, body: new Blob(parts, { type: kind }) }); S.spoken.add(n.id); put(n); } catch (e) { toast(e.message); } };
+  const look = () => { if (S.rec !== rec) return; ear.getByteTimeDomainData(wave); const b = document.getElementById('rec'), t = document.getElementById('rec-title'), s = Math.floor((Date.now() - from) / 1000); b?.setAttribute('aria-pressed', 'true'); b?.style.setProperty('--loud', Math.min(1, Math.max(...wave.map((v) => Math.abs(v - 128))) / 60)); if (t) t.textContent = `Listening… ${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}`; const h = document.getElementById('rec-hint'); if (h) h.textContent = 'Tap again when you are done.'; if (s >= (hello.signedIn ? 600 : 50)) rec.stop(); else requestAnimationFrame(look); };
+  rec.onstop = async () => { const kind = rec.mimeType; S.rec = null; mic.getTracks().forEach((t) => t.stop()); void sound.close(); const o = { method: 'POST', headers: { 'content-type': kind }, body: new Blob(parts, { type: kind }) }; if (!hello.signedIn) return tryIt(o, true); draw(); try { const n = await api('/api/notes', o); S.spoken.add(n.id); put(n); } catch (e) { toast(e.message); } };
   rec.start(); look();
 }
 async function type(words) { if (!words.trim()) return; try { put(await api('/api/notes', { json: { words } })); if (S.page !== 'home') location.hash = '#/home'; } catch (e) { toast(e.message); } }
@@ -128,20 +128,60 @@ function put(n) {
   draw(); if (fresh) document.getElementById(`n-${n.id}`)?.classList.add('is-new');
 }
 
-/* ── For visitors ── */
+/* ── For visitors: the same agent, in a world where nothing leaves (src/try.ts) ── */
+const T = { left: null, notes: [], timer: 0 };
+async function tryIt(o, spoken) {
+  try { const r = await api('/api/try', o); if (spoken) S.spoken.add(r.id); Object.assign(T, { left: r.left, notes: r.notes }); drawTry(); follow(); if (innerWidth <= 900) document.getElementById('try-notes').scrollIntoView({ behavior: 'smooth' }); }
+  catch (e) { toast(e.message); drawTry(); }
+}
+function follow() {
+  clearTimeout(T.timer);
+  if (!T.notes.some((n) => ['hearing', 'working'].includes(n.status) || n.asked.some((a) => a.kind === 'task' && a.state === 'waiting'))) return;
+  T.timer = setTimeout(async () => { try { const r = await api('/api/try'), before = JSON.stringify(T.notes); Object.assign(T, r); if (JSON.stringify(T.notes) !== before) drawTry(); } catch { /* the next look may work */ } follow(); }, 600);
+}
+/** Elio, played by the page. */
+const elioAsks = (n, a) => el('div', { className: 'elio' }, el('div', { className: 'elio-head' }, el('img', { src: '/mark.svg', alt: '', width: 26, height: 26 }), el('b', {}, 'Elio'), el('span', { className: 'caption' }, 'would now ask you on WhatsApp or by phone')), el('p', { className: 'elio-ask' }, `Should I do this? ${a.what}`), a.preview && el('blockquote', {}, a.preview), el('div', { className: 'row', style: '--gap:8px' }, [['YES', true], ['NO', false]].map(([w, yes]) => el('button', { className: `btn btn-sm ${yes ? 'btn-primary' : 'btn-secondary'}`, type: 'button', onclick: async (e) => { e.currentTarget.disabled = true; try { Object.assign(T, await api(`/api/try/${n.id}/answer`, { json: { id: a.id, yes: yes ? 'yes' : 'no' } })); drawTry(); } catch (x) { toast(x.message); } } }, w))));
+function tryNote(n) {
+  const card = note(n, false), reply = card.querySelector('.task-reply'), wait = n.asked.filter((a) => a.kind === 'approval' && a.state === 'waiting');
+  if (n.status === 'waiting') wait.forEach((a) => reply.append(elioAsks(n, a)));
+  if (n.answer && n.canSay && n.steps.length) reply.append(el('div', { className: 'note-tools' }, el('button', { className: 'btn btn-secondary btn-sm', type: 'button', onclick: () => tryHear(n.id) }, icon('sound'), 'Hear the answer')));
+  return card;
+}
+const tryHear = (id) => { playing?.pause(); playing = new Audio(`/api/try/${id}/speak`); return playing.play().catch(() => {}); };
+function drawTry() {
+  const at = document.getElementById('try-notes'); if (!at) return;
+  const mine = T.notes.filter((n) => n.steps.length || ['hearing', 'working', 'failed'].includes(n.status)).sort((a, b) => b.at.localeCompare(a.at));
+  at.replaceChildren(...mine.map(tryNote));
+  for (const n of mine) if (S.spoken.has(n.id) && n.answer && n.canSay) { S.spoken.delete(n.id); void tryHear(n.id); }
+  if (!S.rec) { const b = document.getElementById('rec'), title = document.getElementById('rec-title'); b.setAttribute('aria-pressed', 'false'); b.style.removeProperty('--loud'); title.textContent = 'Tap and talk'; document.getElementById('rec-hint').textContent = T.left === 0 ? 'That is as far as the demo goes. Thank you for trying it!' : 'No sign-in. In English, Hindi or a mix, up to a minute.'; }
+}
+function trySection() {
+  const box = el('textarea', { rows: 2, maxLength: 600, placeholder: 'Or type it. For example: "Email Priya that the kitchen is ready"', 'aria-label': 'Type a note to try it' }), send = el('button', { className: 'send', type: 'submit', 'aria-label': 'Send', disabled: true }, icon('up'));
+  const go = () => { const words = box.value.trim(); if (!words) return; box.value = ''; send.disabled = true; void tryIt({ json: { words } }); };
+  box.oninput = () => { send.disabled = !box.value.trim(); }; box.onkeydown = (e) => { if (e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); go(); } };
+  return el('section', { className: 'stack', style: '--gap:var(--s-5)', id: 'try', 'aria-labelledby': 'h-try' },
+    el('div', {}, el('h2', { className: 'h2', id: 'h-try' }, 'Try it'), el('p', { className: 'muted', style: 'margin-top:8px;max-width:66ch' }, "This is the real agent, with Deepgram and the AI, in a world of its own. You play its owner, and you are the one who says yes. Nothing is ever sent, called or booked.")),
+    el('div', { className: 'try-grid' },
+      el('div', { className: 'stack' }, el('div', { className: 'card brand talk' }, el('button', { id: 'rec', className: 'rec', type: 'button', 'aria-pressed': 'false', 'aria-label': 'Record a voice note', onclick: talk }, icon('mic')), el('div', {}, el('h3', { className: 'h3', id: 'rec-title' }, 'Tap and talk'), el('p', { id: 'rec-hint', 'aria-live': 'polite' }, 'No sign-in. In English, Hindi or a mix, up to a minute.'))),
+        el('form', { className: 'composer', onsubmit: (e) => { e.preventDefault(); go(); } }, box, el('div', { className: 'tools' }, ['Email Priya that the kitchen is ready', 'What did the plumber say?', 'कल सुबह नौ बजे गैस वाले को फ़ोन करने की याद दिलाना'].map((w) => el('button', { className: 'btn btn-secondary btn-sm', type: 'button', onclick: () => { box.value = w; go(); box.focus(); } }, w)), el('span', { className: 'spacer' }), send)),
+        el('p', { className: 'caption' }, "It already knows Priya's address and what the plumber said, from two earlier notes. Try an address you never gave it: it will refuse. Your notes are kept in memory for an hour, then gone; Deepgram and Fireworks work on them.")),
+      el('div', { id: 'try-notes', 'aria-live': 'polite' })));
+}
+
+/* ── The front page ── */
 function front() {
   let phone = '';
   const error = el('p', { className: 'error-text', role: 'alert' }), card = el('section', { className: 'card stack' });
   const send = async (via) => { error.textContent = ''; try { await api('/api/code', { json: { phone, via } }); byCode(via); } catch (e) { error.textContent = e.message; } };
   const field = (label, hint, input) => el('div', { className: 'field' }, el('label', { htmlFor: input.id }, label), input, el('p', { className: 'hint' }, hint));
-  const byPhone = () => { const i = el('input', { id: 'phone', className: 'input', type: 'tel', autocomplete: 'tel', placeholder: '+91 98765 43210', value: phone }); const read = () => { phone = i.value.replace(/[^\d+]/g, ''); if (/^\+\d{8,15}$/.test(phone)) return true; error.textContent = 'Write it with the country code, like +91 98765 43210.'; }; card.replaceChildren(el('h2', { className: 'h3' }, 'Sign in'), el('form', { className: 'stack', noValidate: true, onsubmit: (e) => { e.preventDefault(); if (read()) void send('message'); } }, field('Phone number', 'The number you use with Agent-O-Phone.', i), error, el('button', { className: 'btn btn-primary btn-block' }, 'Send me a code'))); };
+  const byPhone = () => { const i = el('input', { id: 'phone', className: 'input', type: 'tel', autocomplete: 'tel', placeholder: '+91 98765 43210', value: phone }); const read = () => { phone = i.value.replace(/[^\d+]/g, ''); if (/^\+\d{8,15}$/.test(phone)) return true; error.textContent = 'Write it with the country code, like +91 98765 43210.'; }; card.replaceChildren(el('h2', { className: 'h3' }, "It's my agent"), el('form', { className: 'stack', noValidate: true, onsubmit: (e) => { e.preventDefault(); if (read()) void send('message'); } }, field('Phone number', 'The number you use with Agent-O-Phone.', i), error, el('button', { className: 'btn btn-primary btn-block' }, 'Send me a code'))); };
   const byCode = (via) => { const i = el('input', { id: 'code', className: 'input', inputMode: 'numeric', autocomplete: 'one-time-code', maxLength: 7 }); card.replaceChildren(el('h2', { className: 'h3' }, 'Enter your code'), el('form', { className: 'stack', noValidate: true, onsubmit: async (e) => { e.preventDefault(); error.textContent = ''; try { await api('/api/signin', { json: { phone, code: i.value.replace(/\s/g, '') } }); location.hash = ''; location.reload(); } catch (x) { error.textContent = x.message; } } }, el('p', { className: 'caption', role: 'status' }, via === 'call' ? 'If this is your agent, Elio is calling you with 6 digits.' : 'If this is your agent, Agent-O-Phone sent you 6 digits.'), field('6-digit code', 'It works for 10 minutes.', i), error, el('button', { className: 'btn btn-primary btn-block' }, 'Sign in'), el('div', { className: 'row-between' }, el('button', { className: 'btn btn-ghost btn-sm', type: 'button', onclick: byPhone }, 'Change number'), el('button', { className: 'btn btn-ghost btn-sm', type: 'button', onclick: () => send('call') }, 'Call me with the code')))); i.focus(); };
   byPhone();
-  document.getElementById('app').replaceChildren(el('div', { className: 'front' }, el('header', { className: 'hero' }, el('nav', { 'aria-label': 'Top' }, logo(28, true), el('a', { className: 'btn btn-glass btn-sm', href: 'https://github.com/amit-ksh/agent-on-phone/tree/hackmas-say-so/apps/say-so', target: '_blank', rel: 'noreferrer' }, 'See the code')), el('div', { className: 'hero-grid' }, el('div', {}, el('h1', { className: 'display' }, "Say it, and it's done.", el('br'), 'On your say-so.'), el('p', { className: 'lede' }, 'Leave a voice note, in English, Hindi or a mix. Your agent does the work, and Elio asks you for a yes, by message or phone, before anything is sent.')), card)),
-    el('main', { className: 'front-body' }, hello.shown.length > 0 && el('section', { className: 'stack', style: '--gap:var(--s-6)' }, el('h2', { className: 'h2' }, 'A real one'), el('div', { style: 'max-width:720px' }, hello.shown.map((n) => note(n, false)))), el('section', { className: 'stack', style: '--gap:var(--s-6)' }, el('h2', { className: 'h2' }, 'Two locks, and you hold both'), locks()), el('section', { className: 'stack', style: '--gap:var(--s-6)' }, el('h2', { className: 'h2' }, 'Connected now'), el('div', { className: 'grid', style: '--min:290px' }, services().map((s) => el('div', { className: 'card tight' }, el('ul', {}, service(s))))))), el('footer', { className: 'caption' }, 'Built during Hack-mas on Fly Sprites, with Agent-O-Phone.')));
+  document.getElementById('app').replaceChildren(el('div', { className: 'front' }, el('header', { className: 'hero' }, el('nav', { 'aria-label': 'Top' }, logo(28, true), el('a', { className: 'btn btn-glass btn-sm', href: 'https://github.com/amit-ksh/agent-on-phone/tree/hackmas-say-so/apps/say-so', target: '_blank', rel: 'noreferrer' }, 'See the code')), el('div', { className: 'hero-grid' }, el('div', {}, el('h1', { className: 'display' }, "Say it, and it's done.", el('br'), 'On your say-so.'), el('p', { className: 'lede' }, 'Leave a voice note, in English, Hindi or a mix. Your agent does the work, and Elio asks you for a yes, by message or phone, before anything is sent.'), el('p', { style: 'margin-top:var(--s-6)' }, el('a', { className: 'btn btn-glass btn-lg', href: '#try' }, icon('mic'), 'Try it, no sign-in'))), card)),
+    el('main', { className: 'front-body' }, trySection(), hello.shown.length > 0 && el('section', { className: 'stack', style: '--gap:var(--s-6)' }, el('h2', { className: 'h2' }, 'A real one'), el('div', { style: 'max-width:720px' }, hello.shown.map((n) => note(n, false)))), el('section', { className: 'stack', style: '--gap:var(--s-6)' }, el('h2', { className: 'h2' }, 'Two locks, and you hold both'), locks()), el('section', { className: 'stack', style: '--gap:var(--s-6)' }, el('h2', { className: 'h2' }, 'Connected now'), el('div', { className: 'grid', style: '--min:290px' }, services().map((s) => el('div', { className: 'card tight' }, el('ul', {}, service(s))))))), el('footer', { className: 'caption' }, 'Built during Hack-mas on Fly Sprites, with Agent-O-Phone.')));
 }
 
-if (!hello.signedIn) front();
+if (!hello.signedIn) { front(); void api('/api/try').then((r) => { Object.assign(T, r); drawTry(); follow(); }, () => {}); }
 else {
   const load = async () => { const r = await api('/api/notes'); S.inbox = r.inbox ?? ''; r.notes.forEach((n) => S.notes.set(n.id, n)); };
   const page = () => { const p = location.hash.slice(2); S.page = PAGES[p] ? p : 'home'; if (S.keep) S.keep = false; else S.find = ''; draw(); if (!S.find) window.scrollTo(0, 0); };

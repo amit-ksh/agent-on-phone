@@ -4,11 +4,23 @@ import { config } from './config.ts';
 import { has } from './connectors.ts';
 import { get, kv, list, newId, save, type Asked, type Note } from './db.ts';
 import { callbackFor } from './session.ts';
-import { brokenThings, elio, hear, ifThere, mail, memory, store, think, toBox, type Message, type Tool } from './services.ts';
+import { brokenThings, canSay, elio, hear, ifThere, mail, memory, sayAnswer, store, think, toBox, type Message, type Tool } from './services.ts';
 
 /** A Sprite sleeps when nobody is connected to it, also in the middle of work. This asks it to wait. */
 const stayAwake = () => { if (config.gateway.includes('sprite.internal')) execFile('sprite-env', ['keep-awake', '--for', '10m'], (e) => { if (e) console.error(`[awake] ${e.message}`); }); };
-const step = (n: Note, text: string, by?: string) => { n.steps.push({ at: new Date().toISOString(), text, ...(by ? { by } : {}) }); save(n); };
+/**
+ * What the agent works in. The owner's is the real one; a visitor who tries it gets one where nothing leaves (try.ts).
+ * The agent itself is the same in both.
+ */
+export interface World { name: string; save(n: Note): void; can(): Promise<{ asks: boolean; remembers: boolean; sentry: boolean }>; find(about: string, but: string): Promise<Note[]>; approval(n: Note, summary: string, action: object): Promise<{ approval_id: string; action_hash: string }>; task(n: Note, request: string): Promise<{ task_id: string }>; memory?: 'pinecone' }
+const mine: World = {
+  name: config.ownerName, save, memory: 'pinecone',
+  can: async () => { const [asks, remembers, sentry] = await Promise.all([has('agent-o-phone'), has('pinecone'), has('sentry')]); return { asks, remembers, sentry }; },
+  find: async (about, but) => (await memory.find(about)).filter((id) => id !== but).map(get).filter((x): x is Note => !!x).slice(0, 5),
+  approval: (n, summary, action) => elio.approval(summary, action, callbackFor(n.id)),
+  task: (_n, request) => elio.task(request),
+};
+const step = (n: Note, text: string, by?: string, w: World = mine) => { n.steps.push({ at: new Date().toISOString(), text, ...(by ? { by } : {}) }); w.save(n); };
 
 const EXT: Record<string, string> = { 'audio/webm': 'webm', 'audio/ogg': 'ogg', 'audio/mpeg': 'mp3', 'audio/mp3': 'mp3', 'audio/mp4': 'm4a', 'audio/x-m4a': 'm4a', 'audio/aac': 'aac', 'audio/wav': 'wav', 'audio/x-wav': 'wav', 'audio/flac': 'flac' };
 export const cleanMime = (m = '') => m.split(';')[0]!.trim().toLowerCase();
@@ -38,7 +50,8 @@ async function work(n: Note, audio?: { bytes: Uint8Array; mime: string }) {
     if (await ifThere('tigris', () => store.put(`voice/${n.audio}`, audio.bytes, cleanMime(audio.mime)))) step(n, 'Kept the recording', 'tigris');
     if (!h.words) { n.status = 'failed'; n.answer = "I couldn't hear any words in that. Please try again."; save(n); return; }
   }
-  await carryOut(n);
+  await carryOut(n, mine);
+  if (audio && canSay(n.language)) void sayAnswer(n.id, n.answer, n.language).catch(() => {});
   n.status = waiting(n) ? 'waiting' : 'done';
   save(n);
   await ifThere('pinecone', () => memory.keep(n.id, `${n.words}\n${n.answer}`));
@@ -53,8 +66,8 @@ const tool = (name: string, description: string, properties: Record<string, obje
 const MAX_STEPS = 10;
 const MAX_ASKED = 4;
 
-async function toolsFor(): Promise<Tool[]> {
-  const [asks, remembers, sentry] = await Promise.all([has('agent-o-phone'), has('pinecone'), has('sentry')]);
+async function toolsFor(w: World): Promise<Tool[]> {
+  const { asks, remembers, sentry } = await w.can();
   return [
     ...(remembers ? [tool('recall', "Find what they said in earlier voice notes: a person's address, a plan, a decision.", { about: text('What to look for, in a few words') })] : []),
     ...(asks ? [
@@ -67,7 +80,7 @@ async function toolsFor(): Promise<Tool[]> {
   ];
 }
 
-const system = (tools: Tool[]) => `You are Say-So. You carry out what ${config.ownerName || 'one person'} says in a voice note. Speech recognition wrote it down, so names may be spelled wrong.
+const system = (tools: Tool[], w: World) => `You are Say-So. You carry out what ${w.name || 'one person'} says in a voice note. Speech recognition wrote it down, so names may be spelled wrong.
 It is ${new Intl.DateTimeFormat('en-GB', { timeZone: config.timeZone, dateStyle: 'full', timeStyle: 'short' }).format(new Date())} for them (${config.timeZone}).
 You act only by calling tools: ${tools.map((t) => t.function.name).join(', ')}. One note may ask for several things: take care of each, once.
 ${tools.some((t) => t.function.name === 'write_email') ? 'You never send, book, pay or phone yourself. Elio, their assistant on the phone, asks them for a yes and does exactly what was agreed.' : "Right now you can't send, book, phone, remind or put anything in a list, because the assistant who does that isn't connected. If they ask for it, say plainly that you've only kept the note and that it wasn't done."}
@@ -82,15 +95,15 @@ const digits = (s: string) => s.replace(/\D/g, '');
 /** Words that promise something is coming. They are only true if something was really handed over. */
 const PROMISES = /\belio\b|एलियो|इलियो|\b(i|we)('ll| will) (remind|send|book|call|email|ask|let you know)\b|याद दिला|भेज (दूँगा|दूंगा|देगा|दिया)|\b(has been|was|is|been) (sent|booked)\b/i;
 
-async function carryOut(n: Note) {
-  const tools = await toolsFor();
-  const messages: Message[] = [{ role: 'system', content: system(tools) }, { role: 'user', content: `The note:\n${n.words}` }];
+export async function carryOut(n: Note, w: World) {
+  const tools = await toolsFor(w);
+  const messages: Message[] = [{ role: 'system', content: system(tools, w) }, { role: 'user', content: `The note:\n${n.words}` }];
   /** What they said, now or before. An address that isn't in here was made up. */
   let known = n.words, corrected = false;
   for (let i = 0; i < MAX_STEPS; i++) {
     const { message, by } = await think(messages, tools);
     messages.push(message);
-    if (!i) step(n, 'Worked out what to do', by);
+    if (!i) step(n, 'Worked out what to do', by, w);
     for (const c of message.tool_calls!) {
       let result: string, a: Record<string, string> = {};
       try { a = JSON.parse(c.function.arguments || '{}') as Record<string, string>; } catch { /* answered below as missing */ }
@@ -101,10 +114,10 @@ async function carryOut(n: Note) {
             if (!corrected) { corrected = true; messages.push({ role: 'tool', tool_call_id: c.id, content: 'Not accepted: nothing was handed to Elio in this note, so nothing will be sent, booked, asked or reminded. Finish again and say only what is true.' }); continue; }
             n.answer = "I've kept this note. Nothing was sent, booked or set up.";
           } else n.answer = answer;
-          save(n);
+          w.save(n);
           return;
         }
-        result = await use(n, c.function.name, a, known);
+        result = await use(n, c.function.name, a, known, w);
         if (c.function.name === 'recall') known += `\n${result}`;
       } catch (e) { result = `That didn't work: ${(e as Error).message.slice(0, 200)}. Don't try it again; tell them in your answer.`; console.error(`[note ${n.id}] ${c.function.name}: ${(e as Error).message}`); }
       messages.push({ role: 'tool', tool_call_id: c.id, content: result });
@@ -114,40 +127,40 @@ async function carryOut(n: Note) {
 }
 
 /** One thing it may do. Nothing in here has an effect on the outside world that isn't asked for first. */
-async function use(n: Note, name: string, a: Record<string, string>, known: string): Promise<string> {
+async function use(n: Note, name: string, a: Record<string, string>, known: string, w: World): Promise<string> {
   const need = (...keys: string[]) => { for (const k of keys) if (typeof a[k] !== 'string' || !a[k]!.trim()) throw new Error(`${k} is missing`); };
-  const asked = (x: Omit<Asked, 'state'>) => { n.asked.push({ ...x, state: 'waiting' }); save(n); };
+  const asked = (x: Omit<Asked, 'state'>) => { n.asked.push({ ...x, state: 'waiting' }); w.save(n); };
   if (['write_email', 'phone_a_business', 'give_to_elio'].includes(name) && n.asked.length >= MAX_ASKED) return 'Not done: that is as much as one note may ask for. Finish now.';
   switch (name) {
     case 'recall': {
       need('about');
-      const found = (await memory.find(a.about!)).filter((id) => id !== n.id).map(get).filter((x): x is Note => !!x).slice(0, 5);
-      step(n, `Looked through earlier notes for "${a.about!.slice(0, 60)}"`, 'pinecone');
+      const found = await w.find(a.about!, n.id);
+      step(n, `Looked through earlier notes for "${a.about!.slice(0, 60)}"`, w.memory, w);
       return found.length ? found.map((x) => `${x.at.slice(0, 10)}: ${x.words.slice(0, 600)}`).join('\n') : 'Nothing found.';
     }
     case 'write_email': {
       need('to', 'subject', 'body');
       const to = a.to!.match(MAIL)?.[0]?.toLowerCase();
       if (!to || !(known.toLowerCase().match(MAIL) ?? ([] as string[])).includes(to)) return "Not done: they never gave this address. Use recall, or say in your answer that you need it.";
-      const r = await elio.approval(`Email ${to}: ${a.subject}`, { type: 'send_email', payload: { to: [to], subject: a.subject!.slice(0, 300), body: a.body! } }, callbackFor(n.id));
+      const r = await w.approval(n, `Email ${to}: ${a.subject}`, { type: 'send_email', payload: { to: [to], subject: a.subject!.slice(0, 300), body: a.body! } });
       asked({ id: r.approval_id, kind: 'approval', what: `Email to ${to}: "${a.subject}"`, hash: r.action_hash });
-      step(n, `Wrote an email to ${to}. Elio asks you before it goes`, 'agent-o-phone');
+      step(n, `Wrote an email to ${to}. Elio asks you before it goes`, 'agent-o-phone', w);
       return 'Prepared. Elio asks them for a yes; it is not sent yet.';
     }
     case 'phone_a_business': {
       need('number', 'name', 'goal');
       const to = `+${digits(a.number!)}`;
       if (digits(to).length < 8 || !digits(known).includes(digits(to).slice(-8))) return 'Not done: they never gave this number. Say in your answer that you need it.';
-      const r = await elio.approval(`Phone ${a.name}: ${a.goal}`, { type: 'phone_call', payload: { to, name: a.name!.slice(0, 120), goal: a.goal!.slice(0, 600), may_share: [] } }, callbackFor(n.id));
+      const r = await w.approval(n, `Phone ${a.name}: ${a.goal}`, { type: 'phone_call', payload: { to, name: a.name!.slice(0, 120), goal: a.goal!.slice(0, 600), may_share: [] } });
       asked({ id: r.approval_id, kind: 'approval', what: `Call ${a.name}: ${a.goal}`, hash: r.action_hash });
-      step(n, `Prepared a call to ${a.name}. Elio asks you before dialling`, 'agent-o-phone');
+      step(n, `Prepared a call to ${a.name}. Elio asks you before dialling`, 'agent-o-phone', w);
       return 'Prepared. Elio asks them for a yes; nobody was called yet.';
     }
     case 'give_to_elio': {
       need('request');
-      const r = await elio.task(a.request!.slice(0, 4000));
+      const r = await w.task(n, a.request!.slice(0, 4000));
       asked({ id: r.task_id, kind: 'task', what: a.request!.slice(0, 200) });
-      step(n, `Gave this to Elio: ${a.request!.slice(0, 120)}`, 'agent-o-phone');
+      step(n, `Gave this to Elio: ${a.request!.slice(0, 120)}`, 'agent-o-phone', w);
       return 'Elio has it and does it now, asking them first if it is risky.';
     }
     case 'check_errors': { const r = await brokenThings(); step(n, 'Looked for errors in your apps', 'sentry'); return r; }

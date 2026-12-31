@@ -4,6 +4,8 @@
 
 Built for Fly.io's [Hack-mas](https://fly.io/hackmas/) (December 26, 2026 to January 1, 2027). It runs on a Fly Sprite and is new; Agent-O-Phone, the service that asks for the yes, was started a few days earlier for another hackathon and is used here like any other service.
 
+**[Try it, no sign-in](https://say-so-b7zk.sprites.app/#try)**: talk or type, and say yes or no yourself. It is the same agent with the real Deepgram and the real AI, in a world of its own (`src/try.ts`): it can reach none of the owner's notes, files, mail or phone, and nothing is ever sent.
+
 ## Two locks
 - **The agent has no keys.** Every service is reached through a Sprites connector: Fly holds the key and adds it on the way out. There is none in this code, on the Sprite or in its settings.
 - **The agent has no say.** It can prepare an email or a call, never send or dial. Agent-O-Phone asks the person, reads their answer with fixed rules instead of AI, runs exactly what was agreed, once, and returns a signed receipt.

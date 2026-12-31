@@ -5,7 +5,8 @@ import { begin, cleanMime, fileOf, follow, isAudio, lookAt, readMail } from './a
 import { config } from './config.ts';
 import { connectors, has } from './connectors.ts';
 import { get, list, onChange, save, type Note } from './db.ts';
-import { canSay, ifThere, mail, say, store } from './services.ts';
+import { canSay, ifThere, mail, sayAnswer, store } from './services.ts';
+import { answerTry, MOST_TRY_BYTES, newVisitor, NotNow, sayTry, tryNote, viewTry, visitorOf } from './try.ts';
 import { canSignIn, checkCode, cookieFor, isCallback, noCookie, sendCode, signedIn } from './session.ts';
 
 const MOST_BYTES = 20 * 1024 * 1024;
@@ -23,8 +24,8 @@ const read = async (req: IncomingMessage) => { try { return JSON.parse((await bo
 
 /** At most this many a minute from one address, for what works without signing in. */
 const hits = new Map<string, number[]>();
-function slowDown(req: IncomingMessage, most: number) {
-  const who = `${req.url?.split('/').slice(1, 3).join('/').split('?')[0]} ${String(req.headers['fly-client-ip'] ?? req.socket.remoteAddress)}`, t = Date.now(), recent = (hits.get(who) ?? []).filter((x) => x > t - 60_000);
+function slowDown(req: IncomingMessage, most: number, kind = '') {
+  const who = `${kind || req.url?.split('/').slice(1, 3).join('/').split('?')[0]} ${String(req.headers['fly-client-ip'] ?? req.socket.remoteAddress)}`, t = Date.now(), recent = (hits.get(who) ?? []).filter((x) => x > t - 60_000);
   if (recent.length >= most) throw new Refused(429, 'Too many tries. Wait a minute.');
   if (hits.size > 5000) hits.clear();
   hits.set(who, [...recent, t]);
@@ -50,6 +51,8 @@ async function route(req: IncomingMessage, res: ServerResponse) {
   if (how === 'POST' && hook) { slowDown(req, 60); req.resume(); const n = isCallback(hook[1]!, hook[2]!) ? get(hook[1]!) : undefined; if (!n) throw new Refused(404, 'Not found'); await lookAt(n); return json(res, { ok: true }); }
   if (how === 'POST' && path === '/webhook/agentmail') { slowDown(req, 60); req.resume(); void readMail(); return json(res, { ok: true }); }
 
+  if (path === '/api/try' || path.startsWith('/api/try/')) return tryIt(req, res, path.slice(9), how);
+
   if (!path.startsWith('/api/')) throw new Refused(404, 'Not found');
   if (!signedIn(req.headers.cookie)) throw new Refused(401, 'Sign in first.');
   if (how !== 'GET' && req.headers['sec-fetch-site'] && req.headers['sec-fetch-site'] !== 'same-origin') throw new Refused(403, 'Not from here.');
@@ -72,14 +75,36 @@ async function route(req: IncomingMessage, res: ServerResponse) {
   const sound = (bytes: Uint8Array, type: string) => void res.writeHead(200, { ...SAFE, 'content-type': type, 'content-length': String(bytes.length), 'cache-control': 'private, max-age=3600' }).end(bytes);
   switch (m![2]) {
     case 'voice': { if (!n.audio) throw new Refused(404, 'There is no recording.'); const type = { mp3: 'audio/mpeg', m4a: 'audio/mp4' }[n.audio.split('.').at(-1)!] ?? `audio/${n.audio.split('.').at(-1)}`; return sound(existsSync(fileOf(n)) ? readFileSync(fileOf(n)) : await store.get(`voice/${n.audio}`), type); }
-    case 'answer': if (!n.answer || !canSay(n.language) || !await has('deepgram')) throw new Refused(404, 'This can\'t be read aloud.'); return sound(await say(n.answer, n.language), 'audio/mpeg');
+    case 'answer': if (!n.answer || !canSay(n.language) || !await has('deepgram')) throw new Refused(404, 'This can\'t be read aloud.'); return sound(await sayAnswer(n.id, n.answer, n.language), 'audio/mpeg');
     case 'show': if (how !== 'POST') throw new Refused(405, 'Not that way.'); n.shown = !n.shown; save(n); return json(res, view(n));
     default: return json(res, { receipts: n.asked.filter((a) => a.receipt).map((a) => ({ what: a.what, hash: a.hash, receipt: a.receipt })) });
   }
 }
 
+/** For visitors, in a world where nothing leaves (try.ts). */
+async function tryIt(req: IncomingMessage, res: ServerResponse, rest: string, how: string) {
+  const known = visitorOf(req.headers.cookie);
+  if (!rest && how === 'GET') return json(res, known ? viewTry(known.v) : { left: null, notes: [] });
+  if (how === 'POST' && req.headers['sec-fetch-site'] && req.headers['sec-fetch-site'] !== 'same-origin') throw new Refused(403, 'Not from here.');
+  if (!rest && how === 'POST') {
+    slowDown(req, 6, 'try');
+    const type = cleanMime(req.headers['content-type']), audio = isAudio(type) ? { bytes: await body(req, MOST_TRY_BYTES).catch(() => { throw new Refused(413, 'That is too long for the demo. Keep it under a minute.'); }), mime: type } : undefined;
+    const words = audio ? undefined : String((await read(req)).words ?? '').trim();
+    if (audio ? audio.bytes.length < 500 : !words) throw new Refused(400, 'Say or type something first.');
+    const { v, cookie } = known ? { v: known.v, cookie: '' } : newVisitor();
+    const n = tryNote(v, audio ? { audio } : { words });
+    return json(res, { id: n.id, ...viewTry(v) }, 202, cookie ? { 'set-cookie': cookie } : {});
+  }
+  if (!known) throw new Refused(404, 'Not found');
+  const m = /^([\w-]+)\/(speak|answer)$/.exec(rest);
+  if (m?.[2] === 'answer' && how === 'POST') { const b = await read(req); if (!answerTry(known.v, m[1]!, String(b.id ?? ''), b.yes === ('yes' as string))) throw new Refused(404, 'That was answered already.'); return json(res, viewTry(known.v)); }
+  if (m?.[2] === 'speak' && how === 'GET') { slowDown(req, 20, 'speak'); const bytes = await sayTry(known.v, m[1]!); if (!bytes) throw new Refused(404, "This can't be read aloud."); return void res.writeHead(200, { ...SAFE, 'content-type': 'audio/mpeg', 'content-length': String(bytes.length), 'cache-control': 'private, max-age=600' }).end(bytes); }
+  throw new Refused(404, 'Not found');
+}
+
 export const server = createServer((req, res) => {
   route(req, res).catch((e: Error) => {
+    if (e instanceof NotNow) e = new Refused(429, e.message);
     if (!(e instanceof Refused)) console.error(`[web] ${req.method} ${req.url?.split('?')[0]}: ${e.message}`);
     if (res.headersSent) return void res.end();
     json(res, { error: e instanceof Refused ? e.message : 'Something went wrong. Please try again.' }, e instanceof Refused ? e.status : 500);

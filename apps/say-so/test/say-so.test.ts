@@ -243,3 +243,35 @@ test('a short hiccup is tried once more, but never when it could ask you twice',
   const n = await note(heard);
   assert.deepEqual([to('/custom_api/v1/approvals').length, n.asked.length], [1, 0]);
 });
+
+/* ── Try it, for visitors ── */
+const visit = () => { let jar = ''; const go = async (path: string, o: RequestInit = {}) => { const r = await fetch(`${web}/api/try${path}`, { ...o, headers: { ...(typeof o.body === 'string' && o.body.startsWith('{') ? { 'content-type': 'application/json' } : {}), ...o.headers as object, cookie: jar } }); const c = r.headers.get('set-cookie'); if (c) jar = c.split(';')[0]!; return r; }; return { go, note: async (words: string) => { const r = await go('', { method: 'POST', body: JSON.stringify({ words }) }); const { id } = await r.json() as { id: string }; for (let i = 0; i < 60; i++) { const n = ((await (await go('')).json()) as { notes: { id: string; status: string; answer: string; asked: { id: string; state: string; kind: string; preview?: string }[]; steps: { text: string }[] }[] }).notes.find((x) => x.id === id)!; if (['waiting', 'done', 'failed'].includes(n.status)) return n; await new Promise((x) => setTimeout(x, 20)); } throw new Error('never ended'); } }; };
+
+test('a visitor can try everything, and nothing leaves', async () => {
+  const mineBefore = list(200).length, v = visit();
+  does(['recall', { about: 'Priya' }], ['write_email', { to: 'priya@home.example', subject: 'Kitchen', body: 'It is ready.' }], ['give_to_elio', { request: 'Add milk' }]);
+  // Only what they gave counts as known, so the address has to come from recall first.
+  let turn = 0; brain = () => ([[['recall', { about: 'Priya' }]], [['write_email', { to: 'priya@home.example', subject: 'Kitchen', body: 'It is ready.' }], ['give_to_elio', { request: 'Add milk' }]], [['finish', { answer: 'Elio asks you.' }]]] as Call[][])[turn++]!;
+  const n = await v.note('Email Priya that the kitchen is ready, and add milk');
+  assert.equal(n.status, 'waiting');
+  assert.match(n.asked[0]!.preview!, /It is ready/);
+  const r = await v.go(`/${n.id}/answer`, { method: 'POST', body: JSON.stringify({ id: n.asked[0]!.id, yes: 'yes' }) });
+  assert.match(JSON.stringify(await r.json()), /In the demo nothing is sent/);
+  assert.equal((await v.go(`/${n.id}/answer`, { method: 'POST', body: JSON.stringify({ id: n.asked[0]!.id, yes: 'no' }) })).status, 404, 'answered once');
+  await quiet();
+  assert.deepEqual(seen.map((s) => s.path.split('/')[1]).filter((p) => !['fireworks', 'deepgram', 'list'].includes(p!)), [], 'only the AI and Deepgram are ever asked');
+  assert.equal(list(200).length, mineBefore, "the owner's notes are another world");
+});
+
+test('visitors see neither each other nor the owner, and can use up only so much', async () => {
+  brain = () => [['finish', { answer: 'Kept.' }]];
+  const a = visit(), b = visit(), secret = await note('My own secret plan');
+  const n = await a.note('A thought'); await b.note('Another');
+  assert.ok(!JSON.stringify(await (await b.go('')).json()).includes(n.id));
+  assert.ok(!JSON.stringify(await (await a.go('')).json()).includes(secret.id));
+  assert.equal((await b.go(`/${n.id}/speak`)).status, 404);
+  assert.equal((await a.go('', { method: 'POST', headers: { 'content-type': 'audio/webm' }, body: 'x'.repeat(3 * 1024 * 1024) })).status, 413);
+  kv.set(`try:${new Date().toISOString().slice(0, 10)}`, '200');
+  const full = await a.go('', { method: 'POST', body: JSON.stringify({ words: 'One more' }) });
+  assert.equal(full.status, 429); assert.match(await full.text(), /today/);
+});

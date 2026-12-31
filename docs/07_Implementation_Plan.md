@@ -57,7 +57,7 @@ Deadline **Mon Jan 25, 2027, 5:00 PM PST**. Record on **Jan 23**; Jan 24-25 are 
 | Connect an app by link: refused-before-call, one-use link on WhatsApp, watcher, task resumes | ✅ | 5 tests; live Composio link checked |
 | "Connect my Gmail" on an intake call | ✅ (needs a real call to try) | Relay sends the link and says so |
 | Dashboard on real data (`/api` endpoints, HTTP data source; `?mock` keeps the demo data) | ✅ | Real task run end to end on Nebius |
-| Twilio number from heckle for calls; WhatsApp sandbox join; first real call | 🔜 testing | Needs your phone number, a tunnel, and the sandbox join |
+| Twilio number for calls; WhatsApp sandbox join; first real call | 🔜 testing | Needs your phone number, a tunnel, and the sandbox join |
 | Long-running goals: the agent plans each goal (questions, apps, cadence, steps, limits), asks on WhatsApp, reads files (PDF), sends sign-in links, runs on schedule, remembers what it did | ✅ | 4 tests; live plan on Nebius |
 | One review call per goal run: prepared approvals wait and are read one after another (approve, skip, edit) | ✅ (needs a real call to try) | No per-item calls in tests |
 | Message commands: STOP, PAUSE, RESUME, STATUS, LATER, CALL ME (never approve anything) | ✅ | |

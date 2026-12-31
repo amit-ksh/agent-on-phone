@@ -20,17 +20,17 @@ Open http://localhost:5173.
 | `DASHBOARD_TOKEN` | Generated; Vite proxy sends it | Opens your own dashboard on your computer without signing in. Everyone else signs in with their phone |
 | `SIGNUPS` (`open`), `MAX_USERS` (100), `USER_DAILY_TASKS` (50), `USER_DAILY_CALLS` (15), `TREG_DAILY_TOTAL_USD` (5) | Optional | Who can join and what one person can use in a day. Set `SIGNUPS=closed` to stop new accounts |
 | `DEMO_CALLS` (`on`) | Optional | Whether a caller without an account can say "show me" and hear the demo. At most 5 a day for one number and 40 an hour in all |
-| `TWILIO_ACCOUNT_SID`, `TWILIO_AUTH_TOKEN`, `TWILIO_PHONE_NUMBER` | Copied from the heckle project (full account, `+1 740 721 6471`, voice+SMS) | Calls, SMS, signature checks |
+| `TWILIO_ACCOUNT_SID`, `TWILIO_AUTH_TOKEN`, `TWILIO_PHONE_NUMBER` | A full Twilio account with a number for voice and SMS | Calls, SMS, signature checks |
 | `TWILIO_VERIFY_SERVICE_SID` | Optional, for phone verification via Verify | Onboarding (planned) |
 | `OWNER_PHONE_NUMBER`, `OWNER_NAME` | **You fill in** (your mobile in E.164, your first name) | Approvals go only here |
 | `OWNER_EMAIL` | Optional; your email | Email-to-task |
-| `AGENTMAIL_API_KEY` | From `my.txt` | Email |
-| `AGENTMAIL_OUTBOUND_INBOX_ID` | Existing inbox `amit-ksh@agentmail.to` | Sending |
+| `AGENTMAIL_API_KEY` | agentmail.to | Email |
+| `AGENTMAIL_OUTBOUND_INBOX_ID` | An inbox made there | Sending |
 | `AGENTMAIL_INTAKE_INBOX_ID` | Optional second inbox (free tier: 3) | Email intake |
 | `AGENTMAIL_WEBHOOK_SECRET` | Printed by `pnpm agentmail:setup` | Inbound mail |
-| `CONTEXT_DEV_API_KEY` | From `my.txt` | Worker research |
-| `COMPOSIO_API_KEY` | From `my.txt` (`COMPOSIO_AP_KEY`) | Connected apps; connect each app on the Connect screen |
-| `LLM_BASE_URL`, `LLM_API_KEY`, `LLM_FAST_MODEL`, `LLM_SMART_MODEL`, `LLM_EXTRA_BODY` | Nebius Token Factory (key from `my.txt`, models from heckle) | Voice + worker |
+| `CONTEXT_DEV_API_KEY` | context.dev | Worker research |
+| `COMPOSIO_API_KEY` | composio.dev | Connected apps; connect each app on the Connect screen |
+| `LLM_BASE_URL`, `LLM_API_KEY`, `LLM_FAST_MODEL`, `LLM_SMART_MODEL`, `LLM_EXTRA_BODY` | Nebius Token Factory | Voice + worker |
 | `LLM_FAST`, `LLM_SMART`, `LLM_FALLBACK` (optional) | `provider:model`, e.g. `anthropic:claude-opus-5-5` or `bedrock:anthropic.claude-opus-5-5`; overrides the lines above per tier | Switch provider without code changes |
 | `MESSAGE_CHANNEL` (`whatsapp`), `TWILIO_WHATSAPP_FROM` (`+14155238886`) | Messages to the user. Join the Twilio WhatsApp sandbox once from your phone: Twilio console → Messaging → Try it out → Send a WhatsApp message | Codes, receipts, sign-in links |
 | `ANTHROPIC_API_KEY` or `ant auth login`; `AWS_REGION` | Only when a route uses `anthropic` or `bedrock` (Bedrock uses the ECS task's IAM role) | Claude routes |
@@ -47,7 +47,7 @@ Open http://localhost:5173.
 1. Put your mobile number in `OWNER_PHONE_NUMBER` and your name in `OWNER_NAME`.
 2. `pnpm tunnel` → copy the `https://….trycloudflare.com` URL into `PUBLIC_BASE_URL`; restart `pnpm dev`.
 3. `pnpm --filter @pah/server twilio:configure` → points the number's voice/SMS webhooks at the tunnel.
-   *Note: this changes the number's inbound webhooks. The heckle project only places outbound calls from this number and has no voice URL set, so it is not affected; buy a second number if both projects need inbound.*
+   *Note: this changes the number's inbound webhooks. If another project answers calls on the same number, give one of them a number of its own.*
 4. Dashboard → Safety & settings → **Call me now (test)**. Answer, say "approve".
 5. Call the assistant number from your mobile and give a task.
 6. `pnpm --filter @pah/server agentmail:setup` → add the printed secret as `AGENTMAIL_WEBHOOK_SECRET` (inbound replies).
@@ -103,4 +103,4 @@ People start or manage Pro in the dashboard, by writing UPGRADE, or by saying "u
 
 Set `PADDLE_API_KEY` and `PADDLE_CLIENT_TOKEN` (both from Paddle > Developer tools) and restart; without them plans are off and the free plan's app and monthly limits don't apply. The product and price are sent with each checkout, so nothing has to be created in Paddle, but its default payment link must be set (Checkout > Checkout settings). `PADDLE_ENV=sandbox` is test mode: pay with 4242 4242 4242 4242, any future date, code 100.
 
-Until January the test keys are borrowed from the klarity project's Paddle account, so its name shows on the payment page. Before taking real money: an account for Agent-O-Phone, live keys, `PADDLE_ENV=production`, and the domain approved in Paddle. With a fixed address, also point a notification for `subscription.*` at `/webhooks/paddle` and set `PADDLE_WEBHOOK_SECRET`; without it Agent-O-Phone asks Paddle after a checkout, when the plan page opens, and once a day.
+Until January the test keys belong to another project's Paddle account, so its name shows on the payment page. Before taking real money: an account for Agent-O-Phone, live keys, `PADDLE_ENV=production`, and the domain approved in Paddle. With a fixed address, also point a notification for `subscription.*` at `/webhooks/paddle` and set `PADDLE_WEBHOOK_SECRET`; without it Agent-O-Phone asks Paddle after a checkout, when the plan page opens, and once a day.
